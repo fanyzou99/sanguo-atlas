@@ -13639,6 +13639,7 @@ var BOTS = [
       wvWounded: wvWounded, wvSurrender: wvSurrender, houseSurrender: houseSurrender, houseReconcile: houseReconcile,   /* V120：君主逃走 / 归降府邸合并迁徙句柄（函数声明提升，IIFE 后段定义） */
       houseTopCity: houseTopCity, lordRestCities: lordRestCities, batCityLv: batCityLv, siegeVictory: siegeVictory, sgsGet: function () { return SGS; }, sgsSet: function (s) { SGS = s; },   /* V120：府邸关押地 / 余城 / 攻城胜利态注入 */
       mobRaidMonthly: mobRaidMonthly, mobDefeatReward: mobDefeatReward, siegeFormScene: siegeFormScene, siegeOpen: siegeOpen, siegeGo: siegeGo, recruitOpen: recruitOpen,   /* V122：山贼抢粮 / 招降 / 攻城布阵 / 招募处句柄（函数声明提升） */
+      el68Why: el68Why, dispTabHTML: dispTabHTML, slotBigCard: slotBigCard, distOpen: distOpen, troopCapEff: troopCapEff, genStationOf: genStationOf,   /* V123：特种兵资格判定 / 调兵遣将句柄（函数声明提升） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -13963,6 +13964,64 @@ var BOTS = [
         mobLootT: "略奪された糧 {n}", mobRecT: "🪖 降兵 +{n} を予備役へ編入", mobLootBackT: "🌾 略奪糧を奪回 +{n}",
         formT: "攻城布陣", formHintT: "守軍は城壁に布陣 · 我が軍は城外に駐屯——布陣を確認して開戦",
         formWallT: "城上の守軍", formFieldT: "城外の攻軍", formArrT: "布陣"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+
+  /* ================= V123 三语词条（调兵遣将优化 / 特种兵限制规则说明） ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        dispCapT: "带兵上限 {c} · 现领兵 {n} · 可再随行 ≤ {m}",
+        dispEliteT: "特种兵调遣（可选）",
+        dispElHintT: "仅可调遣随行武将可督率的营（营内有兵 · 统领达标 · 同阵营）；特种兵调入目标城同名营，并由随行武将携行。",
+        dispElNoneT: "该武将暂无可调遣的特种兵（须：营内有兵 · 有达标统领 · 同阵营）",
+        dispCapHitT: "超出随行武将带兵上限（现领兵外仅可再随行 {m}），请减少数量",
+        dispEscNoneT: "本城没有可随行的武将（须驻本城且未编入任何编队）",
+        dispOk2T: "调兵完成：🪖 {n} 由 {g} 随行统领 → {c}",
+        cfgElSoloT: "每位武将只能拥有一种特种兵带兵能力（单一营）——点击其他营即可调整更换，原携行立即解除。",
+        cfgElCurT: "当前特种兵能力：{s}（点击其他营可调整更换）",
+        cfgElWhyNoneT: "该营无统领：先在「🎯 特种兵」页签为营任命统领（统·武 均 > {a}）",
+        cfgElWhyWeakT: "统领 {g} 统/武未达 {a}，无法督率该营",
+        cfgElWhyEmptyT: "营内无可战特种兵（0 人）",
+        cfgElWhyTrainT: "该营训练中 ⏳，练成后方可携行",
+        cfgElWhyOkT: "可携行：营内 {n} 人 · 契合兵种 ⚔{a} · 单兵 ×{m}"
+      },
+      en: {
+        dispCapT: "Troop cap {c} · leading {n} · can escort ≤ {m}",
+        dispEliteT: "Elite corps transfer (optional)",
+        dispElHintT: "Only corps this general can command (manned · qualified leader · same faction); elites move to the same corps in the target city and march carried by this general.",
+        dispElNoneT: "No transferable elites for this general (needs: manned corps · qualified leader · same faction)",
+        dispCapHitT: "Exceeds the escort general's troop cap (only {m} more can escort) — reduce the number",
+        dispEscNoneT: "No eligible general in this city (must be stationed here and not in any squad)",
+        dispOk2T: "Transfer done: 🪖 {n} escorted & led by {g} → {c}",
+        cfgElSoloT: "Each general holds only ONE elite-corps capability (a single corps) — click another corps to switch; the previous carry is released at once.",
+        cfgElCurT: "Current elite capability: {s} (click another corps to switch)",
+        cfgElWhyNoneT: "No leader in this corps: appoint one in the 🎯 Elite tab (Leadership & Valor both > {a})",
+        cfgElWhyWeakT: "Leader {g}'s Leadership/Valor below {a} — cannot command this corps",
+        cfgElWhyEmptyT: "No combat-ready elites in this corps (0)",
+        cfgElWhyTrainT: "Corps in training ⏳ — available when finished",
+        cfgElWhyOkT: "Carryable: {n} in corps · matched arm ⚔{a} · per-soldier ×{m}"
+      },
+      ja: {
+        dispCapT: "帯兵上限 {c} · 現在 {n} · 随行可能 ≤ {m}",
+        dispEliteT: "特殊兵移動（任意）",
+        dispElHintT: "随行武将が督率できる営のみ（営内に兵あり · 督将適格 · 同陣営）；特殊兵は目標城の同名営へ移り、随行武将が携行します。",
+        dispElNoneT: "この武将が移動できる特殊兵なし（営内に兵あり · 適格督将 · 同陣営が必要）",
+        dispCapHitT: "随行武将の帯兵上限を超過（さらに {m} 人まで随行可）——数量を減らしてください",
+        dispEscNoneT: "随行可能な武将がいない（本城在駐・編成外のみ）",
+        dispOk2T: "移動完了：🪖 {n} を {g} が随行 → {c}",
+        cfgElSoloT: "各武将が持てる特殊兵帯兵能力は 1 つ（単一の営）のみ——他の営をクリックすると変更でき、以前の携行は直ちに解除されます。",
+        cfgElCurT: "現在の特殊兵能力：{s}（他の営をクリックで変更可）",
+        cfgElWhyNoneT: "この営に督将なし：「🎯 特殊兵」頁で督将を任命してください（統・武 ともに > {a}）",
+        cfgElWhyWeakT: "督将 {g} の統/武が {a} 未達——この営を督率できません",
+        cfgElWhyEmptyT: "営内に出戦可能な特殊兵なし（0 人）",
+        cfgElWhyTrainT: "訓練中 ⏳——完成後に携行可能",
+        cfgElWhyOkT: "携行可能：営内 {n} 人 · 適合兵種 ⚔{a} · 1兵 ×{m}"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -16503,12 +16562,48 @@ var BOTS = [
     var escId = BATUI.dispEsc || "";
     var escCards = (u.cards || []).filter(function (cd) {
       if (genInTeamOf(u, cd.id)) return false;
-      var st = genStationOf(u, cd.id);
-      return !st || st === u.bat.cur;
+      return genStationOf(u, cd.id) === u.bat.cur;   /* V123：仅本城驻守武将可随行调兵 */
     });
     var escCardSel = escCards.filter(function (cd) { return cd.id === escId; })[0];
     if (!escCardSel) { escId = ""; BATUI.dispEsc = ""; }
     var pool = c.pool || 0;
+    /* V123：调兵上限=随行武将带兵上限封顶（现领兵 + 本次随行 ≤ 带兵上限） */
+    var escCap = 0, escSold = 0, escRoom = 0;
+    if (escCardSel) {
+      var escGv = gById(escCardSel.gid) || {};
+      escCap = troopCapEff(escCardSel, escGv, c);
+      escSold = Math.max(0, Math.round(+escCardSel.sold || 0));
+      escRoom = Math.max(0, escCap - escSold);
+    }
+    var maxQty = Math.min(Math.max(0, pool), escRoom);
+    /* V123：特种兵随行调遣——仅随行武将可督率的营（营有兵·有达标统领·同阵营） */
+    var elSlotsD = eliteSlots(c);
+    var elSelD = (BATUI.dispEl != null) ? +BATUI.dispEl : -1;
+    var elOKD = [];
+    elSlotsD.forEach(function (sD, siD) {
+      if (el68Why(u, c, escCardSel ? (gById(escCardSel.gid) || {}) : null, sD, siD).ok) elOKD.push(siD);
+    });
+    if (!escCardSel || elOKD.indexOf(elSelD) < 0) { elSelD = -1; BATUI.dispEl = -1; }
+    var elNMax = elSelD >= 0 ? Math.min(elSlotsD[elSelD].n || 0, ELITE_CARRY_MAX) : 0;
+    var elNVal = elSelD >= 0 ? (BATUI.dispElN > 0 ? Math.min(elNMax, Math.floor(+BATUI.dispElN || 0)) : elNMax) : 0;
+    var elChips = elSlotsD.map(function (sD, siD) {
+      if (!(sD.n > 0) && !sD.tr) return "";   /* 空营且未训练不占位 */
+      var wD = el68Why(u, c, escCardSel ? (gById(escCardSel.gid) || {}) : null, sD, siD);
+      return '<button class="sgchip' + (siD === elSelD ? " on" : "") + '" data-bat="disp-el" data-si="' + siD + '"' +
+        (wD.ok ? "" : " disabled" + ' style="opacity:.5" title="' + esc(wD.why) + '"') + ">" +
+        (siD === elSelD ? "✓ " : "") + esc(eliteName(u, siD, c) + " · " + fmt(sD.n || 0) + (sD.tr ? " ⏳" : "") + (wD.ok ? "" : " 🚫")) + "</button>";
+    }).join("");
+    var capHTML = escCardSel
+      ? '<div class="sg-note" style="margin:8px 0 4px"><small>🪖 ' + gt("dispCapT", { c: fmt(escCap), n: fmt(escSold), m: fmt(escRoom) }) + "</small></div>"
+      : "";
+    var elSelHTML = escCardSel
+      ? '<div class="sg-note" style="margin:6px 0 4px"><small>🎯 ' + gt("dispEliteT") + "　<small style='color:var(--ink-3)'>" + gt("dispElHintT") + "</small></small></div>" +
+        (elChips ? '<div class="sgchips" style="margin-bottom:6px">' + elChips + "</div>" : '<div class="sg-note" style="color:#e0b97f"><small>' + gt("dispElNoneT") + "</small></div>") +
+        (elSelD >= 0 ? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px">' +
+          '<input id="sgDispElN" type="number" inputmode="numeric" min="1" step="1" value="' + Math.max(1, elNVal) + '" max="' + Math.max(1, elNMax) + '"' +
+          ' style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--line-2,#3a4150);background:rgba(255,255,255,.05);color:inherit;text-align:center;font-size:14px">' +
+          '<button class="sgchip" data-bat="disp-elset" data-n="max">' + gt("milMaxT") + "（" + fmt(elNMax) + "）</button></div>" : "")
+      : "";
     var toChips = owned.map(function (nm) {
       var oc = cityObjOf(u, nm);
       return '<button class="sgchip' + (nm === to ? " on" : "") + '" data-bat="disp-to" data-n="' + esc(nm) + '">' +
@@ -16522,7 +16617,6 @@ var BOTS = [
         (cd.sold ? ' <small style="color:var(--ink-3)">🪖' + troopTxt(cd.sold) + "</small>" : "") +
         (genStationOf(u, cd.id) === u.bat.cur ? "" : ' <small style="color:#9ec9ff">' + gt("dispIdleTagT") + "</small>") + "</button>";
     }).join("");
-    var maxQty = Math.max(0, pool);
     return '<div class="sg-panel-hd" style="margin:2px 0 4px"><h3><i>·</i>🚚 ' + gt("dispMoveT") + "</h3></div>" +
       '<div class="sg-note" style="margin:0 0 8px">' + gt("dispMoveHintT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
@@ -16531,14 +16625,16 @@ var BOTS = [
       (toChips ? '<div class="sgchips" style="margin-bottom:6px">' + toChips + "</div>" : '<div class="sg-note" style="opacity:.7"><small>—</small></div>') +
       '<div class="sg-note" style="margin:6px 0 4px"><small>' + gt("dispEscT") + "</small></div>" +
       (escChips ? '<div class="sgchips" style="margin-bottom:6px">' + escChips + "</div>" : '<div class="sg-note" style="color:#e0b97f"><small>' + gt("dispEscNoneT") + "</small></div>") +
+      capHTML +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap">' +
       '<input id="sgDispN" type="number" inputmode="numeric" min="1" step="1" value="' + Math.min(1000, Math.max(1, maxQty)) + '" max="' + Math.max(1, maxQty) + '"' +
       ' style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--line-2,#3a4150);background:rgba(255,255,255,.05);color:inherit;text-align:center;font-size:14px"' + (maxQty > 0 ? "" : " disabled") + ">" +
-      '<button class="sgbtn sm primary" data-bat="disp-go"' + (maxQty > 0 && to && escId ? "" : " disabled") + ">" + gt("dispGoT") + "</button>" +
+      '<button class="sgbtn sm primary" data-bat="disp-go"' + (to && escId && (maxQty > 0 || elNVal > 0) ? "" : " disabled") + ">" + gt("dispGoT") + "</button>" +
       '<small style="color:var(--ink-3)">🪖 ' + gt("milPoolT", { n: fmt(pool) }) + " → " + esc(to || "—") + "</small></div>" +
       '<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">' +
       [100, 1000, 5000, 10000].map(function (n9) { return '<button class="sgchip" data-bat="disp-milset" data-n="' + n9 + '">' + fmt(n9) + "</button>"; }).join("") +
       '<button class="sgchip" data-bat="disp-milset" data-n="max">' + gt("milMaxT") + "（" + fmt(maxQty) + "）</button></div>" +
+      elSelHTML +
       "</div>" +
       '<div class="sg-panel-hd" style="margin:13px 0 4px"><h3><i>·</i>🏇 ' + gt("dispGTabT") + "</h3></div>" +
       '<div class="sg-note" style="margin:0 0 8px">' + gt("dispGHintT") + "</div>" +
@@ -18684,6 +18780,19 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var am = eliteArmOf(nm), mB = !!(am && card.arm === am);
     return { n: eliteCarryN(card, s), have: s.n || 0, w: s.w || 0, pow: Math.round(((e68Tier(s.tk) || {}).pow || 100) * (mB ? ELITE_ARM_BONUS : 1)), tk: s.tk || "std", name: nm, am: am, amMatch: mB };
   }
+  /* V123：特种兵携行资格判定（含不可携原因文案）——配兵弹窗 / 调兵遣将同口径。
+     gen 为武将对象（gById 结果，可为 null）；s 为营槽位；si 为营位号（取营名/映射兵种用）。 */
+  function el68Why(u, cObj, gen, s, si) {
+    var c = cObj || ensureCity(u);
+    if (!s || !(s.n > 0)) return { ok: false, why: gt("cfgElWhyEmptyT") };
+    if (s.tr) return { ok: false, why: gt("cfgElWhyTrainT") };
+    var ld = eliteLeaderOf(u, s), lg = ld ? gById(ld.gid) : null;
+    if (!ld || !lg) return { ok: false, why: gt("cfgElWhyNoneT", { a: ELITE_LEAD_ST }) };
+    if (!eliteLeadOK(ld)) return { ok: false, why: gt("cfgElWhyWeakT", { g: lg.name || "?", a: ELITE_LEAD_ST }) };
+    if (!gen || !lg.faction || lg.faction !== gen.faction) return { ok: false, why: gt("e68FactionNoT") };
+    var am = eliteArmOf(eliteName(u, si, c)), m = ((e68Tier(s.tk) || {}).pow) || 100;
+    return { ok: true, why: gt("cfgElWhyOkT", { n: fmt(s.n), a: am ? armName(am) : "—", m: fmt(m) }) };
+  }
   function unitCombatOf(u, card, cObj) {
     var c = cObj || ensureCity(u), g = gById(card.gid) || {};
     var capR = troopCapEff(card, g, c), cur = (card.sold == null ? capR : Math.min(card.sold, capR));
@@ -19430,17 +19539,17 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var elMax0 = Math.min(have0, ELITE_CARRY_MAX);
     var distCol = '<div class="v105-col">' +
       '<div class="v105-sec">🎯 ' + gt("cfgElLabT") + "</div>" +
-      '<div class="sg-note"><small>' + gt("cfgElCapT", { n: fmt(ELITE_CARRY_MAX) }) + "</small></div>" +
+      '<div class="sg-note"><small>' + gt("cfgElCapT", { n: fmt(ELITE_CARRY_MAX) }) + "<br>" + gt("cfgElSoloT") + "</small></div>" +
+      (curIdx >= 0 ? '<div class="sg-note" style="color:#7fd08a"><small>✔ ' + gt("cfgElCurT", { s: esc(eliteName(u, curIdx, c103)) }) + "</small></div>" : "") +
       '<div class="v105-ellist" style="display:flex;flex-direction:column;gap:5px">' +
       '<button class="sgbtn sm ' + (curIdx < 0 ? "primary" : "ghost") + '" data-bat="el68-att" data-si="-1" data-c="' + card.id + '" data-t="' + ti + '" data-p="' + pos + '">' + esc(gt("e68AttNoneT")) + "</button>" +
       slots68.map(function (s68, si68) {
         var ld68 = eliteLeaderOf(u, s68), lg68 = eliteLegendOf(ld68);
-        var gg68 = ld68 ? gById(ld68.gid) : null;
-        var same = !!(gg68 && g.faction && gg68.faction === g.faction);
+        var w68 = el68Why(u, c103, g, s68, si68);   /* V123：不可携原因 hover 说明 */
         var mapArm68 = eliteArmOf(eliteName(u, si68, c103));
         return '<button class="sgbtn sm ' + (curIdx === si68 ? "primary" : "ghost") + '" data-bat="el68-att" data-si="' + si68 + '" data-c="' + card.id + '" data-t="' + ti + '" data-p="' + pos + '"' +
-          (same ? "" : ' title="' + esc(gt("e68FactionNoT")) + '"') + ">" + esc(eliteName(u, si68, c103) + (lg68 ? " ★" : "")) +
-          " · " + (s68.n ? fmt(s68.n) : "0") + (s68.tr ? " ⏳" : "") + (mapArm68 ? " ⚔" + armName(mapArm68) : "") + (same ? "" : " 🚫") + "</button>";
+          ' title="' + esc(w68.why) + '">' + esc(eliteName(u, si68, c103) + (lg68 ? " ★" : "")) +
+          " · " + (s68.n ? fmt(s68.n) : "0") + (s68.tr ? " ⏳" : "") + (mapArm68 ? " ⚔" + armName(mapArm68) : "") + (w68.ok ? "" : " 🚫") + "</button>";
       }).join("") + "</div>" +
       (sSel
         ? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px">' +
@@ -19578,7 +19687,8 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
         '<select id="sgDistElSel" style="flex:1;min-width:180px;padding:6px 8px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit">' + opts + "</select>" +
         '<input id="sgDistEl" type="number" min="0" max="' + have + '" step="1" value="' + carry + '" style="width:118px;padding:6px 9px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit;text-align:right">' +
-        distQuick("el", have, gt("distAllT", { n: fmt(have) })) + distQuick("el", 0, gt("distNoneT")) + "</div>"
+        distQuick("el", have, gt("distAllT", { n: fmt(have) })) + distQuick("el", 0, gt("distNoneT")) + "</div>" +
+        '<div class="sg-note" style="margin:6px 0 0"><small>' + gt("cfgElSoloT") + "</small></div>"
       : '<div class="sg-note" style="margin-top:12px">' + gt("distNoElT") + "</div>";
     modal("<h3>⚙ " + esc(gt("distTitleT", { n: g.name || "" })) + "</h3>" +
       '<div class="sg-panel-hd" style="margin:4px 0 4px"><h3><i>·</i>' + gt("distRegT") + "</h3></div>" +
@@ -21564,29 +21674,74 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "rec-sold": { var in2_80 = document.getElementById("sgMilN"), n80 = in2_80 ? Math.floor(+in2_80.value || 0) : 0; var r80 = recruitSoldiers(u, n80); if (r80 && r80.err) toast(r80.err, "err", 6000); else if (r80 && r80.ok) { toast(gt("milOkT", { n: fmt(r80.n) }) + (r80.cut ? "　⚠ " + gt("milCutT", { n: fmt(r80.cut), m: fmt(r80.lim) }) : ""), r80.cut ? "err" : "ok", 6200); save(); } recruitOpen(); return; }
       /* V122：调兵遣将——目标城 / 随行武将 / 数量快捷 / 调兵出发 */
       case "disp-to": BATUI.dispTo = t.getAttribute("data-n") || ""; recruitOpen(); return;
-      case "disp-esc": BATUI.dispEsc = t.getAttribute("data-c") || ""; recruitOpen(); return;
+      case "disp-esc": BATUI.dispEsc = t.getAttribute("data-c") || ""; BATUI.dispEl = -1; BATUI.dispElN = 0; recruitOpen(); return;   /* V123：换将时重置特种兵选择 */
       case "disp-milset": { var mv122 = t.getAttribute("data-n"), inp122 = document.getElementById("sgDispN"); if (inp122) { var c122 = ensureCity(u); inp122.value = (mv122 === "max") ? String(Math.max(0, c122.pool || 0) || "") : mv122; } return; }
+      case "disp-el": { var se123 = +t.getAttribute("data-si"); BATUI.dispEl = isFinite(se123) ? se123 : -1; BATUI.dispElN = 0; recruitOpen(); return; }   /* V123：选特种兵营 */
+      case "disp-elset": {
+        var ve123 = t.getAttribute("data-n"), ce123 = ensureCity(u);
+        if (BATUI.dispEl != null && BATUI.dispEl >= 0) {
+          var sx123 = eliteSlots(ce123)[BATUI.dispEl];
+          var mx123 = sx123 ? Math.min(sx123.n || 0, ELITE_CARRY_MAX) : 0;
+          BATUI.dispElN = (ve123 === "max") ? mx123 : Math.max(1, Math.min(mx123, Math.floor(+ve123 || 0)));
+        }
+        recruitOpen(); return;
+      }
       case "disp-go": {
         ensureCity(u);
         var cD = ensureCity(u), nD = Math.floor(+(document.getElementById("sgDispN") || {}).value || 0);
         var toD = BATUI.dispTo || "", escD = BATUI.dispEsc || "";
-        if (!(nD > 0)) return toast(gt("dispBadQtyT"), "err", 4800);
         if (!escD) return toast(gt("dispNoGenT"), "err", 4800);
         if (!toD || toD === u.bat.cur) return toast(gt("dispNoCityT"), "err", 4800);
         var tcD = cityObjOf(u, toD);
         if (!tcD) return toast(gt("dispNoCityT"), "err", 4800);
-        var takeD = Math.min(nD, cD.pool || 0);
-        if (!(takeD > 0)) return toast(gt("dispBadQtyT"), "err", 4800);
         var escCard = (u.cards || []).filter(function (x) { return x.id === escD; })[0];
-        if (!escCard || genInTeamOf(u, escD)) return toast(gt("dispNoGenT"), "err", 4800);
-        cD.pool = (cD.pool || 0) - takeD;
-        tcD.pool = (tcD.pool || 0) + takeD;
+        if (!escCard || genInTeamOf(u, escD) || genStationOf(u, escD) !== u.bat.cur) return toast(gt("dispNoGenT"), "err", 4800);
+        var escGvD = gById(escCard.gid) || {};
+        /* V123：常规兵随行调遣——按随行武将带兵上限封顶（现领兵 + 本次随行 ≤ cap） */
+        var capD = troopCapEff(escCard, escGvD, cD);
+        var roomD = Math.max(0, capD - Math.max(0, Math.round(+escCard.sold || 0)));
+        var takeD = nD > 0 ? Math.min(nD, cD.pool || 0, roomD) : 0;
+        /* V123：特种兵随行调遣（可选）——调入目标城同名营，无统领时由随行武将督率并携行 */
+        var mvEl = 0, mvSi = -1, mvTk = "", mvNm = "";
+        var siDg = (BATUI.dispEl != null) ? +BATUI.dispEl : -1;
+        var elInD = document.getElementById("sgDispElN");
+        if (siDg >= 0 && elInD) {
+          var sDg = eliteSlots(cD)[siDg];
+          if (el68Why(u, cD, escGvD, sDg, siDg).ok) {
+            mvEl = Math.max(0, Math.min(sDg.n || 0, ELITE_CARRY_MAX, Math.floor(+(elInD.value) || 0)));
+            if (mvEl > 0) { mvSi = siDg; mvTk = sDg.tk || ""; mvNm = (corpsOf68(sDg.tk) || {}).n || ""; }
+          }
+        }
+        if (!(takeD > 0) && !(mvEl > 0)) return toast((nD > 0 && takeD === 0) ? gt("dispCapHitT", { m: fmt(roomD) }) : gt("dispBadQtyT"), "err", 5200);
+        var soldPrev = Math.max(0, Math.round(+escCard.sold || 0)), el68Prev = escCard.el68, el68nPrev = escCard.el68n;
+        escCard.sold = soldPrev + takeD;
+        cD.pool = Math.max(0, (cD.pool || 0) - takeD);
+        if (mvEl > 0) {
+          var sSrc = eliteSlots(cD)[mvSi];
+          sSrc.n -= mvEl;
+          var tSlotsD = eliteSlots(tcD);
+          var tDst = tSlotsD.filter(function (x) { return x.tk === mvTk; })[0] || tSlotsD[mvSi] || tSlotsD[0];
+          tDst.n = Math.min(ELITE_CAP, (tDst.n || 0) + mvEl);
+          if (eliteLeadOK(escCard) && !tDst.lid) tDst.lid = escCard.id;
+          escCard.el68 = mvSi; escCard.el68n = mvEl;
+        }
         var rrD = dispatchGenTo(u, escD, toD);
-        if (!rrD.ok) { cD.pool = (cD.pool || 0) + takeD; tcD.pool = Math.max(0, (tcD.pool || 0) - takeD); toast(gt("dispNoGenT"), "err", 5200); return; }
+        if (!rrD.ok) {
+          escCard.sold = soldPrev;
+          cD.pool = (cD.pool || 0) + takeD;
+          if (mvEl > 0) {
+            var sSrc2 = eliteSlots(cD)[mvSi];
+            sSrc2.n = Math.min(ELITE_CAP, (sSrc2.n || 0) + mvEl);
+            var tDst2 = eliteSlots(tcD).filter(function (x) { return x.tk === mvTk; })[0];
+            if (tDst2) { tDst2.n = Math.max(0, (tDst2.n || 0) - mvEl); if (tDst2.lid === escCard.id) tDst2.lid = null; }
+            escCard.el68 = el68Prev; escCard.el68n = el68nPrev;
+          }
+          toast(gt("dispNoGenT"), "err", 5200); return;
+        }
         var escG = gById(escCard.gid) || {};
-        BATUI.dispEsc = ""; BATUI.dispTo = "";
+        BATUI.dispEsc = ""; BATUI.dispTo = ""; BATUI.dispEl = -1; BATUI.dispElN = 0;
         save();
-        toast(gt("dispOkT", { n: fmt(takeD), c: toD, g: escG.name || "?" }), "ok", 6200);
+        toast(gt("dispOk2T", { n: fmt(takeD), c: toD, g: escG.name || "?" }) + (mvEl > 0 ? "　🎯 " + esc(mvNm) + " ×" + fmt(mvEl) : ""), "ok", 6200);
         recruitOpen(); refreshBattle();
         return;
       }
