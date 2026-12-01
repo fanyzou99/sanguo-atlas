@@ -12728,8 +12728,16 @@ var BOTS = [
   /* 野怪位置：均为城墙外的郊野带（% 为 .sg-field 容器坐标） */
   var MOB_SPOTS = [[12, 7], [46, 5], [82, 7], [4, 30], [95, 34], [10, 90], [47, 95], [84, 90]];
   function ensureMobs(u) {
+    /* V122：野怪年度化——每年仅秋季（8-10 月）出没一次，被剿灭后年内不再出现（dead 保留），次年秋重新生成；
+       其余月份城外无贼寇（存档键由「月 mobsGm」改为「年+季节态 mobsKey」）。 */
     var c = ensureCity(u), gm = gMonth(u);
-    if (!c.mobs || c.mobsGm !== gm) {
+    var _dt = gameDate(gm), _yr = _dt.y, _mo = _dt.mo, _autumn = _mo >= 8 && _mo <= 10;
+    var _mkey = (_autumn ? "A" : "N") + _yr;
+    if (!_autumn) {
+      if (c.mobsKey !== _mkey || !Array.isArray(c.mobs)) { c.mobsKey = _mkey; c.mobs = []; }
+      return c.mobs;
+    }
+    if (!c.mobs || c.mobsKey !== _mkey) {
       var pool = stagePool(), mobs = [];
       var cnt = 3 + hashNum((u.bat.spawn || "洛阳") + "mc" + gm) % 3;
       var usedSpots = {};
@@ -13320,6 +13328,8 @@ var BOTS = [
       try { nobPayroll(u); } catch (eN109) {}
       /* V79：敌城自主发展 + 归降府邸俸禄 */
       try { warMonthly(u, gm); } catch (eW79) {}
+      /* V122：秋季贼寇月度掠粮（8-10 月，被剿灭即止） */
+      try { mobRaidMonthly(u, gm); } catch (eM122) {}
       return inc;
     }
     return null;
@@ -13628,6 +13638,7 @@ var BOTS = [
       pkOpenCustom: pkOpenCustom, pkRender: pkRender,   /* V117：通用武将选择组件（编队选将同款勾选表格，任意单选/多选场景复用） */
       wvWounded: wvWounded, wvSurrender: wvSurrender, houseSurrender: houseSurrender, houseReconcile: houseReconcile,   /* V120：君主逃走 / 归降府邸合并迁徙句柄（函数声明提升，IIFE 后段定义） */
       houseTopCity: houseTopCity, lordRestCities: lordRestCities, batCityLv: batCityLv, siegeVictory: siegeVictory, sgsGet: function () { return SGS; }, sgsSet: function (s) { SGS = s; },   /* V120：府邸关押地 / 余城 / 攻城胜利态注入 */
+      mobRaidMonthly: mobRaidMonthly, mobDefeatReward: mobDefeatReward, siegeFormScene: siegeFormScene, siegeOpen: siegeOpen, siegeGo: siegeGo, recruitOpen: recruitOpen,   /* V122：山贼抢粮 / 招降 / 攻城布阵 / 招募处句柄（函数声明提升） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -13894,6 +13905,64 @@ var BOTS = [
         discT: "兵を帰農", discGoT: "帰農", discDockT: "帰農 · 兵から民へ", discHintT: "予備兵 {n} を人口に転換できます（1:1）",
         milCost4T: "糧 {r} · 銭 {c} · 銅 {p} · 鉄 {i} /兵",
         dis_drought: "旱魃", dis_flood: "水害", dis_locust: "蝗害", dis_plague: "疫病", dis_war: "兵災"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+
+  /* ================= V122 三语词条（调兵遣将 / 山贼年度秋季抢粮 / 攻城布阵） ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        dispTabT: "调兵遣将",
+        dispMoveT: "士兵调配 · 预备役跨城调遣",
+        dispMoveHintT: "将本城预备兵调往其他己方城池——须随行一名不在任何编队的武将护送，武将与兵一同抵达目标城。",
+        dispEscT: "随行武将", dispEscNoneT: "本城没有可随行的武将（须驻本城且未编入任何编队）",
+        dispToT: "调往", dispQtyT: "调兵数量", dispGoT: "🚩 调兵出发",
+        dispOkT: "调兵完成：预备役 {n} → {c}，{g} 随行抵达",
+        dispBadQtyT: "请输入有效的调兵数量", dispNoGenT: "请先选择随行武将", dispNoCityT: "请先选择目标城池",
+        dispIdleTagT: "未编队",
+        dispGTabT: "武将派遣",
+        dispGHintT: "将本城未编队武将派遣到任意已拥有城市（随军兵力随行）——与大殿「武将管理」同口径。",
+        banditYearT: "山贼每年秋季（8-10 月）出没抢粮——击败后贼兵招降编入预备役，年内不再出现，次年秋复来。",
+        mobLootT: "已掠粮草 {n}", mobRecT: "🪖 招降士兵 +{n} 编入预备役", mobLootBackT: "🌾 夺回被掠粮草 +{n}",
+        formT: "攻城布阵", formHintT: "守军列阵城头 · 我军屯兵城外——确认布阵后开战",
+        formWallT: "城上守军", formFieldT: "城外攻军", formArrT: "布阵"
+      },
+      en: {
+        dispTabT: "Troop Movement",
+        dispMoveT: "Troop Transfer · reserves across cities",
+        dispMoveHintT: "Move this city's reserve soldiers to another owned city — an idle general (not in any squad) must escort them; the general arrives with the troops.",
+        dispEscT: "Escort general", dispEscNoneT: "No eligible general in this city (must be stationed here and not in any squad)",
+        dispToT: "To", dispQtyT: "Troops", dispGoT: "🚩 Dispatch",
+        dispOkT: "Transfer done: reserves {n} → {c}, escorted by {g}",
+        dispBadQtyT: "Enter a valid number", dispNoGenT: "Pick an escort general first", dispNoCityT: "Pick a target city first",
+        dispIdleTagT: "Idle",
+        dispGTabT: "General Dispatch",
+        dispGHintT: "Send idle generals stationed here to any owned city (their troops travel along) — same rules as the Palace's general management.",
+        banditYearT: "Bandits raid for grain each autumn (Aug-Oct) — beat them to recruit their soldiers into reserves; they return next autumn.",
+        mobLootT: "Grain stolen {n}", mobRecT: "🪖 Surrendered soldiers +{n} joined reserves", mobLootBackT: "🌾 Recovered stolen grain +{n}",
+        formT: "Siege Formation", formHintT: "Defenders array on the walls · our host camps below — review the formation, then attack",
+        formWallT: "Defenders on the wall", formFieldT: "Attackers outside", formArrT: "Form Up"
+      },
+      ja: {
+        dispTabT: "調兵遣将",
+        dispMoveT: "兵士調達 · 予備役の城間移動",
+        dispMoveHintT: "本城の予備兵を他の自城へ移動させる——編成外の武将一名が護衛として随行し、武将と兵は共に目標城へ着く。",
+        dispEscT: "随行武将", dispEscNoneT: "随行可能な武将がいない（本城在駐・編成外のみ）",
+        dispToT: "移動先", dispQtyT: "兵数", dispGoT: "🚩 出発",
+        dispOkT: "移動完了：予備役 {n} → {c}、{g} が随行",
+        dispBadQtyT: "有効な数値を入力してください", dispNoGenT: "先に随行武将を選んでください", dispNoCityT: "先に移動先を選んでください",
+        dispIdleTagT: "編成外",
+        dispGTabT: "武将派遣",
+        dispGHintT: "本城の編成外武将を他の自城へ派遣する（随軍兵力も共に）——大殿「武将管理」と同基準。",
+        banditYearT: "山賊は毎年秋（8-10月）に現れ糧を略奪する——撃破すれば賊兵は予備役に編入され、翌年まで現れない。",
+        mobLootT: "略奪された糧 {n}", mobRecT: "🪖 降兵 +{n} を予備役へ編入", mobLootBackT: "🌾 略奪糧を奪回 +{n}",
+        formT: "攻城布陣", formHintT: "守軍は城壁に布陣 · 我が軍は城外に駐屯——布陣を確認して開戦",
+        formWallT: "城上の守軍", formFieldT: "城外の攻軍", formArrT: "布陣"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -15238,7 +15307,7 @@ var BOTS = [
       var res = simulate(A, B, cIx >= 0 ? { centerIx: cIx } : null);
       var mty = MOB_TYPES.filter(function (t2) { return t2.k === mob.t; })[0] || MOB_TYPES[0];
       res.out = fightSettle("monster", mob.lv, res, mobTypeName(mty), mob, tSquad);
-      if (res.win) { mob.dead = true; wins++; }
+      if (res.win && !mob.dead) { try { mobDefeatReward(u, mob); } catch (e122a) {} mob.dead = true; wins++; }
       done++;
       log.unshift({ t: Date.now(), gm: gMonth(u), ti: ti + 1, foe: mobTypeName(mty), lv: mob.lv, win: !!res.win,
         stars: res.stars || 0, exp: (res.out && res.out.exp) || 0, rounds: res.rounds || 0, inCity: !!mob.inCity });
@@ -15274,7 +15343,7 @@ var BOTS = [
     if (!A.length) return autoFarmStop("troop");
     var res = simulate(A, B, (fk.kind === "monster" && fk.centerIx >= 0) ? { centerIx: fk.centerIx } : null);
     res.out = fightSettle(fk.kind, fk.stage, res, fk.foe, fk.mob, fk.squad);
-    if (fk.kind === "monster" && res.win && fk.mob) fk.mob.dead = true;
+    if (fk.kind === "monster" && res.win && fk.mob && !fk.mob.dead) { try { mobDefeatReward(u, fk.mob); } catch (e122b) {} fk.mob.dead = true; }
     a.runs++; a.pi++;
     if (res.win) { a.wins++; a.fails = 0; a.exp += (res.out && res.out.exp) || 0; }
     else if (++a.fails >= 3) { save(); return autoFarmStop("fail"); }
@@ -16374,10 +16443,10 @@ var BOTS = [
     ensureCity(u);
     var lv = u.bat.city.bld.recruit || 0;
     var tab = BATUI.recTab || "hero";
-    var tabs = [["hero", "🎖 " + gt("recruitHeroT")], ["sold", "🪖 " + gt("recruitSoldT2")], ["mil", "🎯 " + gt("eliteTabT")], ["pop", "👥 " + gt("recPopTabT")]];
+    var tabs = [["hero", "🎖 " + gt("recruitHeroT")], ["sold", "🪖 " + gt("recruitSoldT2")], ["mil", "🎯 " + gt("eliteTabT")], ["pop", "👥 " + gt("recPopTabT")], ["disp", "🚩 " + gt("dispTabT")]];
     if (!tabs.some(function (x) { return x[0] === tab; })) tab = "hero";
     var tabBtns = tabs.map(function (x) { return '<button class="sgchip' + (tab === x[0] ? " on" : "") + '" data-bat="rec-tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("");
-    var body = tab === "sold" ? milTabHTML(u) : tab === "mil" ? eliteTabHTML(u) : tab === "pop" ? popTabHTML(u) : heroRecBody(u, lv);
+    var body = tab === "sold" ? milTabHTML(u) : tab === "mil" ? eliteTabHTML(u) : tab === "pop" ? popTabHTML(u) : tab === "disp" ? dispTabHTML(u) : heroRecBody(u, lv);
     modal("<h3>🎖 " + gt("recruitT") + (lv > 0 ? " · Lv." + lv : "") + "</h3>" +
       '<div class="sgchips" style="margin:0 0 10px">' + tabBtns + "</div>" + body, "wide");
   }
@@ -16420,6 +16489,94 @@ var BOTS = [
       "<span><b>" + gt("discT") + "</b><br><small style='color:var(--ink-3)'>" + gt("discHintT", { n: fmt(c.pool || 0) }) + "</small></span>" +
       '<span class="sp"></span><button class="sgbtn sm" data-bat="rec-pop">👥 ' + gt("gotoRecPopT") + "</button></div>" +
       "</div>";
+  }
+
+  /* ================= V122：招募处「调兵遣将」页签 =================
+     士兵调配：本城预备役跨城调遣——须随行一名「未编入任何编队」的武将护送，
+     武将（含随军兵力）与调遣的兵一同抵达目标城；武将派遣：直接复用大殿武将管理（同口径）。 */
+  function dispTabHTML(u) {
+    var c = ensureCity(u);
+    rosterClean(u, c);
+    var owned = cityNamesOf(u).filter(function (nm) { return nm !== u.bat.cur; });
+    var to = BATUI.dispTo || "";
+    if (owned.indexOf(to) < 0) { to = owned[0] || ""; BATUI.dispTo = to; }
+    var escId = BATUI.dispEsc || "";
+    var escCards = (u.cards || []).filter(function (cd) {
+      if (genInTeamOf(u, cd.id)) return false;
+      var st = genStationOf(u, cd.id);
+      return !st || st === u.bat.cur;
+    });
+    var escCardSel = escCards.filter(function (cd) { return cd.id === escId; })[0];
+    if (!escCardSel) { escId = ""; BATUI.dispEsc = ""; }
+    var pool = c.pool || 0;
+    var toChips = owned.map(function (nm) {
+      var oc = cityObjOf(u, nm);
+      return '<button class="sgchip' + (nm === to ? " on" : "") + '" data-bat="disp-to" data-n="' + esc(nm) + '">' +
+        (nm === to ? "● " : "") + esc(nm) + (oc ? ' <small style="color:var(--ink-3)">🪖 ' + fmt(oc.pool || 0) + "</small>" : "") + "</button>";
+    }).join("");
+    var escChips = escCards.slice(0, 10).map(function (cd) {
+      var g = gById(cd.gid) || {};
+      return '<button class="sgchip' + (cd.id === escId ? " on" : "") + '" data-bat="disp-esc" data-c="' + esc(cd.id) + '" title="' +
+        esc((g.faction || "") + " 统" + (g.st || 0) + " 武" + (g.wu || 0)) + '">' +
+        (cd.id === escId ? "✓ " : "") + esc(g.name || "?") + " Lv." + cardLv(cd) +
+        (cd.sold ? ' <small style="color:var(--ink-3)">🪖' + troopTxt(cd.sold) + "</small>" : "") +
+        (genStationOf(u, cd.id) === u.bat.cur ? "" : ' <small style="color:#9ec9ff">' + gt("dispIdleTagT") + "</small>") + "</button>";
+    }).join("");
+    var maxQty = Math.max(0, pool);
+    return '<div class="sg-panel-hd" style="margin:2px 0 4px"><h3><i>·</i>🚚 ' + gt("dispMoveT") + "</h3></div>" +
+      '<div class="sg-note" style="margin:0 0 8px">' + gt("dispMoveHintT") + "</div>" +
+      '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milPoolT", { n: fmt(pool) }) + "</b></div>" +
+      '<div class="sg-note" style="margin:8px 0 4px"><small>' + gt("dispToT") + "</small></div>" +
+      (toChips ? '<div class="sgchips" style="margin-bottom:6px">' + toChips + "</div>" : '<div class="sg-note" style="opacity:.7"><small>—</small></div>') +
+      '<div class="sg-note" style="margin:6px 0 4px"><small>' + gt("dispEscT") + "</small></div>" +
+      (escChips ? '<div class="sgchips" style="margin-bottom:6px">' + escChips + "</div>" : '<div class="sg-note" style="color:#e0b97f"><small>' + gt("dispEscNoneT") + "</small></div>") +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap">' +
+      '<input id="sgDispN" type="number" inputmode="numeric" min="1" step="1" value="' + Math.min(1000, Math.max(1, maxQty)) + '" max="' + Math.max(1, maxQty) + '"' +
+      ' style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--line-2,#3a4150);background:rgba(255,255,255,.05);color:inherit;text-align:center;font-size:14px"' + (maxQty > 0 ? "" : " disabled") + ">" +
+      '<button class="sgbtn sm primary" data-bat="disp-go"' + (maxQty > 0 && to && escId ? "" : " disabled") + ">" + gt("dispGoT") + "</button>" +
+      '<small style="color:var(--ink-3)">🪖 ' + gt("milPoolT", { n: fmt(pool) }) + " → " + esc(to || "—") + "</small></div>" +
+      '<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">' +
+      [100, 1000, 5000, 10000].map(function (n9) { return '<button class="sgchip" data-bat="disp-milset" data-n="' + n9 + '">' + fmt(n9) + "</button>"; }).join("") +
+      '<button class="sgchip" data-bat="disp-milset" data-n="max">' + gt("milMaxT") + "（" + fmt(maxQty) + "）</button></div>" +
+      "</div>" +
+      '<div class="sg-panel-hd" style="margin:13px 0 4px"><h3><i>·</i>🏇 ' + gt("dispGTabT") + "</h3></div>" +
+      '<div class="sg-note" style="margin:0 0 8px">' + gt("dispGHintT") + "</div>" +
+      genMgmtHTML(u);
+  }
+  /* V122：山贼月度抢粮——秋季（8-10 月）城外存活的贼寇按月掠粮，计入 mob.loot；剿灭后夺回。 */
+  function mobRaidMonthly(u, gm) {
+    var dt = gameDate(gm), mo = dt.mo;
+    if (mo < 8 || mo > 10) return 0;
+    var total = 0;
+    (u.bat.owned || []).forEach(function (cn) {
+      var c = (u.bat.cur === cn) ? u.bat.city : u.bat.cities[cn];
+      if (!c || !Array.isArray(c.mobs)) return;
+      var alive = c.mobs.filter(function (m) { return m && !m.dead; });
+      if (!alive.length) return;
+      var r = c.res || u.res;
+      if (!r) return;
+      alive.forEach(function (mob) {
+        if (mob.stoleGm === gm) return;
+        mob.stoleGm = gm;
+        var take = Math.min(r.rice || 0, Math.round(300 + (mob.lv || 1) * 140 + (mob.troop || 0) * 0.18));
+        if (take > 0) { r.rice = (r.rice || 0) - take; mob.loot = (mob.loot || 0) + take; total += take; }
+      });
+    });
+    return total;
+  }
+  /* V122：剿灭贼寇战果——贼兵招降编入预备役 + 夺回被掠粮草（幂等，mob.rewarded 防重复）。 */
+  function mobDefeatReward(u, mob) {
+    if (!mob || mob.rewarded) return null;
+    mob.rewarded = 1;
+    var c = ensureCity(u);
+    var recN = Math.max(50, Math.round((mob.troop || 0) * 0.3));
+    c.pool = (c.pool || 0) + recN;
+    var back = mob.loot || 0, r = c.res || u.res;
+    if (back > 0 && r) r.rice = (r.rice || 0) + back;
+    mob.loot = 0;
+    try { toast(gt("mobRecT", { n: fmt(recN) }) + (back > 0 ? "　" + gt("mobLootBackT", { n: fmt(back) }) : ""), "ok", 6200); } catch (e122t) {}
+    return { rec: recN, back: back };
   }
 
   /* ================= V82：招募处「人口」页签 =================
@@ -16561,6 +16718,8 @@ var BOTS = [
       "<span><b>" + gt("mobLead") + "：" + (g ? esc(g.name) : "贼首") + "</b> <small style='color:var(--ink-3)'>" + (g ? tierLabel(TIERS[tierOf(g)]) : "") + "</small></span></div>" +
       '<div class="sg-rankline"><span class="i" style="background:#5b4a2f;color:#f5e6c4">⚔</span><span><b>' + gt("mobTroop") + "：" + fmt(mob.troop) + "</b></span></div>" +
       (mob.inCity && !mob.dead ? '<div class="sg-note" style="color:#ffb3b3">🚨 ' + T("mobCity") + "　·　" + T("raidLoot") + "</div>" : "") +
+      (mob.loot > 0 && !mob.dead ? '<div class="sg-note" style="color:#e0b97f">🌾 ' + gt("mobLootT", { n: fmt(mob.loot) }) + "</div>" : "") +
+      (!mob.dead ? '<div class="sg-note" style="opacity:.8"><small>🗡 ' + gt("banditYearT") + "</small></div>" : "") +
       marchNote +
       '<div class="sg-panel-hd" style="margin-top:10px"><h3><i>·</i>' + gt("mobTeamT") + "（" + gt("mobCenterRule") + "）</h3></div>" +
       '<div style="margin:8px 0">' + teamsHTML + "</div>" +
@@ -17164,8 +17323,108 @@ var BOTS = [
       '<div class="sg-dglist">' + (myRows || '<div class="sg-note">' + gt("warNoSquadT") + "</div>") + "</div>" +
       '<div class="sg-note" style="line-height:1.9">' + gt("warRuleT") + "</div>" +
       '<div style="display:flex;gap:10px;justify-content:center;margin-top:12px">' +
-      '<button class="sgbtn primary" data-bat="siege-go" data-n="' + esc(cn) + '"' + (sq.length ? "" : " disabled") + ">⚔ " + gt("warAttackT") + "</button>" +
+      '<button class="sgbtn primary" data-bat="siege-form" data-n="' + esc(cn) + '"' + (sq.length ? "" : " disabled") + ">⚔ " + gt("warAttackT") + " · " + gt("formArrT") + "</button>" +
       '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div></div>", "wide");
+  }
+  /* ---------- V122：攻城布阵场景（守军列阵城头 · 我军屯兵城外，自制城防攻守背景） ---------- */
+  function siegeFormSVG(wl) {
+    var col = (wl && wl.color) || "#a8544a";
+    var s = '<svg viewBox="0 0 1200 540" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">';
+    /* 天空与远山 */
+    s += '<defs><linearGradient id="sgFmSky" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#2b3140"/><stop offset=".55" stop-color="#4a4636"/><stop offset="1" stop-color="#2a2618"/></linearGradient>' +
+      '<linearGradient id="sgFmWall" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#8a7a5a"/><stop offset="1" stop-color="#5d5138"/></linearGradient></defs>';
+    s += '<rect width="1200" height="540" fill="url(#sgFmSky)"/>';
+    s += '<path d="M0 210 L140 120 L260 200 L400 90 L540 190 L680 110 L830 200 L980 100 L1120 190 L1200 140 L1200 240 L0 240 Z" fill="#3d3a30" opacity=".8"/>';
+    s += '<path d="M0 250 L180 180 L340 250 L520 170 L720 250 L900 180 L1080 250 L1200 210 L1200 280 L0 280 Z" fill="#33301f" opacity=".9"/>';
+    /* 城墙（上半区） */
+    s += '<rect x="0" y="300" width="1200" height="120" fill="url(#sgFmWall)"/>';
+    var bx;
+    for (bx = 0; bx < 1200; bx += 60) s += '<rect x="' + bx + '" y="282" width="34" height="20" fill="#8a7a5a"/>';
+    s += '<rect x="0" y="296" width="1200" height="8" fill="#6d5f3c"/>';
+    /* 砖缝 */
+    for (bx = 0; bx < 1200; bx += 60) {
+      s += '<line x1="' + bx + '" y1="304" x2="' + bx + '" y2="418" stroke="#544a32" stroke-width="2" opacity=".5"/>';
+    }
+    for (bx = 310; bx < 420; bx += 36) s += '<line x1="' + bx + '" y1="300" x2="' + bx + '" y2="420" stroke="#544a32" stroke-width="2" opacity=".35"/>';
+    [60, 190, 950, 1080].forEach(function (tx) {
+      s += '<rect x="' + (tx - 26) + '" y="216" width="52" height="88" fill="#756645" stroke="#544a32" stroke-width="3"/>';
+      s += '<rect x="' + (tx - 32) + '" y="204" width="64" height="14" fill="#6d5f3c"/>';
+      s += '<line x1="' + tx + '" y1="204" x2="' + tx + '" y2="164" stroke="#3a3122" stroke-width="3"/>';
+      s += '<path d="M' + tx + ' 164 L' + (tx + 34) + ' 172 L' + tx + ' 182 Z" fill="' + col + '"/>';
+    });
+    /* 城门 */
+    s += '<path d="M560 420 L560 350 Q600 322 640 350 L640 420 Z" fill="#3a2c18"/>';
+    s += '<rect x="556" y="342" width="88" height="10" fill="#4a3a22"/>';
+    /* 守军：城头列阵（小兵剪影） */
+    var dx;
+    for (dx = 40; dx < 1160; dx += 46) {
+      if (dx > 520 && dx < 680) continue;
+      s += '<g opacity=".92"><circle cx="' + dx + '" cy="272" r="6" fill="#241d10"/>' +
+        '<rect x="' + (dx - 5) + '" y="278" width="10" height="18" rx="3" fill="#241d10"/>' +
+        '<line x1="' + dx + '" y1="268" x2="' + dx + '" y2="250" stroke="' + col + '" stroke-width="3"/></g>';
+    }
+    /* 城下：我军攻军阵（下半区，队列方阵） */
+    var fx, fy;
+    for (fy = 0; fy < 3; fy++) {
+      for (fx = 0; fx < 9; fx++) {
+        var px = 300 + fx * 34 + (fy % 2) * 14, py = 452 + fy * 26;
+        s += '<g><circle cx="' + px + '" cy="' + py + '" r="6.5" fill="#12202e"/>' +
+          '<rect x="' + (px - 5.5) + '" y="' + (py + 6) + '" width="11" height="20" rx="3" fill="#12202e"/>' +
+          '<line x1="' + px + '" y1="' + (py - 8) + '" x2="' + px + '" y2="' + (py - 24) + '" stroke="#c9a45c" stroke-width="3"/>' +
+          '<path d="M' + px + ' ' + (py - 24) + ' L' + (px + 20) + ' ' + (py - 19) + ' L' + px + ' ' + (py - 13) + ' Z" fill="#c9a45c"/></g>';
+      }
+    }
+    /* 攻军帅旗 */
+    s += '<line x1="170" y1="500" x2="170" y2="398" stroke="#3a3122" stroke-width="4"/>';
+    s += '<path d="M170 398 L236 412 L170 428 Z" fill="#c9a45c"/>';
+    /* 战鼓与云梯 */
+    s += '<ellipse cx="1020" cy="490" rx="42" ry="20" fill="#54432a" stroke="#3a2c18" stroke-width="3"/>';
+    s += '<line x1="760" y1="440" x2="700" y2="360" stroke="#6d5432" stroke-width="6"/>';
+    s += '<line x1="776" y1="446" x2="716" y2="366" stroke="#6d5432" stroke-width="6"/>';
+    /* 暗角 */
+    s += '<rect width="1200" height="540" fill="rgba(0,0,0,0)" style="pointer-events:none"/>';
+    s += "</svg>";
+    return s;
+  }
+  function siegeFormScene(cn) {
+    var u = me(); if (!u) return;
+    ensureCity(u);
+    var w = warState(u), ec = w.cities[cn];
+    if (!ec) return toast(gt("warOwnedT"), "err");
+    var wl = warlordOf(cn) || { lord: ec.lord || "?", color: ec.color || "#a8544a", title: "" };
+    var sq = warSquad(u), sp = warSquadPower(u);
+    var defs = warDefenderList(cn);
+    var myP = sp.power || 0, foeP = ec.troops || 0;
+    var ratio = foeP > 0 ? myP / foeP : 9;
+    var hint = ratio >= 1.3 ? ['#8fd694', gt("warAdvT")] : ratio >= 0.8 ? ['#e8c988', gt("warEvenT")] : ['#e79a9a', gt("warRiskT")];
+    var defRows = defs.slice(0, 8).map(function (d) {
+      var g = d.g;
+      return '<span class="sgchip" style="border-color:' + wl.color + '99;color:#f3e6c8">' + esc(g.name) + " · " + fmt(d.troop) + "</span>";
+    }).join(" ");
+    var myRows = sq.slice(0, 10).map(function (cd) {
+      var g = gById(cd.gid) || {};
+      var sold = cd.sold == null ? troopOfCard(cd, g) : Math.min(cd.sold, troopCapEff(cd, g));
+      return '<span class="sgchip on" style="border-color:#c9a45c;color:#e8c988">' + esc(g.name || "?") + " · " + fmt(sold) + "</span>";
+    }).join(" ");
+    modal('<style>' +
+      '.sg-fmwrap{position:relative;border-radius:12px;overflow:hidden;min-height:430px;border:1px solid rgba(201,164,92,.35);display:flex;flex-direction:column;justify-content:space-between}' +
+      '.sg-fmwrap::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,8,12,.30),rgba(6,8,12,.05) 40%,rgba(6,8,12,.55));pointer-events:none}' +
+      '.sg-fmrow{position:relative;z-index:2;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}' +
+      '.sg-fmtag{font-size:11px;letter-spacing:.12em;color:#f3e6c8;background:rgba(0,0,0,.62);border:1px solid rgba(201,164,92,.5);border-radius:99px;padding:3px 12px;margin-right:6px;white-space:nowrap}' +
+      '.sg-fmtitle{position:relative;z-index:2;text-align:center;margin:6px 0}' +
+      '.sg-fmtitle b{font-size:22px;letter-spacing:.3em;color:#f3e6c8;text-shadow:0 2px 12px rgba(0,0,0,.95)}' +
+      '.sg-fmtitle small{display:block;color:#d8ccb0;font-size:11px;margin-top:4px;text-shadow:0 1px 6px rgba(0,0,0,.95)}' +
+      '</style>' +
+      '<div class="sg-fmwrap">' + siegeFormSVG(wl) +
+      '<div class="sg-fmrow"><span class="sg-fmtag">🏯 ' + gt("formWallT") + "（" + esc(wl.lord) + "）</span>" + defRows + "</div>" +
+      '<div class="sg-fmtitle"><b>' + esc(cn) + " · " + gt("formT") + "</b><small>" + gt("formHintT") + "　·　⚔ " + fmt(myP) + " vs " + fmt(foeP) + "　<b style=\"color:" + hint[0] + "\">" + hint[1] + "</b></small></div>" +
+      '<div class="sg-fmrow"><span class="sg-fmtag">🚩 ' + gt("formFieldT") + "</span>" + (myRows || '<span class="sg-note">' + gt("warNoSquadT") + "</span>") + "</div>" +
+      "</div>" +
+      '<div style="display:flex;gap:10px;justify-content:center;margin-top:12px">' +
+      '<button class="sgbtn primary" data-bat="siege-go" data-n="' + esc(cn) + '">⚔ ' + gt("warAttackT") + "</button>" +
+      '<button class="sgbtn" data-bat="siege-open" data-n="' + esc(cn) + '">‹ ' + T("back") + "</button></div>", "wide");
   }
   /* ---------- 攻城战：开战 ---------- */
   function siegeGo(cn) {
@@ -21260,6 +21519,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "pal-tab": BATUI.palTab = t.getAttribute("data-k") || "off"; palaceOpen(); return;
       /* ---------- V79 天下城池 · 攻城略地 ---------- */
       case "siege-open": siegeOpen(t.getAttribute("data-n")); return;
+      case "siege-form": siegeFormScene(t.getAttribute("data-n")); return;   /* V122：布阵场景 */
       case "siege-go": siegeGo(t.getAttribute("data-n")); return;
       case "siege-skip": siegeSkip(); return;
       case "wv-step": wvStep(parseInt(t.getAttribute("data-n"), 10) || 2); return;
@@ -21302,6 +21562,34 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "rec-pop": BATUI.recTab = "pop"; recruitOpen(); return;
       case "rec-milset": { var mv80 = t.getAttribute("data-n"), inp80 = document.getElementById("sgMilN"); if (inp80) inp80.value = (mv80 === "max") ? String(milMaxAfford(u) || "") : mv80; return; }
       case "rec-sold": { var in2_80 = document.getElementById("sgMilN"), n80 = in2_80 ? Math.floor(+in2_80.value || 0) : 0; var r80 = recruitSoldiers(u, n80); if (r80 && r80.err) toast(r80.err, "err", 6000); else if (r80 && r80.ok) { toast(gt("milOkT", { n: fmt(r80.n) }) + (r80.cut ? "　⚠ " + gt("milCutT", { n: fmt(r80.cut), m: fmt(r80.lim) }) : ""), r80.cut ? "err" : "ok", 6200); save(); } recruitOpen(); return; }
+      /* V122：调兵遣将——目标城 / 随行武将 / 数量快捷 / 调兵出发 */
+      case "disp-to": BATUI.dispTo = t.getAttribute("data-n") || ""; recruitOpen(); return;
+      case "disp-esc": BATUI.dispEsc = t.getAttribute("data-c") || ""; recruitOpen(); return;
+      case "disp-milset": { var mv122 = t.getAttribute("data-n"), inp122 = document.getElementById("sgDispN"); if (inp122) { var c122 = ensureCity(u); inp122.value = (mv122 === "max") ? String(Math.max(0, c122.pool || 0) || "") : mv122; } return; }
+      case "disp-go": {
+        ensureCity(u);
+        var cD = ensureCity(u), nD = Math.floor(+(document.getElementById("sgDispN") || {}).value || 0);
+        var toD = BATUI.dispTo || "", escD = BATUI.dispEsc || "";
+        if (!(nD > 0)) return toast(gt("dispBadQtyT"), "err", 4800);
+        if (!escD) return toast(gt("dispNoGenT"), "err", 4800);
+        if (!toD || toD === u.bat.cur) return toast(gt("dispNoCityT"), "err", 4800);
+        var tcD = cityObjOf(u, toD);
+        if (!tcD) return toast(gt("dispNoCityT"), "err", 4800);
+        var takeD = Math.min(nD, cD.pool || 0);
+        if (!(takeD > 0)) return toast(gt("dispBadQtyT"), "err", 4800);
+        var escCard = (u.cards || []).filter(function (x) { return x.id === escD; })[0];
+        if (!escCard || genInTeamOf(u, escD)) return toast(gt("dispNoGenT"), "err", 4800);
+        cD.pool = (cD.pool || 0) - takeD;
+        tcD.pool = (tcD.pool || 0) + takeD;
+        var rrD = dispatchGenTo(u, escD, toD);
+        if (!rrD.ok) { cD.pool = (cD.pool || 0) + takeD; tcD.pool = Math.max(0, (tcD.pool || 0) - takeD); toast(gt("dispNoGenT"), "err", 5200); return; }
+        var escG = gById(escCard.gid) || {};
+        BATUI.dispEsc = ""; BATUI.dispTo = "";
+        save();
+        toast(gt("dispOkT", { n: fmt(takeD), c: toD, g: escG.name || "?" }), "ok", 6200);
+        recruitOpen(); refreshBattle();
+        return;
+      }
       case "gslink": closeModal(); location.hash = "#/gs"; return;
       case "cell": cellOpen(+t.getAttribute("data-x"), +t.getAttribute("data-y")); return;
       case "wall": wallOpen(); return;
@@ -21957,7 +22245,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var res = simulate(A, B, (fk.kind === "monster" && fk.centerIx >= 0) ? { centerIx: fk.centerIx } : null);
         res.out = fightSettle(fk.kind, fk.stage, res, fk.foe, fk.mob, fk.squad);
         if (fk.kind === "monster" && fk.mob) fk.mob.autoTried = true;   /* V38：手动讨伐后心跳不再重复自动出手 */
-        if (fk.kind === "monster" && res.win && fk.mob) { fk.mob.dead = true; save(); }
+        if (fk.kind === "monster" && res.win && fk.mob && !fk.mob.dead) { try { mobDefeatReward(u, fk.mob); } catch (e122c) {} fk.mob.dead = true; save(); }
         BATUI.res = res; setApp(renderFight(key)); playLog();
         if (res.win && fk.kind === "stage" && fk.stage <= 2 && u.bat.tut === 3 && !u._tut3Shown) {
           u._tut3Shown = true; save();
@@ -21996,7 +22284,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         }
         resS.out = fightSettle(fkS.kind, fkS.stage, resS, fkS.foe, fkS.mob, fkS.squad);
         if (fkS.kind === "monster" && fkS.mob) fkS.mob.autoTried = true;
-        if (fkS.kind === "monster" && resS.win && fkS.mob) { fkS.mob.dead = true; save(); }
+        if (fkS.kind === "monster" && resS.win && fkS.mob && !fkS.mob.dead) { try { mobDefeatReward(u, fkS.mob); } catch (e122d) {} fkS.mob.dead = true; save(); }
         BATUI.res = resS; setApp(renderFight(key)); playLog();
         return;
       }
