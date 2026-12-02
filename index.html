@@ -19555,10 +19555,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         ? '<div class="sg-note" style="margin:4px 0 0"><small>' + gt("distCarryRowT", { a: fmt(elN0), b: fmt(have0), k: fmt(Math.max(0, have0 - elN0)) }) + " · " + gt("distElHintT", { n: have0 }) + "</small></div>"
         : '<div class="sg-note"><small>' + gt("distNoElT") + "</small></div>") +
       '<div class="sg-note"><small>' + gt("distRegHintT", { c: fmt(capQ), n: fmt(curQ), p: fmt(pool0) }) + "</small></div>" +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:10px">' +
-      '<button class="sgbtn sm ghost" data-bat="pk-open" data-mode="slot" data-t="' + ti + '" data-p="' + pos + '">⇄ ' + T("pkSwap") + "</button>" +
-      '<button class="sgbtn sm ghost" data-bat="slot-clear" data-t="' + ti + '" data-p="' + pos + '">✕ ' + T("slotRemove") + "</button>" +
-      "</div></div>";
+      "</div>";
     /* V109：确认配兵 / 满配补兵 提到弹窗右上角（原先在右栏底部，每次都要滚动） */
     var hdrBtns = '<span style="float:right;display:flex;gap:6px;align-items:center;margin-right:30px;flex-wrap:wrap">' +
       '<button class="sgbtn sm primary" data-bat="dist-go" data-id="' + card.id + '" data-t="' + ti + '" data-p="' + pos + '">' + gt("distGoT") + "</button>" + recBtn + "</span>";
@@ -19574,8 +19571,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         : '<span class="v124-lab" style="color:var(--ink-3)">🎯 ' + gt("distNoElT") + "</span>") +
       '<span id="sgV124Sum" class="v124-sum"></span>' +
       "</div>";
+    /* V124b：操作横条——更换/撤下上移到顶部第二条（原右栏底部） */
+    var actionBar = '<div class="v124-bar">' +
+      '<button class="sgbtn sm ghost" data-bat="pk-open" data-mode="slot" data-t="' + ti + '" data-p="' + pos + '">⇄ ' + T("pkSwap") + "</button>" +
+      '<button class="sgbtn sm ghost" data-bat="slot-clear" data-t="' + ti + '" data-p="' + pos + '">✕ ' + T("slotRemove") + "</button>" +
+      "</div>";
     modal("<h3>⚔ " + T("teamT") + " " + (ti + 1) + " · " + posName(p) + " · " + esc(g.name || "?") + hdrBtns + "</h3>" +
       topBar +
+      actionBar +
       '<div class="v105-grid">' + port + armCol + distCol + "</div>" +
       '<style>.v124-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;margin:2px 0 10px;border:1px solid rgba(201,164,92,.42);border-radius:10px;background:linear-gradient(90deg,rgba(201,164,92,.12),rgba(201,164,92,.03))}' +
       '.v124-bar .sgbtn.sm{padding:4px 9px}' +
@@ -19583,6 +19586,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       '.v124-sep{flex:0 0 1px;align-self:stretch;background:rgba(201,164,92,.3);margin:0 2px}' +
       '.v124-sum{margin-left:auto;font-size:12px;color:#7fd08a;white-space:nowrap}' +
       '@media(max-width:860px){.v124-sep{display:none}.v124-sum{margin-left:0;width:100%}}' +
+      '.v124-bar+.v124-bar{margin-top:0}' +
       '.v105-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}' +
       '.v105-col{border:1px solid rgba(201,164,92,.32);border-radius:10px;background:rgba(0,0,0,.2);padding:9px;min-width:0;display:flex;flex-direction:column;gap:6px}' +
       '.v105-portrait{text-align:center}' +
