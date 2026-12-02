@@ -19552,16 +19552,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
           " · " + (s68.n ? fmt(s68.n) : "0") + (s68.tr ? " ⏳" : "") + (mapArm68 ? " ⚔" + armName(mapArm68) : "") + (w68.ok ? "" : " 🚫") + "</button>";
       }).join("") + "</div>" +
       (sSel
-        ? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px">' +
-          '<input id="sgDistEl" type="number" min="0" max="' + elMax0 + '" step="1" value="' + elN0 + '" style="width:110px;padding:6px 9px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit;text-align:right">' +
-          distQuick("el", elMax0, gt("distAllT", { n: fmt(elMax0) })) + distQuick("el", 0, gt("distNoneT")) + "</div>" +
-          '<div class="sg-note" style="margin:4px 0 0"><small>' + gt("distCarryRowT", { a: fmt(elN0), b: fmt(have0), k: fmt(Math.max(0, have0 - elN0)) }) + " · " + gt("distElHintT", { n: have0 }) + "</small></div>"
+        ? '<div class="sg-note" style="margin:4px 0 0"><small>' + gt("distCarryRowT", { a: fmt(elN0), b: fmt(have0), k: fmt(Math.max(0, have0 - elN0)) }) + " · " + gt("distElHintT", { n: have0 }) + "</small></div>"
         : '<div class="sg-note"><small>' + gt("distNoElT") + "</small></div>") +
-      '<div class="v105-sec" style="margin-top:10px">🪖 ' + gt("distRegT") + "</div>" +
       '<div class="sg-note"><small>' + gt("distRegHintT", { c: fmt(capQ), n: fmt(curQ), p: fmt(pool0) }) + "</small></div>" +
-      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-      '<input id="sgDistReg" type="number" min="0" max="' + capQ + '" step="1" value="' + reg0 + '" style="width:110px;padding:6px 9px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit;text-align:right">' +
-      distQuick("reg", capQ, gt("distFullT", { c: fmt(capQ) })) + distQuick("reg", Math.min(capQ, curQ + pool0), gt("distPoolT", { p: fmt(Math.min(capQ, curQ + pool0)) })) + distQuick("reg", 0, gt("distZeroT")) + "</div>" +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:10px">' +
       '<button class="sgbtn sm ghost" data-bat="pk-open" data-mode="slot" data-t="' + ti + '" data-p="' + pos + '">⇄ ' + T("pkSwap") + "</button>" +
       '<button class="sgbtn sm ghost" data-bat="slot-clear" data-t="' + ti + '" data-p="' + pos + '">✕ ' + T("slotRemove") + "</button>" +
@@ -19569,9 +19562,28 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     /* V109：确认配兵 / 满配补兵 提到弹窗右上角（原先在右栏底部，每次都要滚动） */
     var hdrBtns = '<span style="float:right;display:flex;gap:6px;align-items:center;margin-right:30px;flex-wrap:wrap">' +
       '<button class="sgbtn sm primary" data-bat="dist-go" data-id="' + card.id + '" data-t="' + ti + '" data-p="' + pos + '">' + gt("distGoT") + "</button>" + recBtn + "</span>";
+    /* V124：兵力数量调整横条——常规兵 / 特种兵携行输入集中在弹窗顶部（原右栏底部需滚动） */
+    var topBar = '<div class="v124-bar">' +
+      '<span class="v124-lab">🪖 ' + gt("distRegT") + "</span>" +
+      '<input id="sgDistReg" type="number" min="0" max="' + capQ + '" step="1" value="' + reg0 + '" style="width:100px;padding:5px 8px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit;text-align:right">' +
+      distQuick("reg", capQ, gt("distFullT", { c: fmt(capQ) })) + distQuick("reg", Math.min(capQ, curQ + pool0), gt("distPoolT", { p: fmt(Math.min(capQ, curQ + pool0)) })) + distQuick("reg", 0, gt("distZeroT")) +
+      '<span class="v124-sep"></span>' +
+      (sSel ? '<span class="v124-lab">🎯 ' + gt("cfgElLabT") + "</span>" +
+        '<input id="sgDistEl" type="number" min="0" max="' + elMax0 + '" step="1" value="' + elN0 + '" style="width:92px;padding:5px 8px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit;text-align:right">' +
+        distQuick("el", elMax0, gt("distAllT", { n: fmt(elMax0) })) + distQuick("el", 0, gt("distNoneT"))
+        : '<span class="v124-lab" style="color:var(--ink-3)">🎯 ' + gt("distNoElT") + "</span>") +
+      '<span id="sgV124Sum" class="v124-sum"></span>' +
+      "</div>";
     modal("<h3>⚔ " + T("teamT") + " " + (ti + 1) + " · " + posName(p) + " · " + esc(g.name || "?") + hdrBtns + "</h3>" +
+      topBar +
       '<div class="v105-grid">' + port + armCol + distCol + "</div>" +
-      '<style>.v105-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}' +
+      '<style>.v124-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;margin:2px 0 10px;border:1px solid rgba(201,164,92,.42);border-radius:10px;background:linear-gradient(90deg,rgba(201,164,92,.12),rgba(201,164,92,.03))}' +
+      '.v124-bar .sgbtn.sm{padding:4px 9px}' +
+      '.v124-lab{font-size:11.5px;color:#ffd76a;font-weight:700;white-space:nowrap}' +
+      '.v124-sep{flex:0 0 1px;align-self:stretch;background:rgba(201,164,92,.3);margin:0 2px}' +
+      '.v124-sum{margin-left:auto;font-size:12px;color:#7fd08a;white-space:nowrap}' +
+      '@media(max-width:860px){.v124-sep{display:none}.v124-sum{margin-left:0;width:100%}}' +
+      '.v105-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}' +
       '.v105-col{border:1px solid rgba(201,164,92,.32);border-radius:10px;background:rgba(0,0,0,.2);padding:9px;min-width:0;display:flex;flex-direction:column;gap:6px}' +
       '.v105-portrait{text-align:center}' +
       '.v105-art{height:320px;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.35);line-height:0;display:flex;align-items:flex-end;justify-content:center}' +
@@ -19605,6 +19617,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       var elx = document.getElementById(id);
       if (elx) elx.addEventListener("input", distRecalc);
     });
+    distRecalc();   /* V124：初始化顶部横条汇总值 */
   }
   /* ================= V95：编队二级配兵 =================
      一键补兵是「补满」，本弹窗负责「带多少」：常规兵 0~带兵上限（增兵从本城预备役划拨、减兵退回预备役）；
@@ -19658,11 +19671,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var slot = elIdx >= 0 ? eliteSlots(ensureCity(dU))[elIdx] : null;
     var have = slot ? (slot.n || 0) : 0;
     var elN = Math.max(0, Math.min(have, ELITE_CARRY_MAX, Math.round(+(elI ? elI.value : 0) || 0)));
+    var pv124 = distPreview(dU, dCard, dTi, reg, elIdx, elN);   /* V124：横条汇总与左栏共用一次核算 */
+    var sum124 = document.getElementById("sgV124Sum");
+    if (sum124) sum124.innerHTML = gt("distTotT", { n: fmt(pv124.tot) }) + "　·　" + gt("distPowT", { n: fmt(pv124.powSum) }) + "　·　" + gt("distDefT", { n: fmt(pv124.def) });
     var box = document.getElementById("sgV103Stat");
     if (box) box.outerHTML = v103StatHTML(dU, dCard, dTi, reg, elIdx, elN);
     else {
       var dc0 = document.getElementById("sgDistCalc");
-      if (dc0) dc0.outerHTML = distCalcHTML(distPreview(dU, dCard, dTi, reg, elIdx, elN));
+      if (dc0) dc0.outerHTML = distCalcHTML(pv124);
     }
   }
   function distOpen(u, card, ti, pos) {
