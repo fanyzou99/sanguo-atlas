@@ -587,7 +587,18 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         clearTimeout(t); return r;
       }, function (e) { clearTimeout(t); throw e; });
     },
-    /* 读 db 文件：存在 → {sha, content}；不存在 → null；超时/5xx 自动重试 1 次 */
+    /* V125：raw 通道（raw.githubusercontent.com，不计入 api.github.com 的 60/hr 匿名配额）
+       API 限流(403) / 超时 / 5xx 时回退读取；raw 只给内容不给 sha → 标记 _rawOnly，写路径据此提示绑定 PAT */
+    RAW: function (path) { return "https://raw.githubusercontent.com/" + this.REPO + "/" + this.BRANCH + "/" + path + "?t=" + Date.now(); },
+    readRaw: function (path) {
+      var G = this;
+      return G.fetchT(G.RAW(path), { headers: {} }, 25000).then(function (r) {
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error("gh_raw_" + r.status);
+        return r.text().then(function (t) { return { sha: null, content: t, _rawOnly: true }; });
+      });
+    },
+    /* 读 db 文件：存在 → {sha, content}；不存在 → null；API 异常(限流/超时/5xx)自动回退 raw */
     read: function (path) {
       var G = this;
       function once() {
@@ -597,7 +608,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
           return r.json().then(function (j) { return { sha: j.sha, content: G._b64d(j.content || "") }; });
         });
       }
-      return once()["catch"](function () { return once(); });
+      /* 先 API 2 次（含 token 则 5000/hr），仍失败（多为匿名 60/hr 耗尽）→ raw 回退 */
+      return once()["catch"](function () { return once(); })["catch"](function () { return G.readRaw(path); });
     },
     /* 写 db 文件（读改写提交） */
     write: function (path, text, msg, sha) {
@@ -823,7 +835,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
     if (m.indexOf("gh_write_403") >= 0) return "GitHub 拒绝写入(403)：PAT 失效/权限不足/触发速率限制——请右上角重新绑定 PAT，或 10 分钟后再试";
     if (m.indexOf("gh_write_409") >= 0) return "内容冲突(409)：已自动重试仍失败，请稍后再点一次";
     if (m.indexOf("gh_write_") >= 0) return "GitHub 写入失败(" + m.replace("gh_write_", "") + ")";
-    if (m.indexOf("gh_read_") >= 0) return "GitHub 读取失败(" + m.replace("gh_read_", "") + ")";
+    if (m.indexOf("gh_read_") >= 0) return "GitHub 读取失败(" + m.replace("gh_read_", "") + ")：已自动回退 raw 通道仍失败，请稍后重试或绑定 PAT";
+    if (m.indexOf("gh_raw_") >= 0) return "raw 通道读取失败(" + m.replace("gh_raw_", "") + ")：请检查网络后重试";
     if (m.indexOf("Abort") >= 0 || m.indexOf("timeout") >= 0) return "网络超时：本机代理/网络波动导致请求未完成，请重试";
     if (m.indexOf("fetch") >= 0 || m.indexOf("Network") >= 0 || m.indexOf("network") >= 0) return "网络异常：请检查本机代理/网络后重试";
     return m;
