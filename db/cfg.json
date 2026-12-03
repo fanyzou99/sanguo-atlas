@@ -1,7 +1,7 @@
 {
  "_meta": {
   "note": "V82 added popmodel (growth/disaster/policy); military adds recCopper/recIron",
-  "updated": "2026-11-27T04:43:26.290Z"
+  "updated": "2026-12-03T10:04:11.087Z"
  },
  "econ": {
   "coin": 0.012,
@@ -87,11 +87,11 @@
  },
  "popmodel": {
   "disKinds": {
-   "drought": 20,
-   "flood": 10,
-   "locust": 20,
-   "plague": 5,
-   "war": 20
+   "drought": 3,
+   "flood": 3,
+   "locust": 3,
+   "plague": 2,
+   "war": 1
   },
   "policy": {
    "farm": {
