@@ -13640,6 +13640,7 @@ var BOTS = [
       houseTopCity: houseTopCity, lordRestCities: lordRestCities, batCityLv: batCityLv, siegeVictory: siegeVictory, sgsGet: function () { return SGS; }, sgsSet: function (s) { SGS = s; },   /* V120：府邸关押地 / 余城 / 攻城胜利态注入 */
       mobRaidMonthly: mobRaidMonthly, mobDefeatReward: mobDefeatReward, siegeFormScene: siegeFormScene, siegeOpen: siegeOpen, siegeGo: siegeGo, recruitOpen: recruitOpen,   /* V122：山贼抢粮 / 招降 / 攻城布阵 / 招募处句柄（函数声明提升） */
       el68Why: el68Why, dispTabHTML: dispTabHTML, slotBigCard: slotBigCard, distOpen: distOpen, troopCapEff: troopCapEff, genStationOf: genStationOf,   /* V123：特种兵资格判定 / 调兵遣将句柄（函数声明提升） */
+      gameCityCtx: gameCityCtx, cityMapHTML: cityMapHTML, switchCity: switchCity,   /* V126：城池锚点/地图/切城句柄（函数声明提升） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -15980,6 +15981,11 @@ var BOTS = [
     a.lumber = pick(function (z) { return z.kind === "drill" || z.kind === "stable" || z.kind === "wharf"; });
     if (a.lumber < 0) a.lumber = pick(function (z) { return z.kind === "ward" || z.kind === "res"; });
     a.recruit = pick(function (z) { return z.kind === "school" || z.kind === "garden" || z.kind === "office" || z.kind === "res" || z.kind === "ward"; });
+    /* V126：郡城/县城 zone 少（office→palace、res→market2 已占用，且无 school/garden/ward），
+       导致 a.recruit=-1、城池地图招募处按钮不渲染。兜底：先用任意未占用 zone；
+       若 zone 已全部占用（不临水郡城 7 区 / 关塞 5 区），复用 market 锚点并在渲染时错位显示。 */
+    if (a.recruit < 0) a.recruit = pick(function () { return true; });
+    if (a.recruit < 0) a.recruit = (a.market >= 0) ? a.market : (a.farm >= 0 ? a.farm : 0);
     return { M: M, cd: cd, a: a };
   }
   function zcPct(M, zi, fx, fy) {
@@ -16031,7 +16037,8 @@ var BOTS = [
     BKEYS.forEach(function (k) {
       var zi = ctx.a[k];
       if (zi == null || zi < 0) return;
-      var pos = photo ? (CITY_PHOTO_POS[k] || zcPct(M, zi)) : zcPct(M, zi);
+      var pos = photo ? (CITY_PHOTO_POS[k] || zcPct(M, zi))
+        : (k === "recruit" && zi === ctx.a.market ? zcPct(M, zi, 0.24, 0.8) : zcPct(M, zi));   /* V126：招募处复用市场锚点时错位到左下，SVG 模式不遮挡市 */
       var inner;
       if (k === "palace") {
         inner = '<button class="sg-zbld palace" data-bat="bld" data-k="palace"><b>🏛 ' + gt("palaceT") + "</b><i>" + gt("governT") + "</i></button>";
