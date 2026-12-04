@@ -11513,6 +11513,10 @@ var BOTS = [
   multiOfficeNote: "A general may hold only one office — transferring removes the old post",
       gotoStage: "Campaign", gotoGs: "Generals", bldNoRes: "Not enough resources", bldMax: "Fully upgraded", bldUpOk: "{n} upgraded to Lv.{m}",
       polOk: "Policy updated: {n}", polNow: "Active policy", incomeT: "Monthly yield", resBalT: "City yield / upkeep", officeYield: "Office yield bonus", campNote: "Barracks: all generals' troop cap +2% per level",
+      govRepT: "📜 Quarterly Performance Reports", govRepHintT: "Officers file a report every quarter (3 months): merit grants EXP (raises card level) and +1 to the office's key stat (Politics/Intellect/Command/Valor…, capped at +10) — growth counts in combat & yield",
+      govQNoneT: "No reports yet — appoint officers; a report is filed for each quarter served", govQLabelT: "Q{n} {y}",
+      govR0T: "Mediocre", govR1T: "Competent", govR2T: "Good", govR3T: "Outstanding",
+      govGrewT: "{s} +{n}", govCapT: "{s} growth capped", govLvUpT: "Lv.{a} → Lv.{b}", govToastT: "📜 {q} reports: {n} officers · EXP +{m}", govMeritT: "Merit {n}", govArchT: "{n} quarters archived",
       st1: "The two armies meet — dust darkens the sky, war drums shake the field.",
       st2: "Arrows rain down like locusts; the front lines clash head-on.",
       st3: "Standard bearers press forward; neither side yields an inch.",
@@ -11616,6 +11620,10 @@ var BOTS = [
   multiOfficeNote: "一人只任一职——调任将自动卸去原职",
       gotoStage: "出征", gotoGs: "武将养成", bldNoRes: "资源不足", bldMax: "已满级", bldUpOk: "{n} 升到 Lv.{m}",
       polOk: "政策已调整：{n}", polNow: "当前政策", incomeT: "内政月入", resBalT: "全城产出 / 消耗", officeYield: "任命产出加成", campNote: "兵营：全体武将带兵上限每级 +2%",
+      govRepT: "📜 季度政绩汇报", govRepHintT: "在任官员每季度（3 个月）提交政绩汇报：按政绩评等发放经验并提升卡片等级，官职主属性每季 +1（政治/智力/统率/武力等按官职而定，上限 +10）——成长计入战斗与产出加成",
+      govQNoneT: "暂无政绩汇报：任命官员并在任跨季度后自动生成", govQLabelT: "{y}年第{n}季度",
+      govR0T: "平平", govR1T: "称职", govR2T: "优良", govR3T: "卓异",
+      govGrewT: "{s} +{n}", govCapT: "{s} 成长已封顶", govLvUpT: "Lv.{a} → Lv.{b}", govToastT: "📜 {q}政绩汇报：{n} 名在任官员 · 经验 +{m}", govMeritT: "政绩 {n}", govArchT: "近 {n} 季存档",
       st1: "两军对圆，战鼓擂动，杀声震天。",
       st2: "箭如飞蝗，遮天蔽日，先锋短兵相接。",
       st3: "旌旗猎猎，双方各不相让，阵线犬牙交错。",
@@ -11719,6 +11727,10 @@ var BOTS = [
       cityUpSecT: "都市昇格", cityLvT: "都市 Lv.{n} · 施設上限 Lv.{m}", cityUpHintT: "都市が 1 レベル上がると全ての建設済み施設が +10 レベル（上限も +10）、産出は即時に増加。軍師の知力・大司農の政治が 50 超で費用 -50%、10 点ごとに -10%（上限 90%）、工期も短縮", cityDiscT: "能臣削減 -{d}%",
       cityUpBtnT: "都市を昇格", cityUpGoT: "工事開始、{s} 秒で完成", cityUpBusyT: "工事中、残り {s} 秒", cityUpOkT: "都市が Lv.{n} に！全施設 +10、上限 Lv.{m}", cityTimeT: "工期 {s} 秒",
       cityAutoT: "委任昇格", cityAutoStopT: "委任解除", cityAutoOnT: "委任開始：資源が尽きるまで自動昇格", cityAutoOffT: "委任を停止", cityAutoNeedT: "六官すべて任命済みが必要", cityAutoDoneT: "委任終了：資源枯渇、都市は Lv.{n}", cityAutoHintT: "資源が尽きるまで自動で昇格を続けます",
+      govRepT: "📜 四半期政績報告", govRepHintT: "在任中の武将は四半期（3 ヵ月）ごとに政績報告を提出：政績に応じて経験値を獲得しカードレベルが上昇、官職の主属性が四半期ごと +1（政治/知力/統率/武力など、上限 +10）——成長は戦闘と産出に反映されます",
+      govQNoneT: "政績報告はまだありません：武将を任命すると、在任の四半期ごとに自動生成されます", govQLabelT: "{y}年第{n}四半期",
+      govR0T: "凡庸", govR1T: "有能", govR2T: "優良", govR3T: "卓越",
+      govGrewT: "{s} +{n}", govCapT: "{s} 成長は上限に到達", govLvUpT: "Lv.{a} → Lv.{b}", govToastT: "📜 {q}政績報告：在任 {n} 名 · 経験値 +{m}", govMeritT: "政績 {n}", govArchT: "直近 {n} 四半期の記録",
       campLandT: "賊の駐屯地", campWaterT: "水賊の船団",
       marchStartT: "出陣！{s} 秒後に戦場へ到着", marchWayT: "その討伐軍はすでに行軍中", marchArrT: "先鋒が戦場に到着（敵 Lv.{n}）——開戦！", marchSendT: "出陣",
     }
@@ -12620,7 +12632,7 @@ var BOTS = [
       var c = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
       if (!c) return 0;
       var g = gById(c.gid) || {};
-      return (Number(g[st]) || 0) + ((c.spa && c.spa[st]) || 0);
+      return (Number(g[st]) || 0) + ((c.spa && c.spa[st]) || 0) + ((c.gov && c.gov[st]) || 0);   /* V127：政绩成长计入产出加成 */
     }
     function grow(base, st, by) {
       if (!by) return 0;
@@ -12637,6 +12649,64 @@ var BOTS = [
     var ob = officeYieldBonus(u);
     var pct = key === "juns" ? ob.all : key === "sin" ? ob.rice : 0;
     return Math.round(pct * 100);
+  }
+  /* ================= V127：季度政绩汇报（政治任命成长体系） =================
+     在任官员每逢跨季度（每 3 个月，随 tickMonth 月度结算触发）自动提交政绩汇报：
+     ① 政绩评等：按官职主属性（含 spa/政绩成长）+ 少量随机 → 平平/称职/优良/卓异；
+     ② 经验发放：30 + 政绩×0.6，走 gainExp —— 卡片等级随之提升（含 SP 加点与带兵上限成长）；
+     ③ 主属性成长：每季 +1（记入 c.gov，上限 +10），计入战斗(unitOf)、产出加成(officeYieldBonus)、
+        建造折扣(offStatOf)与武将培养弹窗展示——「任命越久，越强」；
+     ④ 汇报存档 u.bat.offQ.log（最近 8 季），大殿「政治任命」页签顶部展示；结算当季 toast 提醒。 */
+  var GOV_STAT_MAX = 10;
+  function qKeyOf(y, mo) { return (y || 0) * 4 + Math.floor(((mo || 1) - 1) / 3); }
+  function govOf(c) { return (c && c.gov) || {}; }
+  function govStatTotal(c, st) { return (Number((gById(c && c.gid) || {})[st]) || 0) + ((c && c.spa && c.spa[st]) || 0) + (govOf(c)[st] || 0); }
+  function govRateName(r) { return gt("govR" + Math.max(0, Math.min(3, r | 0)) + "T"); }
+  function offQuarterly(u, gm) {
+    if (!u || !u.bat || !u.cards) return null;
+    var d = gameDate(gm), qk = qKeyOf(d.y, d.mo), qi = Math.floor((d.mo - 1) / 3) + 1;
+    if (!u.bat.offQ) u.bat.offQ = { k: qk, log: [] };
+    if (u.bat.offQ.k === qk) return null;   /* 同一季只结算一次（幂等） */
+    u.bat.offQ.k = qk;
+    var rep = { q: gt("govQLabelT", { y: d.y, n: qi }), rows: [] };
+    OFFICES.forEach(function (o) {
+      var cid = u.bat.off[o.k]; if (!cid) return;
+      var cc = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+      if (!cc) return;
+      var g = gById(cc.gid) || {};
+      var total = govStatTotal(cc, o.st);
+      var merit = Math.max(20, Math.min(120, Math.round(total * 0.9 + 25 + Math.random() * 15)));
+      var rate = merit >= 95 ? 3 : merit >= 80 ? 2 : merit >= 65 ? 1 : 0;
+      var exp = 30 + Math.round(merit * 0.6);
+      var lv0 = cardLv(cc);
+      gainExp(cc, exp, null);   /* V127：经验入账 → 自动升级（卡片等级提升） */
+      var lvUp = cardLv(cc) - lv0;
+      var govObj = cc.gov || (cc.gov = {});
+      var grew = 0;
+      if ((govObj[o.st] || 0) < GOV_STAT_MAX) { govObj[o.st] = (govObj[o.st] || 0) + 1; grew = 1; }
+      rep.rows.push({ k: o.k, on: offName(o), g: g.name || "?", lv: cardLv(cc), lvUp: lvUp, exp: exp, merit: merit, rate: rate, stN: o.stN, grew: grew });
+    });
+    if (rep.rows.length) {
+      u.bat.offQ.log.unshift(rep);
+      if (u.bat.offQ.log.length > 8) u.bat.offQ.log.length = 8;
+      try { save(); } catch (eQ127) {}
+    }
+    return rep;
+  }
+  /* 大殿「政治任命」页签顶部的季度政绩汇报面板 */
+  function govRepPanelHTML(u) {
+    var q = (u.bat && u.bat.offQ && u.bat.offQ.log) || [];
+    var head = '<div class="sg-panel-hd" style="margin:10px 0 6px"><h3><i>·</i>' + gt("govRepT") + '</h3><span class="sp"></span><small style="color:var(--ink-3)">' + (q.length ? gt("govArchT", { n: q.length }) : "") + "</small></div>" +
+      '<div class="sg-note" style="margin:0 0 8px"><small>' + gt("govRepHintT") + "</small></div>";
+    if (!q.length) return head + '<div class="sg-note"><small>' + gt("govQNoneT") + "</small></div>";
+    var cur = q[0];
+    var lines = cur.rows.map(function (r) {
+      return '<div class="sg-rankline" style="padding:6px 10px"><span class="i" style="background:#3f5a46;color:#eaf4e2">政</span>' +
+        "<span><b>" + esc(r.on) + "</b> · " + esc(r.g) + "　<small>" + gt("govMeritT", { n: r.merit }) + "（" + govRateName(r.rate) + "）</small><br>" +
+        '<small style="color:var(--ink-3)">EXP +' + fmt(r.exp) + (r.lvUp ? " · " + gt("govLvUpT", { a: r.lv - r.lvUp, b: r.lv }) : "") +
+        (r.grew ? ' · <span style="color:#8fd694">' + gt("govGrewT", { s: r.stN, n: 1 }) + "</span>" : ' · <span style="color:#9ec9ff">' + gt("govCapT", { s: r.stN }) + "</span>") + "</small></span></div>";
+    }).join("");
+    return head + '<div class="sg-note" style="margin:2px 0 6px"><small><b style="color:#e8c988">' + esc(cur.q) + "</b></small></div>" + lines;
   }
   function cityMonthly(u) {
     ensureCity(u);
@@ -13330,6 +13400,11 @@ var BOTS = [
       try { warMonthly(u, gm); } catch (eW79) {}
       /* V122：秋季贼寇月度掠粮（8-10 月，被剿灭即止） */
       try { mobRaidMonthly(u, gm); } catch (eM122) {}
+      /* V127：季度政绩汇报（每跨 3 个月结算一次：经验升级 + 主属性 +1，幂等 offQ.k） */
+      try {
+        var repQ127 = offQuarterly(u, gm);
+        if (repQ127 && repQ127.rows.length) toast(gt("govToastT", { q: repQ127.q, n: repQ127.rows.length, m: fmt(repQ127.rows.reduce(function (s, r) { return s + r.exp; }, 0)) }), "ok", 6800);
+      } catch (eG127) {}
       return inc;
     }
     return null;
@@ -13641,6 +13716,7 @@ var BOTS = [
       mobRaidMonthly: mobRaidMonthly, mobDefeatReward: mobDefeatReward, siegeFormScene: siegeFormScene, siegeOpen: siegeOpen, siegeGo: siegeGo, recruitOpen: recruitOpen,   /* V122：山贼抢粮 / 招降 / 攻城布阵 / 招募处句柄（函数声明提升） */
       el68Why: el68Why, dispTabHTML: dispTabHTML, slotBigCard: slotBigCard, distOpen: distOpen, troopCapEff: troopCapEff, genStationOf: genStationOf,   /* V123：特种兵资格判定 / 调兵遣将句柄（函数声明提升） */
       gameCityCtx: gameCityCtx, cityMapHTML: cityMapHTML, switchCity: switchCity,   /* V126：城池锚点/地图/切城句柄（函数声明提升） */
+      offQuarterly: offQuarterly, govOf: govOf, govStatTotal: govStatTotal, qKeyOf: qKeyOf, govRepPanelHTML: govRepPanelHTML, palaceOpen: palaceOpen, OFFICES: OFFICES, gainExp: gainExp,   /* V127：季度政绩汇报句柄（函数声明提升） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -14579,7 +14655,8 @@ var BOTS = [
     /* V65 副将修正：同队其他武将中武/统高于本人的高出部分，按 30% 计入（义兄弟/夫妻等羁绊 50%） */
     /* V109：封赏官职属性加成（文官 +智/政、特殊官职 +统/武/智/政）计入战斗属性 */
     var nb109 = nobBonusOf(c);
-    var myWu = g.wu + (spa.wu || 0) + (nb109.wu || 0), mySt = g.st + (spa.st || 0) + (nb109.st || 0);
+    var gv127 = govOf(c);   /* V127：季度政绩属性成长（政治任命随时间 +智/政/统/武）计入战斗 */
+    var myWu = g.wu + (spa.wu || 0) + (nb109.wu || 0) + (gv127.wu || 0), mySt = g.st + (spa.st || 0) + (nb109.st || 0) + (gv127.st || 0);
     var bestWu = 0, bestSt = 0, bondA = false, bondD = false, bondN = 0;
     for (var mi = 0; mi < mates.length; mi++) {
       var m = mates[mi]; if (!m || m.id === c.id) continue;
@@ -14611,7 +14688,7 @@ var BOTS = [
     var form = ctxO.form ? formOf(ctxO.form) : null;
     var fA = form ? form.atk : 1, fD = form ? form.def : 1;
     var growA = 0, growD = 0;   /* V66：等级不再提供属性点成长（用户要求：默认不按等级加成属性） */ /* 线性成长减半，余额改由指挥乘算 */
-    var atk = Math.round((myWu + subA + ((g["in"] || 0) + (nb109["in"] || 0)) * 0.3 + growA) * (1 + 0.08 * stars) * (1 + ab) * (1 + zfc.a)) + eq.atk;
+    var atk = Math.round((myWu + subA + ((g["in"] || 0) + (nb109["in"] || 0) + (gv127["in"] || 0)) * 0.3 + growA) * (1 + 0.08 * stars) * (1 + ab) * (1 + zfc.a)) + eq.atk;
     var kp = tr.kp || 1;                       /* V46：品级杀伤力倍率（S3.375/A2.25/B1.5/C1）——同等兵力以一敌多 */
     atk = Math.round(atk * kp);
     var def = Math.round((mySt + subD + (g.ch || 0) * 0.1 + growD) * (1 + 0.08 * stars) * (1 + zfc.d)) + eq.def;
@@ -14630,7 +14707,7 @@ var BOTS = [
     var spg = spGroupOf(g), spT = spg ? spTrig(spg.k, g, 0) : 0; /* V29 特殊武将；V104：技能解锁数并入战法体系 */
     var _zatt104 = zfAttach(c);   /* V104：主动/突击战法判定段；指挥/阵法由 zfTeam 在出战时对全队生效 */
     return { side: side, cid: c.id || "", gid: g.id, name: g.name, ti: ti, lv: lv, atk: atk, def: def, spd: spd, arm: c.arm || "",
-      st: g.st + (spa.st || 0), wu: g.wu + (spa.wu || 0), "in": g["in"] + (spa["in"] || 0), prof: c.arm ? armProf(c, c.arm) : 0,
+      st: g.st + (spa.st || 0) + (gv127.st || 0), wu: g.wu + (spa.wu || 0) + (gv127.wu || 0), "in": g["in"] + (spa["in"] || 0) + (gv127["in"] || 0), prof: c.arm ? armProf(c, c.arm) : 0,
       troop: troop, troopMax: cap, trig: Math.min(92, tr.trig), sk: tierSkill(g, ti), alive: true, skn: 0, kp: kp, skd: tr.skd || 0, sp: spg ? spg.k : null, spT: spT,
       zfm: zfTeam(c), zfA: _zatt104.act, zfC: _zatt104.chg,
       /* V65 */
@@ -16392,11 +16469,13 @@ var BOTS = [
       if (cid) holder = cards.filter(function (x) { return x.id === cid; })[0];
       if (holder) hg = gById(holder.gid);
       var bonusPct = (o.k === "juns" || o.k === "sin") ? officeBonusPct(u, o.k) : 0;   /* V51：随属性成长的产出加成 */
+      var gvV = holder ? (govOf(holder)[o.st] || 0) : 0;   /* V127：季度政绩属性成长显示 */
       return '<div class="sg-rankline sg-palrow"><span class="i" style="background:#5b4a2f;color:#f5e6c4">' + esc(offName(o).slice(0, 1)) + "</span>" +
         "<span><b>" + esc(offName(o)) + "</b> <small style='color:var(--ink-3)'>" + offDesc(o) + "（" + o.stN + "）</small><br>" +
-        "<small>" + (hg ? '<b style="color:#e8c988">' + esc(hg.name) + "</b> Lv." + cardLv(holder) + (bonusPct ? ' <span style="color:#8fd694">' + gt("officeYield") + " +" + bonusPct + "%</span>" : "") + offAwayBadge(u, holder.id) : '<span style="color:var(--ink-3)">' + gt("offEmpty") + "</span>") + "</small></span>" +
+        "<small>" + (hg ? '<b style="color:#e8c988">' + esc(hg.name) + "</b> Lv." + cardLv(holder) + (bonusPct ? ' <span style="color:#8fd694">' + gt("officeYield") + " +" + bonusPct + "%</span>" : "") + (gvV ? ' <span style="color:#8fd694" title="' + esc(gt("govRepHintT")) + '">' + o.stN + " +" + gvV + "</span>" : "") + offAwayBadge(u, holder.id) : '<span style="color:var(--ink-3)">' + gt("offEmpty") + "</span>") + "</small></span>" +
         '<span class="sp"></span><button class="sgbtn sm' + (holder ? " ghost" : " primary") + '" data-bat="office" data-k="' + o.k + '">' + gt("appointT", { n: "" }).trim() + "</button></div>";
     }).join("");
+    var govRepHTML = govRepPanelHTML(u);   /* V127：季度政绩汇报面板（政治任命页签顶部） */
     var polRow = '<div class="sgchips" style="margin:6px 0 10px">' + POLICIES.map(function (p) {
       var on = c.pol === p.k;
       return '<button class="sgchip' + (on ? " on" : "") + '" data-bat="pol-set" data-k="' + p.k + '" title="' + esc(polDesc(p)) + '">' + polName(p) + (on ? " ✓" : "") + "</button>";
@@ -16415,7 +16494,7 @@ var BOTS = [
         return '<button class="sgchip' + (tk === t[0] ? " on" : "") + '" data-bat="pal-tab" data-k="' + t[0] + '">' + t[1] + "</button>";
       }).join("");
     var body = "";
-    if (tk === "off") body = offRows;
+    if (tk === "off") body = govRepHTML + offRows;   /* V127：政绩汇报面板置于任命列表上方 */
     else if (tk === "rank") body = rankBodyHTML(u);
     else if (tk === "gens") body = genMgmtHTML(u);   /* V112：武将管理（清单 + 派遣） */
     else if (tk === "city") body = cityUpHTML(u, true);
@@ -20374,7 +20453,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var cc = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
     if (!cc) return 0;
     var g = gById(cc.gid) || {};
-    return (Number(g[st]) || 0) + ((cc.spa && cc.spa[st]) || 0);
+    return (Number(g[st]) || 0) + ((cc.spa && cc.spa[st]) || 0) + ((cc.gov && cc.gov[st]) || 0);   /* V127：政绩成长计入建造折扣口径 */
   }
   function cityUpDisc(u) {
     u = u || me();
@@ -21130,7 +21209,8 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var spa = c.spa || {}, spLeft = cardSp(c);   /* V81：本卡点数 */
     var statDefs = [["wu", "武"], ["st", "统"], ["in", "智"], ["ch", "魅"], ["po", "政"]];
     var spHTML = statDefs.map(function (sd) {
-      return '<span class="sgchip">' + sd[1] + " " + (g[sd[0]] || 0) + (spa[sd[0]] ? '<b style="color:#e8c988"> +' + spa[sd[0]] + "</b>" : "") + " " +
+      var gvV = govOf(c)[sd[0]] || 0;   /* V127：培养弹窗展示季度政绩成长（不计入加点池） */
+      return '<span class="sgchip">' + sd[1] + " " + (g[sd[0]] || 0) + (spa[sd[0]] ? '<b style="color:#e8c988"> +' + spa[sd[0]] + "</b>" : "") + (gvV ? '<b style="color:#8fd694" title="' + esc(gt("govRepHintT")) + '">　政绩 +' + gvV + "</b>" : "") + " " +
         spInputHTML(c.id, sd[0], spLeft) +
         ' <button class="sgbtn sm ghost" data-bat="sp-add" data-st="' + sd[0] + '" data-id="' + c.id + '"' + (spLeft > 0 ? "" : " disabled") + ">" + T("spAddT") + "</button></span>";
     }).join(" ");
