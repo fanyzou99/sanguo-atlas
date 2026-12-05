@@ -13622,6 +13622,10 @@ var BOTS = [
       try { warMonthly(u, gm); } catch (eW79) {}
       /* V122：秋季贼寇月度掠粮（8-10 月，被剿灭即止） */
       try { mobRaidMonthly(u, gm); } catch (eM122) {}
+      /* V134：NPC 势力联军攻城（月度判定 + 到期强攻） */
+      try { coalitionMonthly(u, gm); } catch (eC134m) {}
+      /* V134：随机意外事件（月度判定） */
+      try { randEventMonthly(u, gm); } catch (eE134m) {}
       /* V127：季度政绩汇报（每跨 3 个月结算一次：经验升级 + 主属性 +1，幂等 offQ.k） */
       try {
         var repQ127 = offQuarterly(u, gm);
@@ -13944,6 +13948,8 @@ var BOTS = [
       crossTeamsOf: crossTeamsOf, crossSupport: crossSupport, crossAttackMob: crossAttackMob,   /* V129：跨城支援/跨城攻山贼句柄 */
       gensList: function () { return GENS(); }, gById: gById, mkCard: mkCard,   /* V129：测试夹具辅助句柄 */
       panoramaSVG: panoramaSVG, panoProject: panoProject,   /* V129：等距菱形全景舆图句柄 */
+      coalitionMonthly: coalitionMonthly, coalResolve: coalResolve, coalOpenModal: coalOpenModal, coalDefForce: coalDefForce,
+      coalState: function () { var _m = me(); return _m && _m.coal; }, randEventMonthly: randEventMonthly, evList134: function () { return EV134; },   /* V134：联军攻城 + 随机事件句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -14296,6 +14302,55 @@ var BOTS = [
         wallNoCapT: "城壁に上限なし：每段 +2.8% 守備、本城戦の死傷を軽減（最大 55%）",
         captT: "降兵を {n} 俘獲", draftT: "降兵 {n} を兵力最少の部隊へ補充", lostCaptT: "敵に {n} 兵を俘獲された",
         panoT: "全景図", panoHintT: "🏔 等角菱形全景：北部黄土 · 中原平原 · 長江水系 · 東南臨海、城池は勢力色分け、金枠は自城。"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+
+  /* ================= V134 三语词条（联军攻城 / 随机意外事件） ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        coalComeT: "⚔ {m} 结成联军，共 {n} 兵进犯 {t}！可到战争清单迎战", coalTitleT: "联军来袭 · {t}",
+        coalDescT: "{m} 纠集 {n} 兵马进犯 {t}。立即迎战可借城墙防御；若拖延到限期，联军将强攻且守军疲惫。",
+        coalDefT: "守备：编队 {g} 兵 + 民兵 {p}（预备役 35%）× 城防 {w}", coalEstT: "守备战力 ≈ {a} vs 联军 {b} —— ",
+        coalAdvT: "胜算较高，迎战！", coalEvenT: "胜负难料，可赌一把", coalRiskT: "守备不足，建议先补兵",
+        coalFightT: "立即迎战", coalWinT: "🏆 {t} 守城成功！俘获降卒 {c}、补入队伍 {d}，缴获铜钱 {m}",
+        coalLoseT: "🔥 {t} 被联军攻破：粮 {r}、钱 {c} 被掠，编队折损 25%", coalNoneT: "当前没有联军来犯",
+        evt_harvestT: "风调雨顺，{t} 稻粮丰收 +{n}", evt_merchantT: "胡商驼队过境，{t} 集市兴旺 +{n} 钱",
+        evt_treasureT: "{t} 郊坛发掘出前朝窖藏 +{n} 钱", evt_migrateT: "流民百役来附，{t} 预备役 +{n}",
+        evt_sageT: "贤士 {n} 慕名来投，已入 {t} 幕府！", evt_plagueT: "{t} 疫病流行，{n} 兵转入疗养",
+        evt_locustT: "蝗群过境，{t} 粮草损失 {n}", evt_fireT: "{t} 仓廪失火：粮 {n}、木 {m} 被毁",
+        evt_banditT: "盗匪夜袭府库，{t} 损失 {n} 钱", evt_rebelsT: "{t} 民变逃亡，预备役流失 {n}"
+      },
+      en: {
+        coalComeT: "⚔ {m} formed a coalition — {n} troops marching on {t}! Meet them in the war list", coalTitleT: "Coalition Attack · {t}",
+        coalDescT: "{m} gathered {n} troops to attack {t}. Fight now behind your walls, or they will storm the city when the deadline hits.",
+        coalDefT: "Defense: garrison {g} + militia {p} (35% of reserves) x walls {w}", coalEstT: "Defense power ≈ {a} vs coalition {b} — ",
+        coalAdvT: "Good odds — fight!", coalEvenT: "Coin flip — a gamble", coalRiskT: "Undermanned — reinforce first",
+        coalFightT: "Fight now", coalWinT: "🏆 Held {t}! Captured {c} soldiers, drafted {d} into squads, seized {m} copper",
+        coalLoseT: "🔥 {t} sacked: lost {r} rice and {c} copper, squads lost 25%", coalNoneT: "No coalition attack right now",
+        evt_harvestT: "Bumper harvest in {t}: +{n} rice", evt_merchantT: "A caravan passes {t}: +{n} copper from trade",
+        evt_treasureT: "Ancient hoard unearthed near {t}: +{n} copper", evt_migrateT: "Refugees settle in {t}: reserves +{n}",
+        evt_sageT: "Sage {n} joins your cause at {t}!", evt_plagueT: "Plague in {t}: {n} soldiers moved to infirmary",
+        evt_locustT: "Locusts ravage {t}: -{n} rice", evt_fireT: "Granary fire in {t}: -{n} rice, -{m} wood",
+        evt_banditT: "Bandits raid the vault in {t}: -{n} copper", evt_rebelsT: "Unrest in {t}: reserves fled -{n}"
+      },
+      ja: {
+        coalComeT: "⚔ {m} が連合軍を結成、計 {n} 兵で {t} に進攻！戦争一覧で迎撃せよ", coalTitleT: "連合軍来襲 · {t}",
+        coalDescT: "{m} が {n} 兵を集めて {t} を攻める。今すぐ城壁に守られて迎撃するか、期限までに対応しないと強攻される。",
+        coalDefT: "守備：部隊 {g} 兵 + 民兵 {p}（予備役 35%）× 城防 {w}", coalEstT: "守備戦力 ≈ {a} vs 連合軍 {b} —— ",
+        coalAdvT: "勝算あり、出撃せよ！", coalEvenT: "五分五分、賭けになる", coalRiskT: "守備不足、先に補兵せよ",
+        coalFightT: "今すぐ迎撃", coalWinT: "🏆 {t} を守った！降兵 {c} を俘獲、{d} を部隊へ補充、銅銭 {m} を獲得",
+        coalLoseT: "🔥 {t} が陥落：米 {r}・銅銭 {c} を略奪され、部隊は 25% 損失", coalNoneT: "現在連合軍の来襲なし",
+        evt_harvestT: "{t} は豊作、米 +{n}", evt_merchantT: "商隊が {t} を通過、銅銭 +{n}",
+        evt_treasureT: "{t} の郊で古の宝蔵発見、銅銭 +{n}", evt_migrateT: "流民が {t} に来附、予備役 +{n}",
+        evt_sageT: "賢士 {n} が {t} に参列！", evt_plagueT: "{t} に疫病、{n} 兵が療養へ",
+        evt_locustT: "蝗害が {t} を襲う、米 -{n}", evt_fireT: "{t} の倉庫出火：米 {n}・木 {m} を焼失",
+        evt_banditT: "賊が {t} の府庫を襲う、銅銭 -{n}", evt_rebelsT: "{t} で民変、予備役 -{n}"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -16220,6 +16275,7 @@ var BOTS = [
   }
   function panoramaSVG(u, opt) {
 /* V133: 全景舆图三级升级——10800x5569 超分，55 处城名统一字高重绘并居中于城池上方 */
+/* V134: 联军攻城 + 随机意外事件（coalitionMonthly/randEventMonthly） */
 /* V132: 全景舆图二次升级——7200x3712 超分 + 城名缩小 65%（TELEA 修补） */
 /* V131: 去除右下角水印（魏武Hui鞭制作）——纯黑底精确填黑，地图像素不变，4800x2475 */
 /* V130: 直接使用实拍全景舆图（像素优化 WebP 内嵌版），替换 SVG 重绘 */
@@ -17208,6 +17264,233 @@ var BOTS = [
     return { rec: recN, back: back };
   }
 
+  /* ================= V134：NPC 势力联军攻城 =================
+     每月判定：存活军阀按城况抽 1-2 家结成联军，抽调其城池兵力进犯玩家一座城。
+     玩家可在战争清单的联军横幅中「立即迎战」（守备 = 驻城编队 + 预备役民兵 × 城墙防御）；
+     若 2 个月内不迎战，联军到期强攻（守军 15% 疲劳惩罚）。胜则俘获降卒+缴获，败则编队折损+资源被掠。 */
+  function coalDefForce(u, cn) {
+    var c = cityObjOf(u, cn);
+    var sold = 0, gens = 0;
+    ((c && c.teams) || []).forEach(function (tm) {
+      TEAM_POS.forEach(function (p) {
+        var cid = tm.slots && tm.slots[p.k]; if (!cid) return;
+        var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+        if (!cd) return;
+        var g = gById(cd.gid) || {};
+        var base = cd.sold == null ? troopOfCard(cd, g) : cd.sold;
+        sold += Math.min(base, troopCapEff(cd, g) || base);
+        gens++;
+      });
+    });
+    return { sold: sold, gens: gens };
+  }
+  function coalChipHTML(u) {
+    var st = u && u.coal;
+    if (!st || st.done) return "";
+    var names = st.members.map(function (m) { return m.lord; }).join("+");
+    return '<button class="sgchip on" data-bat="coal-open" style="font-size:11px;padding:3px 9px;border-color:#e2635a;color:#ffb0a6">⚔ ' + esc(names) + " → " + esc(st.target) + " " + fmt(st.troops) + "</button>";
+  }
+  function coalitionMonthly(u, gm) {
+    ensureCity(u);
+    var st = u.coal;
+    if (st && !st.done) {
+      if (gm >= (st.dueGm || 0)) return coalResolve(u, false, gm) ? st : st;
+      return st;
+    }
+    var owned = u.bat.owned || [];
+    if (owned.length < 1) return null;
+    if (owned.length < 2 && gm < 6) return null;          /* 新手保护 */
+    if (st && gm - (st.lastGm || 0) < 2) return null;      /* 冷却 2 个月 */
+    if (Math.random() > 0.28) { if (st) st.lastGm = gm; return null; }
+    var w = warState(u), lords = {};
+    Object.keys(w.cities).forEach(function (cn) {
+      var ec = w.cities[cn];
+      if (!ec || (ec.troops || 0) < 1200) return;
+      var wl = warlordOf(cn); if (!wl) return;
+      var L = lords[wl.k] || (lords[wl.k] = { wl: wl, cities: [], troops: 0 });
+      L.cities.push(cn); L.troops += ec.troops || 0;
+    });
+    var ks = Object.keys(lords).filter(function (k) { return lords[k].cities.length; });
+    if (!ks.length) return null;
+    ks.sort(function () { return Math.random() - 0.5; });
+    var members = ks.slice(0, (Math.random() < 0.45 && ks.length > 1) ? 2 : 1);
+    var target = owned[Math.floor(Math.random() * owned.length)];
+    var force = 0, picked = [];
+    members.forEach(function (k) {
+      var L = lords[k];
+      var take = Math.round(L.troops * (0.22 + Math.random() * 0.12));
+      if (take < 800) take = Math.min(L.troops, 900);
+      force += take;
+      picked.push({ k: k, lord: L.wl.lord, title: L.wl.title, color: L.wl.color, take: take });
+      L.cities.forEach(function (cn) {
+        var ec = w.cities[cn];
+        var part = Math.round(take * ((ec.troops || 0) / Math.max(1, L.troops)));
+        ec.troops = Math.max(0, (ec.troops || 0) - part);
+      });
+    });
+    if (force < 600) return null;
+    var tc = cityObjOf(u, target);
+    force = Math.round(force * (0.9 + Math.min(1.4, ((tc && tc.lv) || 1) * 0.12)));
+    u.coal = { gm: gm, dueGm: gm + 2, lastGm: gm, target: target, troops: force, members: picked, done: 0 };
+    var names = picked.map(function (m) { return m.lord; }).join("、");
+    var msg = gt("coalComeT", { m: names, t: target, n: fmt(force) });
+    warNews(u, "⚔ " + msg, "warn");
+    try { toast(msg, "warn", 7000); } catch (eC134t) {}
+    return u.coal;
+  }
+  function coalResolve(u, manual, gm) {
+    var st = u.coal;
+    if (!st || st.done) return null;
+    gm = gm == null ? gMonth(u) : gm;
+    var cn = st.target, c = cityObjOf(u, cn);
+    if (!c) { st.done = 1; return null; }
+    var df = coalDefForce(u, cn);
+    var wallF = wallDefMul(u, cn);
+    var militia = Math.round((c.pool || 0) * 0.35);
+    var defP = (df.sold + militia) * wallF * (manual ? 1 : 0.85) * (0.85 + Math.random() * 0.35);
+    var atkP = (st.troops || 0) * (0.85 + Math.random() * 0.35);
+    var win = defP >= atkP;
+    var names = st.members.map(function (m) { return m.lord; }).join("、");
+    var res = c.res || u.res, r = { win: win, target: cn, members: names, foe: st.troops, def: Math.round(defP) };
+    c.pool = Math.max(0, (c.pool || 0) - militia);       /* 民兵参战消耗 */
+    if (win) {
+      var foeLoss = Math.round((st.troops || 0) * (0.4 + Math.random() * 0.2));
+      var drafted = refillLowestSoldier(u, Math.round(foeLoss * 0.6), cn);
+      var capt = foeLoss - drafted;
+      c.pool = (c.pool || 0) + capt;
+      var copper = 300 + Math.round((st.troops || 0) * 0.08);
+      if (res) res.copper = (res.copper || 0) + copper;
+      r.drafted = drafted; r.capt = capt; r.copper = copper;
+      st.done = 1; st.result = "win";
+      var msgW = gt("coalWinT", { t: cn, d: fmt(drafted), c: fmt(capt), m: fmt(copper) });
+      warNews(u, "🏆 " + msgW, "ok");
+      try { toast(msgW, "ok", 8000); } catch (eC134w) {}
+    } else {
+      ((c.teams) || []).forEach(function (tm) {
+        TEAM_POS.forEach(function (p) {
+          var cid = tm.slots && tm.slots[p.k]; if (!cid) return;
+          var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+          if (!cd) return;
+          var base = cd.sold == null ? troopOfCard(cd, gById(cd.gid) || {}) : cd.sold;
+          cd.sold = Math.max(0, Math.round(base * 0.75));
+        });
+      });
+      var takeRice = 0, takeCopper = 0;
+      if (res) {
+        takeRice = Math.round((res.rice || 0) * 0.15);
+        takeCopper = Math.round((res.copper || 0) * 0.15);
+        res.rice = Math.max(0, (res.rice || 0) - takeRice);
+        res.copper = Math.max(0, (res.copper || 0) - takeCopper);
+      }
+      if (!c.wounded) c.wounded = [];
+      var wn = Math.round(militia * 0.4);
+      if (wn > 0) c.wounded.push({ n: wn, rec: gm + 2 });
+      r.takeRice = takeRice; r.takeCopper = takeCopper; r.wound = wn;
+      st.done = 1; st.result = "lose";
+      var msgL = gt("coalLoseT", { t: cn, r: fmt(takeRice), c: fmt(takeCopper) });
+      warNews(u, "🔥 " + msgL, "err");
+      try { toast(msgL, "err", 8000); } catch (eC134l) {}
+    }
+    return r;
+  }
+  function coalOpenModal(u) {
+    var st = u && u.coal;
+    if (!st || st.done) return toast(gt("coalNoneT"), "err");
+    var c = cityObjOf(u, st.target);
+    var df = coalDefForce(u, st.target);
+    var wallF = wallDefMul(u, st.target);
+    var militia = Math.round(((c && c.pool) || 0) * 0.35);
+    var defP = Math.round((df.sold + militia) * wallF);
+    var names = st.members.map(function (m) { return m.lord; }).join("、");
+    var rows = st.members.map(function (m) {
+      return '<span class="sgchip" style="border-color:' + m.color + '99;color:#f3e6c8">' + esc(m.lord) + " · " + fmt(m.take) + "</span>";
+    }).join(" ");
+    var ratio = st.troops > 0 ? defP / st.troops : 9;
+    var hint = ratio >= 1.1 ? ["#8fd694", gt("coalAdvT")] : ratio >= 0.75 ? ["#e8c988", gt("coalEvenT")] : ["#e79a9a", gt("coalRiskT")];
+    modal('<div style="min-width:min(560px,92vw)">' +
+      '<h3 style="margin:0 0 8px;color:#e8c988">⚔ ' + gt("coalTitleT", { t: esc(st.target) }) + "</h3>" +
+      '<p style="margin:0 0 10px;color:#cfc3a8;font-size:13px;line-height:1.7">' + gt("coalDescT", { m: esc(names), n: fmt(st.troops), t: esc(st.target) }) + "</p>" +
+      '<div class="sgchips" style="margin:0 0 12px">' + rows + "</div>" +
+      '<div style="font-size:13px;color:#cfc3a8;line-height:1.8">' +
+      gt("coalDefT", { g: fmt(df.sold), p: fmt(militia), w: (Math.round(wallF * 1000) / 10) + "%" }) + "<br>" +
+      gt("coalEstT", { a: fmt(defP), b: fmt(st.troops) }) +
+      '<b style="color:' + hint[0] + '">' + hint[1] + "</b>" +
+      "</div>" +
+      '<div class="sgchips" style="margin-top:16px">' +
+      '<button class="sgchip on" data-bat="coal-fight" style="border-color:#c9a45c;color:#e8c988">⚔ ' + gt("coalFightT") + "</button>" +
+      "</div></div>");
+  }
+
+  /* ================= V134：随机意外事件 =================
+     每月 50% 概率命中一事件（按权重抽取），对随机一座己方城生效：丰收/商队/宝藏/流民/贤才来投/瘟疫/蝗灾/火灾/盗匪/民变。 */
+  var EV134 = [
+    { id: "harvest",  w: 10 },
+    { id: "merchant", w: 9 },
+    { id: "treasure", w: 4 },
+    { id: "migrate",  w: 8 },
+    { id: "sage",     w: 4 },
+    { id: "plague",   w: 6 },
+    { id: "locust",   w: 5 },
+    { id: "fire",     w: 6 },
+    { id: "bandit",   w: 5 },
+    { id: "rebels",   w: 4 }
+  ];
+  function randEventMonthly(u, gm) {
+    var c0 = ensureCity(u);
+    if (c0.evGm134 === gm) return null;
+    c0.evGm134 = gm;
+    var owned = (u.bat && u.bat.owned) || [];
+    if (!owned.length) return null;
+    if (Math.random() > 0.5) return null;
+    var tot = EV134.reduce(function (a, e) { return a + e.w; }, 0);
+    var roll = Math.random() * tot, ev = EV134[0];
+    for (var i = 0; i < EV134.length; i++) { roll -= EV134[i].w; if (roll <= 0) { ev = EV134[i]; break; } }
+    var cn = owned[Math.floor(Math.random() * owned.length)];
+    var c = cityObjOf(u, cn); if (!c) return null;
+    var res = c.res || u.res;
+    var lv = c.lv || 1, out = { id: ev.id, city: cn };
+    var n = 0;
+    if (ev.id === "harvest")  { n = 500 + lv * 180; if (res) res.rice = (res.rice || 0) + n; out.good = 1; }
+    if (ev.id === "merchant") { n = 400 + lv * 150; if (res) res.copper = (res.copper || 0) + n; out.good = 1; }
+    if (ev.id === "treasure") { n = 900 + lv * 220; if (res) res.copper = (res.copper || 0) + n; out.good = 1; }
+    if (ev.id === "migrate")  { n = 200 + lv * 90; c.pool = (c.pool || 0) + n; out.good = 1; }
+    if (ev.id === "sage") {
+      var pool = GENS() || [];
+      var cands = pool.filter(function (g) { return !(u.cards || []).some(function (x) { return x.gid === g.id; }); });
+      if (cands.length) {
+        var g = cands[Math.floor(Math.random() * cands.length)];
+        var cd = recruitCaptiveGen(u, g.id, cn);
+        if (cd) { out.gen = g.name; out.good = 1; }
+      }
+      if (!out.good) { n = 600 + lv * 160; if (res) res.copper = (res.copper || 0) + n; out.good = 1; }
+    }
+    if (ev.id === "plague") {
+      n = Math.min(c.pool || 0, Math.round((c.pool || 0) * 0.08) + 40);
+      if (n > 0) {
+        c.pool = (c.pool || 0) - n;
+        c.wounded = c.wounded || [];
+        c.wounded.push({ n: n, rec: gm + 2 });
+      }
+      out.good = 0;
+    }
+    if (ev.id === "locust") { n = Math.round((res && res.rice || 0) * 0.12); if (res) res.rice = Math.max(0, (res.rice || 0) - n); out.good = 0; }
+    if (ev.id === "fire")   {
+      n = Math.round((res && res.rice || 0) * 0.06);
+      var nw = Math.round((res && res.wood || 0) * 0.08);
+      if (res) { res.rice = Math.max(0, (res.rice || 0) - n); res.wood = Math.max(0, (res.wood || 0) - nw); }
+      out.wood = nw; out.good = 0;
+    }
+    if (ev.id === "bandit") { n = Math.round((res && res.copper || 0) * 0.10); if (res) res.copper = Math.max(0, (res.copper || 0) - n); out.good = 0; }
+    if (ev.id === "rebels") { n = Math.min(c.pool || 0, Math.round((c.pool || 0) * 0.12)); c.pool = Math.max(0, (c.pool || 0) - n); out.good = 0; }
+    var msg;
+    if (ev.id === "sage") msg = out.gen ? gt("evt_sageT", { n: out.gen, t: cn }) : gt("evt_treasureT", { n: fmt(n), t: cn });
+    else if (ev.id === "fire") msg = gt("evt_fireT", { n: fmt(n), m: fmt(out.wood || 0), t: cn });
+    else msg = gt("evt_" + ev.id + "T", { n: fmt(n), t: cn });
+    warNews(u, "🎲 " + msg, out.good ? "ok" : "err");
+    try { toast("🎲 " + msg, out.good ? "ok" : "warn", 7000); } catch (eE134t) {}
+    return out;
+  }
+
   /* ================= V82：招募处「人口」页签 =================
      人口 → 预备役（募兵）与 预备役/伤兵 → 人口（卸甲归田）都在此处完成，
      这是兵民互转的唯一出口；大殿不再提供放归操作。 */
@@ -17864,7 +18147,7 @@ var BOTS = [
     return '<div class="sg-warhd"><b>🗺 ' + gt("warListT") + "</b>" +
       '<small>' + gt("warHeldT", { a: owned.length, b: total }) + "</small></div>" +
       '<div class="sgchips" style="margin:0 0 7px">' + chip("all", gt("warAllT")) + chip("self", gt("warMineT")) + chip("weak", gt("warWeakT")) +
-      '<button class="sgchip" data-bat="war-houses" style="font-size:11px;padding:3px 9px;border-color:#c9a45c88">🏛 ' + (hc.n || 0) + "</button></div>" +
+      '<button class="sgchip" data-bat="war-houses" style="font-size:11px;padding:3px 9px;border-color:#c9a45c88">🏛 ' + (hc.n || 0) + "</button>" + coalChipHTML(u) + "</div>" +
       '<div class="sg-wlist">' + body + "</div>" +
       '<style>' +
       '.sg-warhd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 7px}' +
@@ -22247,6 +22530,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         toast("⚔ " + gt("crossAtkT", { f: BATUI.crossSrc, n: cra.ids.length }), "ok", 6200);
         BATUI.recTab = "pop"; closeModal(); refreshBattle(); return;
       }
+      /* V134：联军攻城——查看详情 / 立即迎战 */
+      case "coal-open": coalOpenModal(u); return;
+      case "coal-fight": { var cr134 = coalResolve(u, true); if (!cr134) return toast(gt("coalNoneT"), "err", 5000); save(); closeModal(); refreshBattle(); return; }
       /* V82：大殿「人口」引导 → 招募处人口页签 */
       case "rec-pop": BATUI.recTab = "pop"; recruitOpen(); return;
       case "rec-milset": { var mv80 = t.getAttribute("data-n"), inp80 = document.getElementById("sgMilN"); if (inp80) inp80.value = (mv80 === "max") ? String(milMaxAfford(u) || "") : mv80; return; }
