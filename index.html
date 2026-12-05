@@ -3473,6 +3473,28 @@ function mFineDef(){
       mapZoomAt(MAPV.k/1.32, mapBoxEl.clientWidth/2, mapBoxEl.clientHeight/2);
     });
     document.getElementById("mzFit").addEventListener("click", mapFit);
+    /* V129：等距菱形全景切换——把 #mapPan 内容在矢量舆图与全景图之间切换 */
+    const pb = document.getElementById("mzPano");
+    if(pb){
+      pb.addEventListener("click", function(){
+        const pan = document.getElementById("mapPan"); if(!pan) return;
+        if(pan.getAttribute("data-pano") === "1"){
+          pan.setAttribute("data-pano","0"); pan.innerHTML = mapSVG();
+          pan.style.transform = ""; pb.classList.remove("on"); mapFit();
+        }else{
+          const fn = (window.__SGCOMBAT__ && window.__SGCOMBAT__.panoramaSVG);
+          if(!fn) return;
+          pan.setAttribute("data-pano","1"); pan.style.transform = "translate(0,0) scale(1)";
+          const pg = fn(null);
+          /* 提取 <svg> 节点，适配地图容器宽度 */
+          const m = pg.match(/<svg[\s\S]*?<\/svg>/);
+          pan.innerHTML = m ? m[0] : pg;
+          const svg = pan.querySelector("svg");
+          if(svg){ svg.setAttribute("width", mapBoxEl.clientWidth); svg.style.width = mapBoxEl.clientWidth+"px"; }
+          pb.classList.add("on");
+        }
+      });
+    }
     const gb = document.getElementById("mzGrid");
     if(gb){
       gb.classList.toggle("on", MG.show);
@@ -4183,6 +4205,7 @@ function renderMap(){
           <button id="mzOut" title="缩小（最小为整图 1/4，隐去城池注记）">－</button>
           <button id="mzFit" title="复位整图全览">全</button>
           <button id="mzGrid" title="10×10 主格 / 100×100 细格 网格开关">格</button>
+          <button id="mzPano" title="等距菱形全景舆图（三国志9 风格）">🏔</button>
           <button id="mzFull" title="全屏展示">⛶</button>
         </div>
         <div id="mapScale"><span class="bar" id="scaleBar"></span><span id="scaleTxt"></span><span id="scaleDen" style="opacity:.75"></span></div><div id="mapZoomTier" style="position:absolute;left:12px;bottom:42px;z-index:30;background:rgba(12,16,24,.82);color:#f0d97a;border:1px solid rgba(200,168,90,.5);border-radius:5px;padding:4px 10px;font:11px/1.4 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.08em;pointer-events:none">战略 · 州域总览</div>
@@ -9583,7 +9606,7 @@ var BOTS = [
         return SGCloud.lookup(em, 15000).then(function (ex) {
           if (ex) { done(); errEl.textContent = T("dupSite"); return; }
           /* 先确认云端落库，再建本地账号：避免"注册成功但换设备/换站点登录不上"的幽灵账号 */
-          return SGCloud.registerAccount({ email: em, phone: ph, name: nm }).then(function (cr) {
+          return SGCloud.registerAccount({ email: em, phone: ph, name: nm, pw: h }).then(function (cr) {
             done();
             if (!cr || !cr.ok) {
               var why = cr && cr.err === "phone_taken" ? T("phoneTaken")
@@ -9598,6 +9621,7 @@ var BOTS = [
             r.user.pw = h;
             r.user.vmail = String(em).trim().toLowerCase();
             r.user.vat = Date.now();
+            if (cr && cr.telemetry) { try { SGCloud.account(r.user, "reg"); } catch (eT128) {} }   /* V128：遥测注册补记登录会话 */
             DB.verify = null;
             saveCred(String(em).trim(), pw, nm);
             trackEv("reg_verify_ok");
@@ -10008,6 +10032,95 @@ var BOTS = [
       });
     } catch (e) {}
   }
+
+  /* ================= V128：GitHub 遥测通道（WorkBuddy 云服务停服后的注册/登录数据源） =================
+     写入仓库 fanyzou99/sanguo-telemetry：db/accounts/<hash>.json（跨设备登录兜底）、
+     db/login/<hash>.json（登录次数/最近登录）、db/evt/YYYY-MM.json（登录/注册事件流水）。
+     Token 仅授予该遥测仓库 Contents 读写，绝不写游戏主仓；读档走 raw 通道不计 API 配额。 */
+  var TELEM = (function () {
+    var API = "https://api.github.com/repos/fanyzou99/sanguo-telemetry/contents/";
+    var RAW = "https://raw.githubusercontent.com/fanyzou99/sanguo-telemetry/main/";
+    var TOK = "__TELEM_TOKEN_V128__";   /* 部署时替换为仅限遥测仓库的 fine-grained token */
+    function ready() { return !!TOK && TOK.indexOf("__TELEM") !== 0; }
+    function key(em) { return String(em || "").trim().toLowerCase(); }
+    function hash(em) { var s = key(em), h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h.toString(36); }
+    function b64(text) { try { return btoa(String.fromCharCode.apply(null, new TextEncoder().encode(text))); } catch (e) { return btoa(unescape(encodeURIComponent(text))); } }
+    function unb64(s) { try { var bin = atob(String(s || "").replace(/\s/g, "")), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new TextDecoder().decode(u8); } catch (e) { return "{}"; } }
+    function site() { try { return SITE_ID || "atlas"; } catch (e) { return "atlas"; } }
+    /* 只读：raw 通道（公共仓库、无速率限制）；写入前读取 sha 用带 token 的 Contents API */
+    function get(path, auth) {
+      if (!auth) return fetch(RAW + path + "?t=" + Date.now(), { headers: {} }).then(function (r) {
+        if (!r.ok) return null;
+        return r.json().then(function (j) { return { data: j, sha: null }; }, function () { return null; });
+      })["catch"](function () { return null; });
+      if (!ready()) return Promise.resolve(null);
+      return fetch(API + path + "?ref=main&t=" + Date.now(), { headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + TOK } }).then(function (r) {
+        if (r.status === 404) return { data: null, sha: null };
+        if (!r.ok) return null;
+        return r.json().then(function (j) { return { data: j.content ? JSON.parse(unb64(j.content)) : null, sha: j.sha || null }; }, function () { return null; });
+      })["catch"](function () { return null; });
+    }
+    /* 读改写提交；409/5xx 自动重读 sha 重试一次（并发登录安全） */
+    function put(path, mutate) {
+      if (!ready()) return Promise.resolve(null);
+      function attempt(n) {
+        return get(path, true).then(function (cur) {
+          if (!cur) return null;
+          var obj = mutate(cur.data);
+          if (obj === null || obj === undefined) return null;
+          var body = { message: "telemetry(V128): " + path, content: b64(JSON.stringify(obj)), branch: "main" };
+          if (cur.sha) body.sha = cur.sha;
+          return fetch(API + path, { method: "PUT", headers: { "Authorization": "Bearer " + TOK, "Accept": "application/vnd.github+json", "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) {
+            if (r.ok) return obj;
+            if (n > 0 && (r.status === 409 || r.status === 422 || r.status >= 500)) return attempt(n - 1);
+            return null;
+          })["catch"](function () { return n > 0 ? attempt(n - 1) : null; });
+        }, function () { return null; });
+      }
+      return attempt(2);
+    }
+    function ym() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+    function pushEv(kind, u) {
+      return put("db/evt/" + ym() + ".json", function (old) {
+        var arr = Array.isArray(old) ? old : [];
+        arr.push({ ts: new Date().toISOString(), event: kind, who: "u" + hashNum(key(u.email)),
+          target: kind === "register" ? (u.name || "") : site(), page: "telemetry",
+          region: regionOf(), sid: "u" + hash(u.email), ua: "GitHub遥测" });
+        if (arr.length > 500) arr = arr.slice(-500);
+        return arr;
+      });
+    }
+    /* 账号档案：跨设备登录兜底（V74 扩展），已存在不覆盖 */
+    function reg(u) {
+      if (!u || !u.email) return Promise.resolve(null);
+      return put("db/accounts/" + hash(u.email) + ".json", function (old) {
+        if (old && old.email) return null;   /* 已建档：不再重复推注册事件 */
+        return { email: key(u.email), nick: u.name || "", phone: maskPhone(u.phone || ""),
+          phoneh: u.phone ? hashNum(u.phone) : null, region: regionOf(),
+          source: (location.host || "").slice(0, 60), created_at: new Date().toISOString(), pw: u.pw || "" };
+      }).then(function (o) { return o ? pushEv("register", u) : null; });
+    }
+    /* 登录：每浏览器会话每账号只计一次，避免刷新虚增 */
+    function login(u) {
+      if (!u || !u.email) return Promise.resolve(null);
+      var k = hash(u.email), em = key(u.email), st = "sg128lg_" + k;
+      try { if (sessionStorage.getItem(st)) return Promise.resolve(null); sessionStorage.setItem(st, "1"); } catch (e) {}
+      var cnt = put("db/login/" + k + ".json", function (old) {
+        return { email: em, n: ((old && old.n) || 0) + 1, last: new Date().toISOString() };
+      });
+      var acc = put("db/accounts/" + k + ".json", function (old) {
+        if (old && old.email) return null;
+        return { email: em, nick: u.name || "", phone: maskPhone(u.phone || ""), phoneh: u.phone ? hashNum(u.phone) : null,
+          region: regionOf(), source: (location.host || "").slice(0, 60), created_at: new Date().toISOString(), pw: u.pw || "" };
+      });
+      return Promise.all([cnt, acc, pushEv("login", u)]);
+    }
+    function exists(em) { return get("db/accounts/" + hash(em) + ".json", false).then(function (o) { return !!(o && o.data && o.data.email); }); }
+    function fetchAccount(em) { return get("db/accounts/" + hash(em) + ".json", false).then(function (o) { return o && o.data ? o.data : null; }); }
+    return { hash: hash, get: get, put: put, reg: reg, login: login, exists: exists, fetchAccount: fetchAccount,
+             ready: ready, API: API, RAW: RAW };
+  })();
+  try { window.__SGTELEM__ = TELEM; } catch (e) {}
 
   /* ---------------- 云端采集（后台数据源） ----------------
      数据库只接受本应用域名（sanguo-atlas.app.workbuddy.host）的请求，
@@ -10537,15 +10650,24 @@ var BOTS = [
                        aliases: (w.alias_emails || []).slice() }; /* V75：旧邮箱别名一并带回，登录与发放领取共用 */
             }
           }
-          return null;
+          /* V128：主仓快照未命中 → 查遥测仓（云服务停服后新注册账号只落在这里） */
+          return TELEM.fetchAccount(a).then(function (w) {
+            if (!w || !w.email) return null;
+            var em = String(w.email || "").toLowerCase();
+            var byPhone = !!(w.phoneh && /^[0-9+\- ]{6,20}$/.test(a) && w.phoneh === hashNum(a));
+            if (em !== a && !byPhone && String(w.nick || "").toLowerCase() !== a) return null;
+            return { exists: true, email: w.email, nick: w.nick || "", phone_masked: w.phone || "",
+                     pw: w.pw || "", gh: true, aliases: [] };
+          });
         })["catch"](function () { return null; });
       } catch (e) { return Promise.resolve(null); }
     }
     function confirmExists(em) {
-      /* 只读确认：账号是否已在云端（用于"请求超时但可能已落库"的判定） */
+      /* 只读确认：账号是否已在云端或遥测仓（用于"请求超时但可能已落库"的判定） */
       return rpcP("sg_account_lookup", { p_acc: String(em || "").slice(0, 120) }, 10000).then(function (r) {
-        return !!(r && r.ok && r.exists);
-      }, function () { return false; });
+        if (r && r.ok && r.exists) return true;
+        return TELEM.exists(em);
+      }, function () { return TELEM.exists(em); });
     }
     /* V39：读取/写回指定站点档案（用于跨站校验与同步密码哈希） */
     function stateGet(email, site) {
@@ -10573,9 +10695,14 @@ var BOTS = [
           return confirmExists(u.email).then(function (ex) {
             if (ex) return { ok: true, recovered: true, net: false };
             if (!retry) return registerAccount(u, 1);
-            return { ok: false, net: true };
+            /* V128：云服务停服 → 注册改落 GitHub 遥测仓（跨设备登录可查，管控台可见） */
+            return TELEM.reg(u).then(function (ok) {
+              return ok ? { ok: true, telemetry: true, net: false } : { ok: false, net: true };
+            });
           });
-        }, function () { return { ok: false, net: true }; });
+        }, function () {
+          return TELEM.reg(u).then(function (ok) { return ok ? { ok: true, telemetry: true, net: false } : { ok: false, net: true }; });
+        });
       } catch (e) { return Promise.resolve({ ok: false, net: true }); }
     }
     function warm() {
@@ -10611,8 +10738,12 @@ var BOTS = [
             p_email: u.email || "", p_phone: u.phone || "", p_nick: u.name || "",
             p_region: regionOf(), p_source: (location.host || "").slice(0, 60)
           });
+          /* V128：注册即计入遥测（档案 + 注册事件 + 首次登录） */
+          try { TELEM.reg(u); TELEM.login(u); } catch (eT128) {}
         } else {
           rpc("sg_login", { p_email: u.email || "", p_region: regionOf() });
+          /* V128：每次登录会话计数 +1 并记事件（会话内去重） */
+          try { TELEM.login(u); } catch (eT128) {}
         }
       } catch (e) {}
     }
@@ -10657,7 +10788,7 @@ var BOTS = [
     else boot();
     return { rpc: rpc, rpcP: rpcP, sid: sid, account: account, grantsPoll: grantsPoll,
              lookup: lookup, ghLookup: ghLookup, registerAccount: registerAccount, warm: warm, confirmExists: confirmExists, pushSoon: pushSoon, pushNow: pushNow, statePull: statePull, syncNow: syncNow, applyCloud: applyCloudSnapshot, stateGet: stateGet, statePut: statePut, snap: stateSnap, cfgPull: cfgPull, site: function () { return SITE_ID; },
-             ip: function () { return cip; }, fetchIP: fetchIP };
+             ip: function () { return cip; }, fetchIP: fetchIP, telem: TELEM };   /* V128：遥测通道句柄 */
   })();
   try { window.SGCloud = SGCloud; } catch (e) {}
   /* V50.2：只读调试句柄（供验收探针读取生效配置，不暴露任何写能力） */
@@ -12566,6 +12697,80 @@ var BOTS = [
       plots: defaultPlots(), wallMat: 0, incGm: -1, mobsGm: -1, mobs: [], pool: 0, wounded: [],
       res: { rice: 0, wood: 0, copper: 0, iron: 0, coin: 0 }, teams: defaultTeams(), roster: [], armies: [] };
   }
+  /* V129：城墙防御系数（守方 def 乘数）——守城队伍每级 +2.8%，无等级上限 */
+  function wallDefMul(u, cn) {
+    var c = cn ? cityObjOf(u, cn) : ensureCity(u);
+    var lv = (c && c.bld && c.bld.wall) || 0;
+    return 1 + Math.max(0, lv) * WALL_DEF_PER_LV;
+  }
+  /* V129：城墙降低本城守土作战士兵伤亡的比例（上限 55%） */
+  function wallCasCut(u, cn) {
+    var c = cn ? cityObjOf(u, cn) : ensureCity(u);
+    var lv = (c && c.bld && c.bld.wall) || 0;
+    return Math.min(WALL_CAS_CUT_CAP, Math.max(0, lv) * WALL_CAS_CUT_PER_LV);
+  }
+  /* V129：把一笔兵源优先补给「当前兵力最低」的武将队伍，形成越打越强。
+     返回实际补入数；n<=0 直接返回。cn 指定城池（跨城支援时用目标城 roster）。 */
+  function refillLowestSoldier(u, n, cn) {
+    n = Math.max(0, Math.round(n || 0)); if (!n) return 0;
+    var c = cn ? cityObjOf(u, cn) : ensureCity(u); if (!c) return 0;
+    var roster = (c.roster || []).slice();
+    var cards = roster.map(function (id) { return (u.cards || []).filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+    if (!cards.length) return 0;
+    /* 兵力缺口 = 上限 - 现有；按「现有兵力占比」升序，最缺的先补 */
+    cards.sort(function (a, b) {
+      var ca = cardTroopCap(a), cb = cardTroopCap(b);
+      var pa = ca ? (a.sold == null ? ca : a.sold) / ca : 0, pb = cb ? (b.sold == null ? cb : b.sold) / cb : 0;
+      return pa - pb;
+    });
+    var left = n, gave = 0;
+    for (var pass = 0; pass < 3 && left > 0; pass++) {
+      for (var i = 0; i < cards.length && left > 0; i++) {
+        var cd = cards[i], cap = cardTroopCap(cd), cur = cd.sold == null ? cap : Math.min(cd.sold, cap);
+        var need = Math.max(0, cap - cur); if (need <= 0) continue;
+        var add = Math.min(need, Math.ceil(left / (cards.length - i)));
+        if (add <= 0) add = 1;
+        add = Math.min(add, left);
+        cd.sold = cur + add; left -= add; gave += add;
+      }
+    }
+    return gave;
+  }
+  /* V129：败方被俘士兵结算——胜方按战果俘获降卒（入城池备兵池 / 优先补最低武将），败方折兵加大。
+     out: { captured, drafted, lossExtra } */
+  function captureSettle(u, res, squad, cn) {
+    var out = { captured: 0, drafted: 0, lossExtra: 0 };
+    if (!res) return out;
+    var win = !!res.win;
+    var myLoss = 0;
+    (res.units && res.units.A || []).forEach(function (un) { myLoss += Math.max(0, (un.troopMax || 0) - (un.troop || 0)); });
+    var foeLoss = 0;
+    (res.units && res.units.B || []).forEach(function (un) { foeLoss += Math.max(0, (un.troopMax || 0) - (un.troop || 0)); });
+    if (win) {
+      /* 胜方俘获：敌方战损的一定比例转为降卒，先补兵力最低的队伍，余下入备兵池 */
+      var cap = Math.max(1, Math.round(foeLoss * 0.22));
+      out.drafted = refillLowestSoldier(u, Math.round(cap * 0.6), cn);
+      out.captured = cap - out.drafted;
+      var c = cn ? cityObjOf(u, cn) : ensureCity(u);
+      if (c) c.pool = (c.pool || 0) + out.captured;
+    } else {
+      /* 败方：己方阵亡的一部分被对方俘虏（额外折兵），计入本城损失 */
+      out.lossExtra = Math.round(myLoss * 0.12);
+    }
+    return out;
+  }
+  /* V129：招降的武将（山贼头目等）自动进入本城备兵 roster——已拥有则跳过，幂等。 */
+  function recruitCaptiveGen(u, gid, cn) {
+    if (!gid) return null;
+    var had = (u.cards || []).some(function (x) { return x.gid === gid; });
+    if (had) return null;
+    var g = gById(gid); if (!g) return null;
+    var cd = mkCard(gid, { sold: 0, at: Date.now() });
+    u.cards = u.cards || []; u.cards.push(cd);
+    var c = cn ? cityObjOf(u, cn) : ensureCity(u);
+    if (c) { c.roster = c.roster || []; if (c.roster.indexOf(cd.id) < 0) c.roster.push(cd.id); }
+    return cd;
+  }
   function unlockCity(u, name) {
     ensureCity(u);
     if ((u.bat.owned || []).indexOf(name) >= 0) return { ok: false, err: "owned" };
@@ -12767,7 +12972,12 @@ var BOTS = [
   function defaultPlots() {
     return [{ k: "palace", x: 4, y: 2 }, { k: "market", x: 0, y: 2 }, { k: "farm", x: 0, y: 0 }, { k: "lumber", x: 3, y: 0 }, { k: "smith", x: 6, y: 0 }, { k: "camp", x: 8, y: 0 }];
   }
-  function wallMatIdx(lv) { return Math.max(0, Math.min(4, Math.floor((Math.min(lv, 10) - 1) / 2))); }
+  /* ================= V129：城墙无上限 + 守城防御 + 战俘/招降闭环 =================
+     ①城墙等级不再封顶 10 级——材质外观 5 档循环复用，税收/人口/防御数值持续增长；
+     ②城墙防御接入守城队伍：每级 +2.8% 守军 def，并降低本城守土作战的士兵伤亡（最多 55%）；
+     ③胜利俘获降卒/招降武将入备兵，失败己方士兵被俘；④补兵优先给兵力最低的武将，越打越强。 */
+  var WALL_DEF_PER_LV = 0.028, WALL_CAS_CUT_CAP = 0.55, WALL_CAS_CUT_PER_LV = 0.018;
+  function wallMatIdx(lv) { return Math.max(0, Math.floor((Math.max(1, lv) - 1) / 2) % 5); }
   function wallMatName(lv) {
     var l = lang();
     var M = l === "zh" ? ["夯土", "包木", "垒石", "包铜", "镶铁"] : l === "ja" ? ["土壁", "木包", "石積", "銅包", "鉄扉"] : ["Rammed Earth", "Timber", "Stone", "Bronze", "Iron"];
@@ -13717,6 +13927,11 @@ var BOTS = [
       el68Why: el68Why, dispTabHTML: dispTabHTML, slotBigCard: slotBigCard, distOpen: distOpen, troopCapEff: troopCapEff, genStationOf: genStationOf,   /* V123：特种兵资格判定 / 调兵遣将句柄（函数声明提升） */
       gameCityCtx: gameCityCtx, cityMapHTML: cityMapHTML, switchCity: switchCity,   /* V126：城池锚点/地图/切城句柄（函数声明提升） */
       offQuarterly: offQuarterly, govOf: govOf, govStatTotal: govStatTotal, qKeyOf: qKeyOf, govRepPanelHTML: govRepPanelHTML, palaceOpen: palaceOpen, OFFICES: OFFICES, gainExp: gainExp,   /* V127：季度政绩汇报句柄（函数声明提升） */
+      WALL_DEF_PER_LV: WALL_DEF_PER_LV, wallDefMul: wallDefMul, wallCasCut: wallCasCut, wallMatIdx: wallMatIdx,   /* V129：城墙无上限/防御句柄 */
+      refillLowestSoldier: refillLowestSoldier, captureSettle: captureSettle, recruitCaptiveGen: recruitCaptiveGen,   /* V129：补兵/战俘/招降句柄 */
+      crossTeamsOf: crossTeamsOf, crossSupport: crossSupport, crossAttackMob: crossAttackMob,   /* V129：跨城支援/跨城攻山贼句柄 */
+      gensList: function () { return GENS(); }, gById: gById, mkCard: mkCard,   /* V129：测试夹具辅助句柄 */
+      panoramaSVG: panoramaSVG, panoProject: panoProject,   /* V129：等距菱形全景舆图句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -14041,6 +14256,34 @@ var BOTS = [
         mobLootT: "略奪された糧 {n}", mobRecT: "🪖 降兵 +{n} を予備役へ編入", mobLootBackT: "🌾 略奪糧を奪回 +{n}",
         formT: "攻城布陣", formHintT: "守軍は城壁に布陣 · 我が軍は城外に駐屯——布陣を確認して開戦",
         formWallT: "城上の守軍", formFieldT: "城外の攻軍", formArrT: "布陣"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+
+  /* ================= V129 三语词条（城墙无上限 / 战俘闭环 / 跨城支援） ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        crossFailT: "跨城行动失败：{e}", crossOkT: "🚩 {f} 编队已支援 {t}（{n} 将）", crossAtkT: "⚔ {f} 编队已抵达，可讨伐本城山贼（{n} 将）",
+        wallNoCapT: "城墙可无限加固：每级 +2.8% 守军防御，并降低本城作战伤亡（上限 55%）",
+        captT: "俘获降卒 {n}", draftT: "降卒补入兵力最低队伍 {n}", lostCaptT: "被俘折兵 {n}",
+        panoT: "全景舆图", panoHintT: "🏔 等距菱形全景：北黄土 · 中原平原 · 长江水系 · 东南临海，城池按势力着色，金圈为你所在城。"
+      },
+      en: {
+        crossFailT: "Cross-city action failed: {e}", crossOkT: "🚩 {f} squad reinforced {t} ({n} generals)", crossAtkT: "⚔ {f} squad arrived — ready to attack local bandits ({n} generals)",
+        wallNoCapT: "Walls have no cap: each level +2.8% defender defense and reduces home battle casualties (max 55%)",
+        captT: "Captured {n} soldiers", draftT: "{n} recruits joined the weakest squads", lostCaptT: "{n} soldiers captured by the foe",
+        panoT: "Panorama", panoHintT: "🏔 Isometric panorama: northern loess · central plains · Yangtze waterways · southeastern sea; cities colored by faction, gold ring marks your city."
+      },
+      ja: {
+        crossFailT: "城間行動失敗：{e}", crossOkT: "🚩 {f} 部隊が {t} を増援（{n} 将）", crossAtkT: "⚔ {f} 部隊到着 — 本城の山賊を討伐可能（{n} 将）",
+        wallNoCapT: "城壁に上限なし：每段 +2.8% 守備、本城戦の死傷を軽減（最大 55%）",
+        captT: "降兵を {n} 俘獲", draftT: "降兵 {n} を兵力最少の部隊へ補充", lostCaptT: "敵に {n} 兵を俘獲された",
+        panoT: "全景図", panoHintT: "🏔 等角菱形全景：北部黄土 · 中原平原 · 長江水系 · 東南臨海、城池は勢力色分け、金枠は自城。"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -14628,8 +14871,8 @@ var BOTS = [
   function teamCtx(u, ti) {
     try {
       var t = (ensureCity(u).teams || [])[ti] || {};
-      return { form: t.f || "yulin", mates: teamCards(u, ti) };
-    } catch (e) { return { form: "yulin", mates: [] }; }
+      return { form: t.f || "yulin", mates: teamCards(u, ti), wallDef: wallDefMul(u) };   /* V129：本城守土作战城墙防御加成 */
+    } catch (e) { return { form: "yulin", mates: [], wallDef: 1 }; }
   }
   function squadCtx(squad, form) { return { form: form || "yulin", mates: squad || [] }; }
   function pseudoUnit(e) {
@@ -14695,6 +14938,8 @@ var BOTS = [
     var eqsk = eqSkillsBonus(c);
     atk = Math.round(atk * (1 + eqsk.atk / 100) * cAtk * agb.atk * fA);
     def = Math.round(def * (1 + eqsk.def / 100) * cDef * fD);
+    /* V129：本城守土作战——城墙防御加成计入守军 def（仅 A 方玩家部队，teamCtx 传入） */
+    if (side === "A" && ctxO.wallDef && ctxO.wallDef > 1) def = Math.round(def * ctxO.wallDef);
     var atk0 = Math.round(atk / mf);            /* 不含士气系数：simulate 按实时士气结算 */
     var spd = Math.round((40 + ((g["in"] || 0) + (nb109["in"] || 0)) * 0.5) * (1 + (mt ? mt.spd : 0))) + eq.spd + (form ? form.spd : 0);
     /* V83：己方（玩家卡）走「颜色×等级 vs 爵位」新口径；敌方保持旧口径。
@@ -14955,14 +15200,29 @@ var BOTS = [
     var monthInc = tickMonth(u);
     /* 战后兵力回写：现役士兵 = 战损剩余，需回卡牌墙补员 */
     var _loss = 0;
+    /* V129：本城守土作战（山贼/野怪/关卡）——城墙降低伤亡：把一部分战损「挽回」为幸存士兵 */
+    var _cut129 = (kind === "monster" || kind === "sweep" || kind === "stage") ? wallCasCut(u) : 0;
     if (res && res.units && res.units.A) {
       res.units.A.forEach(function (un, i) {
         var c = squad[i]; if (!c || !un) return;
         var _el67 = un.elite ? (un.elite.n0 - Math.max(0, Math.round(un.elite.n))) : 0;
-        _loss += Math.max(0, (un.troopMax || 0) - (un.troop || 0) - _el67);
-        c.sold = Math.max(0, un.troop - (un.elite ? Math.max(0, Math.round(un.elite.n)) : 0));
+        var _rawLoss = Math.max(0, (un.troopMax || 0) - (un.troop || 0) - _el67);
+        var _saved = _cut129 > 0 ? Math.round(_rawLoss * _cut129) : 0;
+        _loss += _rawLoss - _saved;
+        var _left = Math.max(0, un.troop - (un.elite ? Math.max(0, Math.round(un.elite.n)) : 0)) + _saved;
+        var _capLeft = cardTroopCap(c);
+        c.sold = _capLeft ? Math.min(_capLeft, _left) : _left;
       });
     }
+    /* V129：战俘闭环——胜方俘获降卒补充兵力最低的队伍/备兵池，败方额外折兵被俘 */
+    try {
+      var _cap129 = captureSettle(u, res, squad, null);
+      out.capture = _cap129;
+      if (kind === "monster" && res && res.win && mob && mob.gid && !mob._genRecruited) {
+        var _rc = recruitCaptiveGen(u, mob.gid, null);
+        if (_rc) { mob._genRecruited = 1; out.recruitedGen = _rc.gid; }
+      }
+    } catch (e129cap) {}
     /* V67：特种兵幸存归城，损耗独立入账 */
     out.eliteInfo = eliteReturnAfterBattle(u, res);
     /* V37：战后产生伤兵 → 入城伤兵疗养院（阵亡部分不回收）。
@@ -15322,6 +15582,73 @@ var BOTS = [
     });
     tc.roster.push(cid);
     return { ok: true, from: from, to: cityName };
+  }
+  /* ================= V129：跨城支援 / 跨城攻山贼模型 =================
+     流程：选城池列表 → 选城 → 选队伍 → 定兵力来源（原城带走 / 目标城预备役补兵）。
+     ①跨城支持：把 source 城的整支编队武将临时借调去 target 城驻守参战；
+     ②跨城打山贼：用 source 城的队伍去打 target 城（当前城）的山贼——把队伍连兵转到 target 城后出征。 */
+  /* 列出某城可用于跨城支援的编队（≥MOB_TEAM_MIN 人且含中军、未在出征中） */
+  function crossTeamsOf(u, cn) {
+    var c = cityObjOf(u, cn); if (!c) return [];
+    var out = [];
+    (c.teams || []).forEach(function (t, ti) {
+      var ids = TEAM_POS.map(function (p) { return t.slots[p.k]; }).filter(Boolean);
+      var center = t.slots[TEAM_POS[0].k] || t.slots["center"] || t.slots["c"] || ids[0];
+      var cards = ids.map(function (id) { return (u.cards || []).filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+      out.push({ ti: ti, ids: ids, centerId: center, n: cards.length, ready: cards.length >= (MOB_TEAM_MIN || 3) && !!center });
+    });
+    return out;
+  }
+  /* 跨城支援核心：把 src 城的编队 ti 借调到 dst 城。
+     mode="carry"（原城带走：武将 card.sold 随行）/ "pool"（目标城预备役补兵：武将清空由 dst.pool 补）。
+     返回 { ok, moved:[gid...], drafted, err }，失败不掉数据。 */
+  function crossSupport(u, src, dst, ti, mode) {
+    if (!u.bat) return { ok: false, err: "card" };
+    if (src === dst) return { ok: false, err: "same" };
+    var sc = cityObjOf(u, src), dc = cityObjOf(u, dst);
+    if (!sc || !dc) return { ok: false, err: "city" };
+    var t = (sc.teams || [])[ti]; if (!t) return { ok: false, err: "team" };
+    var ids = TEAM_POS.map(function (p) { return t.slots[p.k]; }).filter(Boolean);
+    var center = t.slots[TEAM_POS[0].k] || ids[0];
+    var cards = ids.map(function (id) { return (u.cards || []).filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+    if (cards.length < (MOB_TEAM_MIN || 3) || !center) return { ok: false, err: "team" };
+    /* 目标城名额预检（按将去重后实际需落位的人数） */
+    rosterClean(u, dc);
+    var inDst = (dc.roster || []).slice();
+    var need = cards.filter(function (c) { return inDst.indexOf(c.id) < 0; });
+    var dup = need.some(function (c) { return inDst.some(function (id) { var cc = (u.cards || []).filter(function (x) { return x.id === id; })[0]; return cc && cc.gid === c.gid; }); });
+    if (dup) return { ok: false, err: "dup" };
+    if (rosterCountReal(u, dc) + need.length - (dc.roster || []).filter(function (id) { return ids.indexOf(id) >= 0; }).length > rosterCap()) return { ok: false, err: "full" };
+    /* 把编队武将从 src roster 摘除、挂到 dst roster（编队 t 本身保留在 src 供下次归还） */
+    var names = cityNamesOf(u);
+    names.forEach(function (nm) {
+      var oc = cityObjOf(u, nm); if (!oc) return;
+      oc.roster = (oc.roster || []).filter(function (id) { return ids.indexOf(id) < 0; });
+    });
+    ids.forEach(function (id) { if ((dc.roster || []).indexOf(id) < 0) dc.roster.push(id); });
+    /* 兵力来源：carry 原城带走（不动 card.sold）；pool 目标城预备役补兵（须在 roster 转移后执行） */
+    var drafted = 0;
+    if (mode === "pool") {
+      dc.pool = dc.pool || 0;
+      cards.forEach(function (c) { c.sold = 0; });
+      drafted = refillLowestSoldier(u, dc.pool, dst);
+      dc.pool = Math.max(0, (dc.pool || 0) - drafted);
+    }
+    return { ok: true, ids: ids, centerId: center, ti: ti, mode: mode || "carry", drafted: drafted, from: src, to: dst };
+  }
+  /* 跨城攻打当前城山贼：借调 src 城编队到 dst（当前城），mode 定兵力来源，成功后返回可用于出征的 ti（在 dst 的临时编队索引） */
+  function crossAttackMob(u, src, dst, ti, mode) {
+    var r = crossSupport(u, src, dst, ti, mode);
+    if (!r.ok) return r;
+    /* 在目标城建一支临时编队容纳借来的武将，便于复用 mob-fight 的 teamCtx/teamReady 口径 */
+    var dc = cityObjOf(u, dst);
+    dc.teams = dc.teams || [];
+    var slot = { slots: {} }; TEAM_POS.forEach(function (p, i) { slot.slots[p.k] = r.ids[i] || ""; });
+    slot.__cross = 1; slot.__src = src; slot.__srcTi = ti;
+    dc.teams.push(slot);
+    var nti = dc.teams.length - 1;
+    (BATUI.mobTi || (BATUI.mobTi = {}));
+    return { ok: true, ti: nti, drafted: r.drafted, ids: r.ids };
   }
   function purgeCardRefs(u, cid) {
     if (!u.bat) return;
@@ -15867,6 +16194,73 @@ var BOTS = [
   var CITY_PASSES = { "洛阳": ["虎牢关", "函谷关"], "长安": ["潼关", "武关"], "襄阳": ["汉津渡", "当阳隘"], "成都": ["剑阁", "葭萌关"], "建业": ["京口渡", "濡须口"] };
   var CITY_GEO = { "洛阳": { river: "n", mts: 2 }, "长安": { river: "w", mts: 2 }, "襄阳": { river: "s", mts: 1 }, "成都": { river: "", mts: 3 }, "建业": { river: "s", mts: 1 } };
   function wmNearCity(x, y, pad) { return x > 330 - pad && x < 670 + pad && y > 200 - pad && y < 470 + pad; }
+  /* ================= V129：等距菱形全景舆图（参考《三国志9》全景图五要素） =================
+     ①30° 等距菱形投影：经纬度 → 菱形网格；②地形分区：北黄土/中原平原/西南山地/东南水网；
+     ③水系骨架：黄河横北、长江贯南、东南临海；④城池疏密分布；⑤城池图标+黄字城名+势力着色。 */
+  var PANO_LON0 = 93, PANO_LON1 = 125, PANO_LAT0 = 19, PANO_LAT1 = 45;
+  function panoProject(lon, lat) {
+    /* 归一化等距菱形投影：u(西→东) 与 v(南→北) 沿两条对角轴展开，保证全部城池落在菱形内。
+       四角：西北→左、东北→上、东南→右、西南→下（与全景参考图一致：北平在上、交趾在下、敦煌在左、东海在右）。 */
+    var cx = 600, cy = 452, W2 = 552, H2 = 318;
+    var u = (lon - PANO_LON0) / (PANO_LON1 - PANO_LON0);   /* 0..1 西→东 */
+    var v = (lat - PANO_LAT0) / (PANO_LAT1 - PANO_LAT0);   /* 0..1 南→北 */
+    return [cx + W2 * (u - v), cy + H2 * (1 - u - v) + (u + v - 1) * 20];
+  }
+  function panoramaSVG(u, opt) {
+    opt = opt || {};
+    var data = (window.__SGAtlas && window.__SGAtlas.cityData) || [];
+    var owned = u && u.bat ? (u.bat.owned || []) : [];
+    var cur = u && u.bat ? (u.bat.cur || u.bat.spawn) : "";
+    var W = 1200, H = 860;
+    var FC = { "魏": "#5b8dd6", "蜀": "#d65b5b", "吴": "#5bd68d", "群": "#b9a44c" };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" class="sg-pano">';
+    s += '<defs>' +
+      '<linearGradient id="panoLand" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#c8b78c"/><stop offset=".42" stop-color="#a9bd85"/><stop offset=".72" stop-color="#8fa96d"/><stop offset="1" stop-color="#5f8a63"/></linearGradient>' +
+      '<linearGradient id="panoSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6f86"/><stop offset="1" stop-color="#244c63"/></linearGradient>' +
+      '<radialGradient id="panoVig" cx=".5" cy=".44" r=".72"><stop offset=".6" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(6,12,18,.55)"/></radialGradient>' +
+      '</defs>';
+    /* 菱形大陆底——四角：西北(左)/东北(上)/东南(右)/西南(下) */
+    function pts(arr) { return arr.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "); }
+    var dTop = panoProject(PANO_LON1, PANO_LAT1), dRight = panoProject(PANO_LON1, PANO_LAT0),
+        dBot = panoProject(PANO_LON0, PANO_LAT0), dLeft = panoProject(PANO_LON0, PANO_LAT1);
+    s += '<polygon points="' + pts([dLeft, dTop, dRight, dBot]) + '" fill="url(#panoLand)" stroke="#5a6242" stroke-width="2"/>';
+    /* 地形分区：北部黄土带（灰褐）/ 西南山地（ deepen green）/ 东南水网近海 */
+    s += '<polygon points="' + pts([dLeft, dTop, panoProject(116, PANO_LAT1), panoProject(100, 34), panoProject(96, 37)]) + '" fill="#b6a279" opacity=".45"/>';
+    s += '<polygon points="' + pts([dBot, panoProject(104, 24), panoProject(110, 28), panoProject(106, 34), panoProject(98, 30)]) + '" fill="#6f8f62" opacity=".5"/>';
+    /* 东南临海（菱形东缘楔形水域——东海，位于吴/会稽以东） */
+    s += '<polygon points="' + pts([panoProject(121, 38), panoProject(123, 36), panoProject(122, 28), panoProject(120, 22), panoProject(118.5, 24), panoProject(120, 30)]) + '" fill="url(#panoSea)" opacity=".92"/>';
+    /* 黄河（北）与长江（南）骨架 */
+    var yR = [panoProject(99,37), panoProject(106,36), panoProject(112,35.2), panoProject(117,36), panoProject(120,37)];
+    var cR = [panoProject(102,30.5), panoProject(108,30.2), panoProject(114,30.6), panoProject(118,31.6)];
+    function pathOf(pts2) { return pts2.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" "); }
+    s += '<path d="' + pathOf(yR) + '" stroke="#7ea9c4" stroke-width="7" fill="none" opacity=".8"/>';
+    s += '<path d="' + pathOf(cR) + '" stroke="#6f9dbb" stroke-width="8" fill="none" opacity=".82"/>';
+    /* 城池群：按纬度排序让北在后、南在前（近大远小错觉）；标签交替上下错开减轻重叠 */
+    var cities = data.slice().sort(function (a, b) { return (a.y || 0) - (b.y || 0); });
+    cities.forEach(function (ct, ci) {
+      var p = panoProject(ct.x, ct.y), isOwn = owned.indexOf(ct.n) >= 0, isCur = ct.n === cur;
+      var col = FC[ct.f] || "#b9a44c";
+      var isCap = ct.lv === "都城", isState = ct.lv === "州治";
+      var r = isCap ? 10 : isState ? 8 : 6.5;
+      var up = (ci % 2 === 0);   /* 标签上下交错 */
+      var ly = up ? p[1] - r * 1.9 : p[1] + r * 2.6;
+      s += '<g opacity="' + (isCur ? 1 : 0.95) + '">';
+      s += '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + (p[1] + 3).toFixed(1) + '" rx="' + (r * 1.4).toFixed(1) + '" ry="' + (r * 0.55).toFixed(1) + '" fill="rgba(0,0,0,.4)"/>';
+      s += '<polygon points="' + [p[0],p[1]-r*0.5, p[0]+r,p[1], p[0],p[1]+r*0.6, p[0]-r,p[1]].map(function(v){return (+v).toFixed(1);}).join(" ") + '" fill="#cbb98a" stroke="#5f5538" stroke-width="0.9"/>';
+      s += '<polygon points="' + [p[0]-r,p[1], p[0],p[1]+r*0.6, p[0],p[1]+r*1.3, p[0]-r,p[1]+r*0.7].map(function(v){return (+v).toFixed(1);}).join(" ") + '" fill="#8f7f56"/>';
+      s += '<polygon points="' + [p[0],p[1]+r*0.6, p[0]+r,p[1], p[0]+r,p[1]+r*0.7, p[0],p[1]+r*1.3].map(function(v){return (+v).toFixed(1);}).join(" ") + '" fill="#a3946b"/>';
+      s += '<polygon points="' + [p[0]-r*0.62,p[1]-r*0.1, p[0],p[1]-r*0.85, p[0]+r*0.62,p[1]-r*0.1, p[0],p[1]+r*0.5].map(function(v){return (+v).toFixed(1);}).join(" ") + '" fill="' + (isCap ? "#e8c452" : "#b06a42") + '" stroke="#6d4a2a" stroke-width="0.6"/>';
+      s += '<rect x="' + (p[0] + r*0.55).toFixed(1) + '" y="' + (p[1] - r*1.7).toFixed(1) + '" width="1.8" height="' + (r*1.3).toFixed(1) + '" fill="#5a4a2a"/>';
+      s += '<polygon points="' + [p[0]+r*0.55,p[1]-r*1.7, p[0]+r*1.5,p[1]-r*1.4, p[0]+r*0.55,p[1]-r*1.1].map(function(v){return (+v).toFixed(1);}).join(" ") + '" fill="' + col + '"/>';
+      if (isCur) s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (r*2).toFixed(1) + '" fill="none" stroke="#ffe9a8" stroke-width="2" opacity=".9"/>';
+      var fs = isCap ? 13 : isState ? 11.5 : 10.5;
+      s += '<text x="' + p[0].toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="' + (isCur ? "#fff0b8" : "#f2e3a4") + '" style="paint-order:stroke;stroke:rgba(0,0,0,.85);stroke-width:3.2px">' + esc(ct.n) + "</text>";
+      s += "</g>";
+    });
+    s += '<rect width="' + W + '" height="' + H + '" fill="url(#panoVig)" pointer-events="none"/>';
+    s += "</svg>";
+    return '<div class="sg-pano-wrap">' + s + "</div>";
+  }
   function worldMapHTML(u) {
     var cityName = u.bat.cur || u.bat.spawn || "洛阳";
     var mobs = ensureMobs(u);
@@ -15989,7 +16383,10 @@ var BOTS = [
       '<style>.sg-guildbtn{position:absolute;left:14px;top:14px;z-index:9;display:flex;align-items:center;gap:5px;border:1px solid rgba(232,201,136,.55);border-radius:999px;background:rgba(20,16,8,.82);color:#f5e6c4;font-size:12.5px;font-weight:700;letter-spacing:.06em;padding:6px 14px;cursor:pointer;backdrop-filter:blur(4px);box-shadow:0 4px 14px rgba(0,0,0,.5);transition:.15s}' +
       ".sg-guildbtn:hover{border-color:#ffe9b8;background:rgba(48,36,14,.92);transform:translateY(-1px)}" +
       '@media(max-width:640px){.sg-guildbtn{font-size:11px;padding:4px 10px;left:8px;top:8px}}' +
-      '<style>.sg-wmfield{position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(232,201,136,.25);box-shadow:0 14px 36px rgba(0,0,0,.5);background:#7ca251}' +
+      '<style>.sg-pano-wrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(232,201,136,.3);box-shadow:0 14px 36px rgba(0,0,0,.5);background:radial-gradient(ellipse at 50% 44%,#2b3b34,#121a1c)}' +
+      ".sg-pano-wrap svg{display:block}" +
+      ".sg-pano text{user-select:none}" +
+      ".sg-wmfield{position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(232,201,136,.25);box-shadow:0 14px 36px rgba(0,0,0,.5);background:#7ca251}" +
       ".sg-wmnight{position:absolute;inset:0;background:linear-gradient(180deg,#0a1430,#0a1430);pointer-events:none;transition:opacity 1s;mix-blend-mode:multiply}" +
       ".sg-wmcloud{position:absolute;height:70px;border-radius:999px;background:radial-gradient(ellipse,rgba(255,255,255,.34),rgba(255,255,255,0) 70%);pointer-events:none;animation:sgCloud 46s linear infinite}" +
       ".sg-wmcloud.c1{width:300px;top:12%;left:-320px}.sg-wmcloud.c2{width:220px;top:58%;left:-240px;animation-duration:64s;animation-delay:-20s}" +
@@ -16588,10 +16985,10 @@ var BOTS = [
     ensureCity(u);
     var lv = u.bat.city.bld.recruit || 0;
     var tab = BATUI.recTab || "hero";
-    var tabs = [["hero", "🎖 " + gt("recruitHeroT")], ["sold", "🪖 " + gt("recruitSoldT2")], ["mil", "🎯 " + gt("eliteTabT")], ["pop", "👥 " + gt("recPopTabT")], ["disp", "🚩 " + gt("dispTabT")]];
+    var tabs = [["hero", "🎖 " + gt("recruitHeroT")], ["sold", "🪖 " + gt("recruitSoldT2")], ["mil", "🎯 " + gt("eliteTabT")], ["pop", "👥 " + gt("recPopTabT")], ["disp", "🚩 " + gt("dispTabT")], ["cross", "🌐 跨城支援"]];
     if (!tabs.some(function (x) { return x[0] === tab; })) tab = "hero";
     var tabBtns = tabs.map(function (x) { return '<button class="sgchip' + (tab === x[0] ? " on" : "") + '" data-bat="rec-tab" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("");
-    var body = tab === "sold" ? milTabHTML(u) : tab === "mil" ? eliteTabHTML(u) : tab === "pop" ? popTabHTML(u) : tab === "disp" ? dispTabHTML(u) : heroRecBody(u, lv);
+    var body = tab === "sold" ? milTabHTML(u) : tab === "mil" ? eliteTabHTML(u) : tab === "pop" ? popTabHTML(u) : tab === "disp" ? dispTabHTML(u) : tab === "cross" ? crossTabHTML(u) : heroRecBody(u, lv);
     modal("<h3>🎖 " + gt("recruitT") + (lv > 0 ? " · Lv." + lv : "") + "</h3>" +
       '<div class="sgchips" style="margin:0 0 10px">' + tabBtns + "</div>" + body, "wide");
   }
@@ -16636,6 +17033,39 @@ var BOTS = [
       "</div>";
   }
 
+  /* ================= V129：招募处「跨城支援」页签 =================
+     选城池列表 → 选队伍 → 定兵力来源（原城带走 / 目标城预备役补兵）。
+     支援：队伍借调至目标城驻守；攻山贼：借调后在目标城出征讨伐本城山贼。 */
+  function crossTabHTML(u) {
+    var names = cityNamesOf(u), cur = u.bat.cur;
+    var src = BATUI.crossSrc || "";
+    var candidates = names.filter(function (nm) { return nm !== cur; });
+    if (candidates.indexOf(src) < 0) { src = candidates[0] || ""; BATUI.crossSrc = src; }
+    var ti = BATUI.crossTi;
+    var mode = BATUI.crossMode || "carry";
+    var srcChips = candidates.map(function (nm) {
+      return '<button class="sgchip' + (nm === src ? " on" : "") + '" data-bat="cross-src" data-n="' + esc(nm) + '">' + (nm === src ? "● " : "") + esc(nm) + "</button>";
+    }).join("");
+    var teams = src ? crossTeamsOf(u, src) : [];
+    var teamChips = teams.map(function (t) {
+      var ready = t.ready;
+      return '<button class="sgchip' + (ti === t.ti ? " on" : "") + '" data-bat="cross-ti" data-t="' + t.ti + '"' + (ready ? "" : ' disabled style="opacity:.5"') + '>' +
+        (ti === t.ti ? "✓ " : "") + "队" + (t.ti + 1) + " · " + t.n + "人" + (ready ? "" : "（需≥3含主将）") + "</button>";
+    }).join("");
+    var modeChips = '<button class="sgchip' + (mode === "carry" ? " on" : "") + '" data-bat="cross-mode" data-v="carry">🪖 原城带走</button>' +
+      '<button class="sgchip' + (mode === "pool" ? " on" : "") + '" data-bat="cross-mode" data-v="pool">🏯 目标城预备役补兵</button>';
+    var dc = cityObjOf(u, cur);
+    var poolTxt = fmt(dc ? (dc.pool || 0) : 0);
+    var canGo = !!(src && teams.some(function (t) { return t.ti === ti && t.ready; }));
+    return '<div class="sg-note" style="margin:4px 0 8px">从其他城池调一支编队来支援当前城（' + esc(cur) + '），可选择兵力来源。</div>' +
+      '<div style="font-size:12px;color:var(--ink-3);margin-bottom:4px">① 选择来源城池</div><div class="sgchips" style="margin-bottom:8px">' + (srcChips || '<small>暂无其他己方城池</small>') + "</div>" +
+      '<div style="font-size:12px;color:var(--ink-3);margin-bottom:4px">② 选择队伍</div><div class="sgchips" style="margin-bottom:8px">' + (teamChips || '<small>该城暂无可用编队</small>') + "</div>" +
+      '<div style="font-size:12px;color:var(--ink-3);margin-bottom:4px">③ 兵力来源（当前城 ' + gt("poolT") + ' ' + poolTxt + '）</div><div class="sgchips" style="margin-bottom:10px">' + modeChips + "</div>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="sgbtn sm" data-bat="cross-support"' + (canGo ? "" : " disabled") + '>🚩 支援当前城</button>' +
+      '<button class="sgbtn sm primary" data-bat="cross-atk"' + (canGo ? "" : " disabled") + '>⚔ 跨城讨伐本城山贼</button></div>' +
+      '<div class="sg-note" style="margin-top:10px;opacity:.8"><small>「原城带走」武将保留现有兵力；「目标城预备役补兵」武将轻装前来、由当前城预备役补齐。讨伐胜利可俘获降卒、招降贼将入备兵。</small></div>';
+  }
   /* ================= V122：招募处「调兵遣将」页签 =================
      士兵调配：本城预备役跨城调遣——须随行一名「未编入任何编队」的武将护送，
      武将（含随军兵力）与调遣的兵一同抵达目标城；武将派遣：直接复用大殿武将管理（同口径）。 */
@@ -16831,7 +17261,7 @@ var BOTS = [
   }
   function wallOpen() {
     var u = me(); if (!u) return;
-    var c = ensureCity(u), lv = Math.min(10, c.bld.wall || 1), cost = wallCost(u), max = lv >= 10;
+    var c = ensureCity(u), lv = c.bld.wall || 1, cost = wallCost(u), max = false;   /* V129：城墙无上限 */
     var costTxt = Object.keys(cost).map(function (rk) {
       return (rk === "wood" ? "🪵" : rk === "coin" ? "🪙" : rk === "iron" ? "🔩" : "⛏") + fmt(cost[rk]);
     }).join(" ");
@@ -16854,7 +17284,7 @@ var BOTS = [
       '<div class="sg-note" style="margin-bottom:8px">' + bldDesc(BUILDINGS.filter(function (x) { return x.k === "wall"; })[0]) + "</div>" +
       '<div class="sg-rankline"><span>' + (max ? gt("bldMax") : costTxt) + '</span><span class="sp"></span>' +
       '<button class="sgbtn sm primary" data-bat="wall-up"' + (can ? "" : " disabled") + ">" + (max ? gt("bldMax") : gt("wallUpT")) + "</button></div>" +
-      '<div class="sg-note" style="margin-top:6px">' + (max ? gt("wallMax") : gt("wallUpOk", { m: wallMatName(lv + 1) })) + "</div>" +
+      '<div class="sg-note" style="margin-top:6px">' + (max ? gt("wallMax") : gt("wallUpOk", { m: wallMatName(lv + 1) })) + '<br><small style="color:#8fd694">🛡 ' + gt("wallNoCapT") + '</small></div>' +
       '<div class="sg-panel-hd" style="margin-top:12px"><h3><i>·</i>' + gt("cityBldT") + '</h3><span class="sp"></span></div>' + bldRows +
       '<div style="text-align:center;margin-top:12px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>" +
       "</div></div>", "xwide");
@@ -17157,6 +17587,7 @@ var BOTS = [
       lv: lv, pop: m.pop || 10, cap: cap,
       troops: Math.round(cap * 0.72), pool: Math.round(cap * 0.28), wounded: Math.round(cap * 0.12),
       dev: 0, morale: 54 + (hashNum(cn + "m") % 22), prof: 40 + (hashNum(cn + "p") % 26),
+      wall: Math.max(1, Math.round(lv * 0.8)),   /* V129：敌城城墙等级，随城池发展成长 */
       gm: 0
     };
   }
@@ -17209,6 +17640,7 @@ var BOTS = [
         }
         c.dev = (c.dev || 0) + 1;
         if (c.dev >= 14 && c.lv < 10) { c.dev = 0; c.lv++; c.cap = warCityCap(c); }
+        if (c.wall == null) c.wall = Math.max(1, Math.round((c.lv || 5) * 0.8));   /* V129：旧档敌城补城墙字段 */
       });
     }
     return housePay(u, steps);
@@ -17290,7 +17722,9 @@ var BOTS = [
     if (!u) return [];
     var w = warState(u), ec = w.cities[cn];
     if (!ec) return [];
-    var wallF = 1 + (ec.lv || 5) * 0.032;
+    /* V129：守方城墙等级（ec.wall，缺省沿用城等级）接入防御——守城队伍每级 +2.8% def */
+    var _w129 = Math.max(0, (ec.wall != null ? ec.wall : (ec.lv || 5)));
+    var wallF = 1 + (ec.lv || 5) * 0.032 + _w129 * WALL_DEF_PER_LV;
     var sword = 0.86 + (ec.prof || 50) / 420;
     return warDefenderList(cn, u).map(function (d, i) {
       var cd = { id: "w79_" + cn + "_" + i, gid: d.g.id, sold: d.troop, lv: d.lv, exp: 0, arm: d.arm, stars: 0, rk: RANKS.length - 1 };
@@ -19874,16 +20308,19 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var raid = (c.mobs || []).some(function (m) { return m.inCity && !m.dead; });
     var raidBar = raid ? '<div style="margin:10px 0 0;border:1px solid #e07f7f;background:rgba(150,50,50,.18);border-radius:10px;padding:9px 13px;color:#ffb3b3;font-size:12.5px">🚨 ' + T("mobCityHint") + "</div>" : "";
     var mapTog = '<div style="display:flex;gap:8px;margin:8px 0 2px;flex-wrap:wrap">' +
-      '<button class="sgbtn sm' + (BATUI.homeMap !== "world" ? " primary" : " ghost") + '" data-bat="homemap" data-v="city">🏙 ' + gt("wmCityT") + "</button>" +
+      '<button class="sgbtn sm' + (BATUI.homeMap === "city" || !BATUI.homeMap ? " primary" : " ghost") + '" data-bat="homemap" data-v="city">🏙 ' + gt("wmCityT") + "</button>" +
       '<button class="sgbtn sm' + (BATUI.homeMap === "world" ? " primary" : " ghost") + '" data-bat="homemap" data-v="world">🗺 ' + gt("wmWorldT") + "</button>" +
+      '<button class="sgbtn sm' + (BATUI.homeMap === "pano" ? " primary" : " ghost") + '" data-bat="homemap" data-v="pano">🏔 ' + gt("panoT") + "</button>" +
       '<button class="sgbtn sm ghost" data-bat="mapstyle" title="' + gt("viewPhoto") + ' / ' + gt("viewSvg") + '">🎨 ' + (BATUI.mapStyle === "svg" ? gt("viewSvg") : gt("viewPhoto")) + "</button>" +
       /* V51.1：同盟入口常驻在视图切换栏——城市视图与天下视图都能一眼看到 */
       '<button class="sgbtn sm" data-sgact="guild-open" style="border-color:rgba(232,201,136,.6);color:#f5e6c4;background:linear-gradient(180deg,rgba(90,70,30,.55),rgba(30,24,12,.65))">🏳 ' + gt("guildT") + "</button></div>";
-    var mapBlock = BATUI.homeMap === "world"
-      ? worldMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("wmHint") + "</div>"
-      : cityMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("mobsT") + "：" + gt("mobHint") + "</div>";
+    var mapBlock = BATUI.homeMap === "pano"
+      ? panoramaSVG(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("panoHintT") + "</div>"
+      : BATUI.homeMap === "world"
+        ? worldMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("wmHint") + "</div>"
+        : cityMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("mobsT") + "：" + gt("mobHint") + "</div>";
     var main =
-      '<div class="sg-panel-hd"><h3><i>·</i>' + (BATUI.homeMap === "world" ? "🗺 " + gt("wmWorldT") + " · " + esc(cityName) : "🏙 " + gt("mapT") + " · " + esc(cityName)) + "</h3><span class=\"sp\"></span>" +
+      '<div class="sg-panel-hd"><h3><i>·</i>' + (BATUI.homeMap === "pano" ? "🏔 " + gt("panoT") : BATUI.homeMap === "world" ? "🗺 " + gt("wmWorldT") + " · " + esc(cityName) : "🏙 " + gt("mapT") + " · " + esc(cityName)) + "</h3><span class=\"sp\"></span>" +
       '<small style="color:var(--ink-3)">' + gt("underling", { n: cards.length }) + "</small></div>" +
       '<div style="margin:8px 0 4px">' + homeResBar(u) + "</div>" +
       raidBar + mapTog + mapBlock +
@@ -21775,6 +22212,24 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "recruit-build": closeModal(); bldOpen("recruit"); return;
       /* V80：招募处页签切换与募兵 */
       case "rec-tab": BATUI.recTab = t.getAttribute("data-v") || "hero"; recruitOpen(); return;
+      /* V129：跨城支援页签 */
+      case "cross-src": BATUI.crossSrc = t.getAttribute("data-n") || ""; BATUI.crossTi = -1; recruitOpen(); return;
+      case "cross-ti": BATUI.crossTi = +t.getAttribute("data-t"); recruitOpen(); return;
+      case "cross-mode": BATUI.crossMode = t.getAttribute("data-v") || "carry"; recruitOpen(); return;
+      case "cross-support": {
+        var crs = crossSupport(u, BATUI.crossSrc, u.bat.cur, BATUI.crossTi, BATUI.crossMode || "carry");
+        if (!crs.ok) return toast(gt("crossFailT", { e: crs.err }), "err", 6000);
+        save();
+        toast("🚩 " + gt("crossOkT", { f: BATUI.crossSrc, t: u.bat.cur, n: crs.ids.length }), "ok", 6200);
+        BATUI.crossTi = -1; recruitOpen(); refreshBattle(); return;
+      }
+      case "cross-atk": {
+        var cra = crossAttackMob(u, BATUI.crossSrc, u.bat.cur, BATUI.crossTi, BATUI.crossMode || "carry");
+        if (!cra.ok) return toast(gt("crossFailT", { e: cra.err }), "err", 6000);
+        save();
+        toast("⚔ " + gt("crossAtkT", { f: BATUI.crossSrc, n: cra.ids.length }), "ok", 6200);
+        BATUI.recTab = "pop"; closeModal(); refreshBattle(); return;
+      }
       /* V82：大殿「人口」引导 → 招募处人口页签 */
       case "rec-pop": BATUI.recTab = "pop"; recruitOpen(); return;
       case "rec-milset": { var mv80 = t.getAttribute("data-n"), inp80 = document.getElementById("sgMilN"); if (inp80) inp80.value = (mv80 === "max") ? String(milMaxAfford(u) || "") : mv80; return; }
@@ -21857,8 +22312,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wall": wallOpen(); return;
       case "wall-up": {
         ensureCity(u);
-        var cw = u.bat.city, lvw = cw.bld.wall || 1;
-        if (lvw >= 10) return toast(gt("wallMax"), "err");
+        var cw = u.bat.city, lvw = cw.bld.wall || 1;   /* V129：城墙无上限 */
         var costW = wallCost(u), lackW = Object.keys(costW).filter(function (rk) { return (u.res[rk] || 0) < costW[rk]; });
         if (lackW.length) return toast(gt("bldNoRes"), "err");
         Object.keys(costW).forEach(function (rk) { u.res[rk] -= costW[rk]; });
@@ -21897,7 +22351,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         dc.bld[dk] = 0;
         save(); toast(gt("demOk", { n: bldName(db) }), "ok"); closeModal(); refreshBattle(); return;
       }
-      case "homemap": BATUI.homeMap = t.getAttribute("data-v") === "world" ? "world" : "city"; refreshBattle(); return;
+      case "homemap": { var _hm = t.getAttribute("data-v"); BATUI.homeMap = (_hm === "world" || _hm === "pano") ? _hm : "city"; refreshBattle(); return; }
       case "mapstyle": BATUI.mapStyle = BATUI.mapStyle === "svg" ? "photo" : "svg"; refreshBattle(); return;
       /* V38 自动刷本 / 自动御敌 */
       case "auto-open": autoFarmOpen(t.getAttribute("data-mode") === "pvp" ? "pvp" : "stage"); return;

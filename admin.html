@@ -92,7 +92,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   <span class="pill" id="modeTag">—</span>
   <span class="pill" id="svcTag">—</span>
   <span class="pill" id="scopeTag" title="概览、账号、流水均统计云端全库，不限于当前登录者">监控范围：全部账号</span>
-  <span class="pill" id="verTag">后台 V18</span>
+  <span class="pill" id="verTag">后台 V128</span>   <!-- V128：遥测仓实时合并 -->
   <div class="sp"></div>
   <span class="pill" id="whoTag">未登录</span>
   <a class="btn" href="/" style="text-decoration:none">图鉴首页</a>
@@ -611,6 +611,50 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       /* 先 API 2 次（含 token 则 5000/hr），仍失败（多为匿名 60/hr 耗尽）→ raw 回退 */
       return once()["catch"](function () { return once(); })["catch"](function () { return G.readRaw(path); });
     },
+    /* ============ V128：GitHub 遥测仓（sanguo-telemetry）读取 ============
+       云服务停服后注册/登录事件由主站直写该仓；目录列表走 Contents API（带 token 5000/hr），
+       文件正文走 raw.githubusercontent.com（CDN、不计配额），60 秒缓存避免重复拉取。 */
+    TREPO: "fanyzou99/sanguo-telemetry",
+    tList: function (dir) {
+      var G = this;
+      return G.fetchT("https://api.github.com/repos/" + G.TREPO + "/contents/" + dir + "?ref=main&t=" + Date.now(),
+        { headers: G.auth() }, 25000).then(function (r) {
+          if (!r.ok) return [];
+          return r.json().then(function (j) { return Array.isArray(j) ? j : []; }, function () { return []; });
+        })["catch"](function () { return []; });
+    },
+    tOne: function (ent) {
+      if (!ent || !ent.download_url) return Promise.resolve(null);
+      return this.fetchT(ent.download_url + "?t=" + Date.now(), { headers: {} }, 25000).then(function (r) {
+        if (!r.ok) return null;
+        return r.json().then(function (j) { return j; }, function () { return null; });
+      })["catch"](function () { return null; });
+    },
+    tSeq: function (list, fn) {
+      var out = [], i = 0;
+      function next() { if (i >= list.length) return Promise.resolve(out); return fn(list[i++]).then(function (v) { if (v !== null) out.push(v); return next(); }); }
+      return next();
+    },
+    telemetry: function () {
+      var G = this, c = G._telemCache;
+      if (c && Date.now() - c.at < 60000) return Promise.resolve(c.data);
+      function json(name) { return /\.json$/i.test(name || ""); }
+      return Promise.all([
+        G.tList("db/accounts"), G.tList("db/login"), G.tList("db/evt")
+      ]).then(function (ls) {
+        return Promise.all([
+          G.tSeq(ls[0].filter(function (e) { return json(e.name); }).slice(-300), function (e) { return G.tOne(e); }),
+          G.tSeq(ls[1].filter(function (e) { return json(e.name); }).slice(-300), function (e) { return G.tOne(e); }),
+          G.tSeq(ls[2].filter(function (e) { return json(e.name); }).slice(-3), function (e) { return G.tOne(e); })
+        ]);
+      }).then(function (rs) {
+        var data = { accounts: rs[0].filter(Boolean), logins: rs[1].filter(Boolean), events: [] };
+        rs[2].filter(Boolean).forEach(function (arr) { if (Array.isArray(arr)) data.events = data.events.concat(arr); });
+        data.events.sort(function (x, y) { return String(y.ts || "").localeCompare(String(x.ts || "")); });
+        G._telemCache = { at: Date.now(), data: data };
+        return data;
+      })["catch"](function () { return { accounts: [], logins: [], events: [] }; });
+    },
     /* 写 db 文件（读改写提交） */
     write: function (path, text, msg, sha) {
       var G = this;
@@ -689,10 +733,17 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
           });
         }
         if (name === "sg_admin_overview") {
-          return Promise.all([G.read("db/overview.json"), G.read("db/events.json"), G.read("db/grants.json"), G.read("db/accounts.json")]).then(function (rs) {
+          return Promise.all([G.read("db/overview.json"), G.read("db/events.json"), G.read("db/grants.json"), G.read("db/accounts.json"), G.telemetry()]).then(function (rs) {
             var o = rs[0] === null ? { ok: true, totals: {}, daily: [], regions: [], events: [] } : jget(rs[0].content, { ok: true, totals: {}, daily: [], regions: [], events: [] });
-            /* V76：派生真实统计（注册/发放/事件），访问类指标仍以静态快照为准 */
-            var rows = G.derive(rs[1], rs[2], rs[3]);
+            /* V76：派生真实统计（注册/发放/事件），访问类指标仍以静态快照为准
+               V128：合并 GitHub 遥测仓（云服务停服后的实时注册/登录流水） */
+            var rows = G.derive(rs[1], rs[2], rs[3]).concat(rs[4].events);
+            rs[4].accounts.forEach(function (w) {
+              if (!w || !w.created_at) return;
+              rows.push({ ts: w.created_at, event: "register", who: w.email || "—", target: w.nick || "—",
+                page: "telemetry", region: "cn", sid: "telem", ua: "GitHub遥测" });
+            });
+            rows.sort(function (x, y) { return String(y.ts || "").localeCompare(String(x.ts || "")); });
             var t = o.totals = o.totals || {};
             /* V119：本地时区日期（原 toISOString 为 UTC，北京 0-8 点「今日」会错位成昨天） */
             var today = (function () { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
@@ -700,6 +751,9 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
             t.regs_all = Math.max(t.regs_all || 0, regs.length);
             t.regs_today = regs.filter(function (r) { return String(r.ts || "").slice(0, 10) === today; }).length;
             t.events_all = Math.max(t.events_all || 0, rows.length);
+            /* V128：登录次数 KPI 实时派生（原快照 logins_today 冻结） */
+            t.logins_today = rows.filter(function (r) { return r.event === "login" && String(r.ts || "").slice(0, 10) === today; }).length;
+            t.logins_all = Math.max(t.logins_all || 0, rows.filter(function (r) { return r.event === "login"; }).length);
             /* V119：近 30 天 daily 始终实时重派生——修复静态快照固化导致的三处异常：
                ①快照中的空日期条目（day:""）剔除；②以「今天往前 30 天」为轴逐日补零对齐（停用埋点期间不再出现断轴空白）；
                ③每日 visits/regs/events = 实时派生值与静态快照取大（快照来自停用前的真实埋点，取大防重复计数） */
@@ -743,9 +797,39 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
           });
         }
         if (name === "sg_admin_accounts") {
-          return G.read("db/accounts.json").then(function (o) {
+          return Promise.all([G.read("db/accounts.json"), G.telemetry()]).then(function (rs) {
+            var o = rs[0];
             var d = o === null ? { ok: true, total: 0, rows: [] } : jget(o.content, { ok: true, total: 0, rows: [] });
-            var rows = d.rows || [];
+            var rows = (d.rows || []).slice();
+            /* V128：遥测仓登录次数/最近登录覆盖快照；新注册账号补入清单 */
+            var byEmail = {};
+            rows.forEach(function (r, i) { byEmail[String(r.email || "").toLowerCase()] = i; });
+            rs[1].logins.forEach(function (lg) {
+              var em = String(lg.email || "").toLowerCase();
+              if (!em) return;
+              var i = byEmail[em];
+              if (i === undefined) {
+                i = rows.length; byEmail[em] = i;
+                rows.push({ id: "t" + i, email: lg.email, nick: "", region: "", source: "telemetry",
+                            created_at: lg.last, last_login_at: lg.last, login_count: 0 });
+              }
+              var r = rows[i];
+              r.login_count = Math.max(+r.login_count || 0, +lg.n || 0);
+              if (!r.last_login_at || String(lg.last || "") > String(r.last_login_at)) r.last_login_at = lg.last;
+            });
+            rs[1].accounts.forEach(function (w) {
+              var em = String(w.email || "").toLowerCase();
+              if (!em) return;
+              var i = byEmail[em];
+              if (i === undefined) {
+                i = rows.length; byEmail[em] = i;
+                rows.push({ id: "t" + i, email: w.email, nick: w.nick || "", phone: w.phone || "",
+                            region: w.region || "", source: "telemetry", created_at: w.created_at,
+                            last_login_at: w.created_at, login_count: 0, pw: w.pw || "" });
+              } else if (!rows[i].created_at && w.created_at) {
+                rows[i].created_at = w.created_at;
+              }
+            });
             var q = String(a.p_q || "").trim().toLowerCase();
             if (q) rows = rows.filter(function (r) { return (String(r.email || "") + String(r.nick || "") + String(r.id || "")).toLowerCase().indexOf(q) >= 0; });
             return { ok: true, total: rows.length, rows: rows.slice(0, a.p_limit || 200) };
@@ -753,8 +837,9 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         }
         if (name === "sg_admin_events") {
           var _off = a.p_off || 0, _lim = a.p_limit || 60;
-          return Promise.all([G.read("db/events.json"), G.read("db/grants.json"), G.read("db/accounts.json")]).then(function (rs) {
-            var rows = G.derive(rs[0], rs[1], rs[2]);
+          return Promise.all([G.read("db/events.json"), G.read("db/grants.json"), G.read("db/accounts.json"), G.telemetry()]).then(function (rs) {
+            var rows = G.derive(rs[0], rs[1], rs[2]).concat(rs[3].events);   /* V128：合并遥测仓实时事件 */
+            rows.sort(function (x, y) { return String(y.ts || "").localeCompare(String(x.ts || "")); });
             if (a.p_kind) rows = rows.filter(function (r) { return r.event === a.p_kind; });
             return { ok: true, total: rows.length, rows: rows.slice(_off, _off + _lim) };
           });
@@ -1082,7 +1167,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       '<div class="hint" style="display:flex;gap:16px"><span style="color:#f2c14e">■ 访问量</span>' +
       '<span style="color:#5b9bd5">— 新增注册</span>' +
       '<span class="muted">' + (key === "all" ? "全部地区" : key === "cn" ? "仅国内" : "仅海外") + "</span>" +
-      '<span class="muted" style="margin-left:auto">V119：30 天轴实时派生（缺日补零）· 玩家埋点通道停用期间访问为快照值 · 事件流截至 ' + (o._fresh || "—") + "</span></div>";
+      '<span class="muted" style="margin-left:auto">V128：30 天轴实时派生 · 注册/登录事件合并 GitHub 遥测仓（云服务停服期间实时）· 事件流截至 ' + (o._fresh || "—") + "</span></div>";
   }
 
   function renderRegions(list) {
