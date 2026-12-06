@@ -1427,6 +1427,7 @@ footer.foot{
       </span>
       <span class="ngrp">
         <button data-view="battle">游戏</button>
+        <button data-view="stats">势力统计</button>
         <button data-view="forum">论武坛</button>
       </span>
     </div>
@@ -6829,7 +6830,7 @@ html[data-lang="en"]{letter-spacing:.01em}
     en: {
       "h1":"Three Kingdoms Generals Atlas","sub":"SAN GUO ATLAS · 716 Generals · 53 Cities",
       "refNote":"General stats ref. 《Romance of the Three Kingdoms XI》 · Cities & tactics ref. 《Sangokushi IX》",
-      "map":"Map","cities":"Cities","gens":"Generals","list":"Roster","alist":"Ancient Roster","agens":"Ancient Generals","wall":"Portrait Wall","nav-battle":"Game",
+      "map":"Map","cities":"Cities","gens":"Generals","list":"Roster","alist":"Ancient Roster","agens":"Ancient Generals","wall":"Portrait Wall","nav-battle":"Game","nav-stats":"Faction Stats",
       "navg-map":"ATLAS","navg-gens":"GENERALS","navg-anc":"ANCIENT",
       "year":"Year","title":"San Guo · Generals & Sand Table","slogan":"The grand sand-table of heroes",
       "legend":"Legend","factions":"Factions","strong-cities":"Stronghold Top","top10-gens":"Top 10 Generals","data-src":"Data source",
@@ -6850,7 +6851,7 @@ html[data-lang="en"]{letter-spacing:.01em}
     ja: {
       "h1":"三国志武将全図鑑","sub":"サンゴウ・アトラス · 武将716 · 城池53",
       "refNote":"武将パラメータは『三國志11』準拠 · 城と兵法は『三國志IX』準拠",
-      "map":"天下形勢","cities":"都市図鑑","gens":"武将図鑑","list":"武将名録","alist":"古将名録","agens":"古将図鑑","wall":"立絵壁","nav-battle":"ゲーム",
+      "map":"天下形勢","cities":"都市図鑑","gens":"武将図鑑","list":"武将名録","alist":"古将名録","agens":"古将図鑑","wall":"立絵壁","nav-battle":"ゲーム","nav-stats":"勢力統計",
       "navg-map":"地図","navg-gens":"武将","navg-anc":"古代",
       "year":"年","title":"三国志 · 武将とサンドテーブル","slogan":"英雄の壮大な盤面",
       "legend":"凡例","factions":"勢力","strong-cities":"雄城トップ","top10-gens":"武将トップ10","data-src":"データ出典",
@@ -6871,7 +6872,7 @@ html[data-lang="en"]{letter-spacing:.01em}
     zh: {
       "h1":"三国武将全图鉴","sub":"SAN GUO ATLAS · 武将 716 · 城池 53",
       "refNote":"武将参数参考《三国志11》 · 城池与兵法参考《三国志9》",
-      "map":"天下形势","cities":"城市图鉴","gens":"武将图鉴","list":"武将名录","alist":"古将名录","agens":"古将图鉴","wall":"立绘墙","nav-battle":"游戏",
+      "map":"天下形势","cities":"城市图鉴","gens":"武将图鉴","list":"武将名录","alist":"古将名录","agens":"古将图鉴","wall":"立绘墙","nav-battle":"游戏","nav-stats":"势力统计",
       "navg-map":"舆图","navg-gens":"武将","navg-anc":"古代",
       "year":"年份","title":"三国 · 武将与沙盘","slogan":"英雄争霸的浩瀚沙盘",
       "legend":"图例","factions":"势力分布","strong-cities":"雄城榜","top10-gens":"武将前十","data-src":"数据来源",
@@ -6895,7 +6896,7 @@ html[data-lang="en"]{letter-spacing:.01em}
 
   /* 标签 -> 字典 key 映射（针对导航按钮等已知文本） */
   var LABEL2KEY = {
-    "天下形势":"map","城市图鉴":"cities","武将图鉴":"gens","武将名录":"list","立绘墙":"wall","游戏":"nav-battle",
+    "天下形势":"map","城市图鉴":"cities","武将图鉴":"gens","武将名录":"list","立绘墙":"wall","游戏":"nav-battle","势力统计":"nav-stats",
     "古将图鉴":"agens","古将名录":"alist","年份":"year",
     "图例":"legend","势力分布":"factions","雄城榜":"strong-cities","武将前十":"top10-gens",
     "数据来源":"data-src","搜索武将…":"search","生平":"bio",
@@ -6924,7 +6925,7 @@ html[data-lang="en"]{letter-spacing:.01em}
     var h1 = document.querySelector('.brand h1'); if(h1) h1.textContent = d['h1'];
     var sub = document.querySelector('.brand .sub'); if(sub) sub.textContent = d['sub'];
     // 导航按钮（按 data-view）
-    var viewKey = {map:'map',cities:'cities',gens:'gens',list:'list',alist:'alist',agens:'agens',wall:'wall',battle:'nav-battle'};
+    var viewKey = {map:'map',cities:'cities',gens:'gens',list:'list',alist:'alist',agens:'agens',wall:'wall',battle:'nav-battle',stats:'nav-stats'};
     document.querySelectorAll('.nav button[data-view]').forEach(function(b){
       var v = b.getAttribute('data-view');
       if(viewKey[v]) b.textContent = d[viewKey[v]];
@@ -11042,6 +11043,12 @@ var BOTS = [
       else setApp(renderBattle());
       navActive("battle"); paintNav(); paintAcct(); return true;
     }
+    if (p[0] === "stats") {
+      var uS = me();
+      if (!uS) { setApp('<div class="sg-page"><div class="sg-panel" style="text-align:center;padding:34px 20px"><div class="sg-muted" style="margin-bottom:14px">' + T("gsT") + " · " + T("stLoginT") + '</div><button class="sgbtn primary" data-sgact="auth-open" data-tab="login">' + T("login") + "</button></div></div>"); navActive("stats"); paintNav(); paintAcct(); return true; }
+      setApp(renderStats144(uS));
+      navActive("stats"); paintNav(); paintAcct(); return true;
+    }
     if (p[0] === "u" && p[1]) { setApp(renderUser(p[1])); navActive(""); paintNav(); paintAcct(); return true; }
     return false;
   }
@@ -11052,7 +11059,7 @@ var BOTS = [
     paintNav(); paintAcct();
     var h = (location.hash || "");
     if (UI.selR && !/^#\/me/.test(h)) UI.selR = null;
-    if (/^#\/(forum|me|u|battle|gs)\b/.test(h)) return;
+    if (/^#\/(forum|me|u|battle|gs|stats)\b/.test(h)) return;
     $$("#app .sg-embed").forEach(function (el) {
       var kind = el.getAttribute("data-sg"), key = el.getAttribute("data-key");
       if (!kind || !key) return;
@@ -13991,6 +13998,7 @@ var BOTS = [
       warFacTot139: function (uu) { var ww = warState(uu), tt = {}; Object.keys(ww.cities).forEach(function (cn3) { var c3 = ww.cities[cn3]; tt[c3.wlk] = (tt[c3.wlk] || 0) + (c3.troops || 0) + (c3.pool || 0) + (c3.wounded || 0); }); return tt; },
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
       iwWindow143: iwWindow143, interWarMonthly: interWarMonthly, warlordOfDyn: warlordOfDyn, warlordByKey: warlordByKey, mainCityOf: mainCityOf, cityFall143: cityFall143, iwCapitalOf143: iwCapitalOf143,   /* V143：城池陷落/联军内战调试 */
+      statsData144: statsData144,   /* V144：势力统计（#/stats） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -18580,6 +18588,153 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '.sg-wmain em.bad{font-style:normal;color:#ff9b9b}' +
       '.sg-wlv{font-style:normal;font-size:9px;color:#0f1218;background:linear-gradient(180deg,#e8c988,#b98d3e);border-radius:7px;padding:0 5px;font-weight:700;line-height:13px}' +
       '.sg-whouse{font-style:normal;font-size:9.5px}' +
+      "</style>";
+  }
+  /* ================= V144：势力统计（#/stats，平行于主页的独立页） =================
+     汇总现存各势力总兵力（城驻军+预备役+伤兵，上限 FAC_TROOP_CAP=100 万），
+     并给出每座城池的兵力、人口、兵役人口、可动员兵额等明细；随战争动态更新。 */
+  (function () {
+    var ADD = {
+      zh: {
+        stTitleT: "⚔ 势力统计 · 天下兵甲志",
+        stSubT: "现存各势力总兵力与城池明细 · 随战争动态更新",
+        stFacT: "势力", stCityNT: "城池数", stGarT: "城驻军", stPoolT: "预备役", stWoundT: "伤兵", stTotalT: "总兵力", stCapT: "动员上限",
+        stCityT: "城池", stOwnT: "归属", stLvT: "等级", stPopT: "人口(万)", stMilT: "兵役(万)", stArmyT: "兵额(万)", stUseT: "上限占用",
+        stGrandT: "天下合计", stFacNT: "参战势力", stMaxT: "兵力最强", stNoteT: "口径说明",
+        stNoteT1: "总兵力 ＝ 城驻军 ＋ 预备役 ＋ 伤兵；势力总兵力上限 100 万。人口为汉末郡国估算户口（静态）；兵役人口 ＝ 人口 × 15%；可动员兵额 ＝ 兵役人口 × 32%；城池动员上限随城池等级与人口增长。我军城驻军 ＝ 驻守/编队武将所携士兵之和，随战争实时增减。",
+        stLoginT: "请先登录后查看势力统计"
+      },
+      en: {
+        stTitleT: "\u2694 Faction Stats \u00b7 Armies of the Realm",
+        stSubT: "Total strength and city details of every surviving faction \u00b7 live with the war",
+        stFacT: "Faction", stCityNT: "Cities", stGarT: "Garrison", stPoolT: "Reserve", stWoundT: "Wounded", stTotalT: "Total troops", stCapT: "Mobilization cap",
+        stCityT: "City", stOwnT: "Owner", stLvT: "Lv", stPopT: "Pop (10k)", stMilT: "Conscripts (10k)", stArmyT: "Army (10k)", stUseT: "Cap used",
+        stGrandT: "Realm total", stFacNT: "Factions", stMaxT: "Strongest", stNoteT: "Methodology",
+        stNoteT1: "Total troops = garrison + reserve + wounded; a faction is capped at 1M. Population is a static late-Han estimate; conscripts = pop \u00d7 15%; standing army = conscripts \u00d7 32%; a city\u2019s mobilization cap grows with its level and population. Our garrison = soldiers carried by stationed / teamed generals, live with the war.",
+        stLoginT: "Log in to view faction stats"
+      },
+      ja: {
+        stTitleT: "\u2694 勢力統計 · 天下の兵",
+        stSubT: "現存する各勢力の総兵力と城毎の詳細 · 戦争に応じて動的に更新",
+        stFacT: "勢力", stCityNT: "城数", stGarT: "駐屯軍", stPoolT: "予備兵", stWoundT: "傷兵", stTotalT: "総兵力", stCapT: "動員上限",
+        stCityT: "城", stOwnT: "所属", stLvT: "等級", stPopT: "人口(万)", stMilT: "兵役(万)", stArmyT: "兵額(万)", stUseT: "上限使用率",
+        stGrandT: "天下合計", stFacNT: "参戦勢力", stMaxT: "最大勢力", stNoteT: "集計基準",
+        stNoteT1: "総兵力 ＝ 駐屯軍 ＋ 予備兵 ＋ 傷兵。勢力総兵力の上限は 100 万。人口は後漢末の郡国推計（静的）。兵役人口 ＝ 人口 × 15%、動員可能兵額 ＝ 兵役人口 × 32%。城の動員上限は等級と人口に応じて増加。我が軍の駐屯軍 ＝ 駐留・編成武将が率いる兵の合計で、戦争に応じて変動する。",
+        stLoginT: "勢力統計を見るにはログインしてください"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  /* V144：伤兵数归一（玩家城为批次数组，敌城为数值） */
+  function stWoundedOf144(x) {
+    if (Array.isArray(x)) { var n = 0; x.forEach(function (b) { n += (b && b.n) || 0; }); return n; }
+    return x || 0;
+  }
+  /* V144：势力统计核心数据（rows=按势力汇总，cityRows=逐城明细）——导出供调试 */
+  function statsData144(u) {
+    ensureCity(u);
+    var w = warState(u);
+    var owned = (u.bat.owned || []).slice();
+    var stMap = {};
+    (u.cards || []).forEach(function (cd) {
+      if ((cd.sold || 0) <= 0) return;
+      var st = genStationOf(u, cd.id) || genInTeamOf(u, cd.id) || u.bat.cur;
+      stMap[st] = (stMap[st] || 0) + (cd.sold || 0);
+    });
+    var capOf = function (cn, lv) { try { return warCityCap({ cn: cn, lv: lv }); } catch (eC) { return 0; } };
+    var facs = {};
+    var self = facs.self = { key: "self", lord: gt("warSelfT"), color: "#c9a45c", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 };
+    owned.forEach(function (nm) {
+      var c = cityObjOf(u, nm) || {}, m = cityMetaOf(nm), lv = warLvNum(m);
+      var gar = stMap[nm] || 0; delete stMap[nm];
+      var pl = c.pool || 0, wd = stWoundedOf144(c.wounded);
+      self.cities.push({ cn: nm, foe: 0, gar: gar, pool: pl, wounded: wd, lv: lv, cap: capOf(nm, lv), pop: m.pop || 10, mil: m.mil || Math.round((m.pop || 10) * 1.5) / 10, army: m.army || 0, py: m.py || "" });
+      self.troops += gar; self.pool += pl; self.wounded += wd; self.cap += capOf(nm, lv); self.pop += (m.pop || 0);
+    });
+    Object.keys(stMap).forEach(function (nm) {   /* 未指派驻守的武将归我军首城 */
+      var t0 = self.cities[0];
+      if (t0) { t0.gar += stMap[nm]; self.troops += stMap[nm]; }
+    });
+    Object.keys(w.cities).forEach(function (cn) {
+      var c = w.cities[cn]; if (owned.indexOf(cn) >= 0) return;
+      var wl = warlordByKey(c.wlk) || {};
+      var F = facs[c.wlk] || (facs[c.wlk] = { key: c.wlk, lord: wl.lord || c.lord || "?", color: c.color || "#8a8a8a", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 });
+      var m = cityMetaOf(cn), lv = c.lv || warLvNum(m);
+      F.cities.push({ cn: cn, foe: 1, gar: c.troops || 0, pool: c.pool || 0, wounded: stWoundedOf144(c.wounded), lv: lv, cap: capOf(cn, lv), pop: m.pop || 10, mil: m.mil || Math.round((m.pop || 10) * 1.5) / 10, army: m.army || 0, py: m.py || "" });
+      F.troops += c.troops || 0; F.pool += c.pool || 0; F.wounded += stWoundedOf144(c.wounded);
+      F.cap += capOf(cn, lv); F.pop += (m.pop || 0);
+    });
+    var rows = Object.keys(facs).map(function (k) { return facs[k]; });
+    rows.forEach(function (F) {
+      F.total = F.troops + F.pool + F.wounded;
+      F.cpct = Math.min(100, Math.round(F.total / FAC_TROOP_CAP * 100));
+      F.cities.forEach(function (cr) { cr.tot = cr.gar + cr.pool + cr.wounded; cr.pct = cr.cap > 0 ? Math.min(100, Math.round(cr.tot / cr.cap * 100)) : 0; });
+    });
+    rows.sort(function (a, b) { return b.total - a.total; });
+    var grand = { cities: 0, troops: 0, pool: 0, wounded: 0, total: 0, pop: 0 };
+    rows.forEach(function (F) { grand.cities += F.cities.length; grand.troops += F.troops; grand.pool += F.pool; grand.wounded += F.wounded; grand.total += F.total; grand.pop += F.pop; });
+    var cityRows = [];
+    rows.forEach(function (F) { F.cities.forEach(function (cr) { cr.F = F; cityRows.push(cr); }); });
+    cityRows.sort(function (a, b) { return b.tot - a.tot; });
+    return { rows: rows, grand: grand, cityRows: cityRows, owned: owned.length };
+  }
+  function stCard144(lb, v) { return "<div><small>" + lb + "</small><b>" + v + "</b></div>"; }
+  function renderStats144(u) {
+    var D = statsData144(u);
+    var now = gameNow(u);
+    var top = '<div class="sg-page"><div class="sg-panel" style="padding:14px 16px;max-width:1180px;margin:0 auto">' +
+      '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:16px;color:#e8c988;letter-spacing:.06em">' + gt("stTitleT") + "</b>" +
+      '<small style="color:var(--ink-3,#8b93a3)">' + gt("stSubT") + "</small>" +
+      '<small style="margin-left:auto;color:#c9a45c">' + now.y + " / " + now.mo + "</small></div>" +
+      '<div class="sgst-cards">' +
+      stCard144(gt("stGrandT"), fmt(D.grand.total)) +
+      stCard144(gt("stCityNT"), D.grand.cities) +
+      stCard144(gt("stFacNT"), D.rows.length) +
+      stCard144(gt("stMaxT"), D.rows[0] ? esc(D.rows[0].lord) : "-") +
+      "</div>";
+    var head1 = '<tr><th class="l">' + gt("stFacT") + '</th><th>' + gt("stCityNT") + '</th><th>' + gt("stGarT") + '</th><th>' + gt("stPoolT") + '</th><th>' + gt("stWoundT") + '</th><th>' + gt("stTotalT") + '</th><th style="min-width:92px">' + gt("stCapT") + '</th></tr>';
+    var body1 = D.rows.map(function (F) {
+      return '<tr' + (F.key === "self" ? ' class="self"' : "") + '><td class="l"><span class="dt" style="background:' + F.color + '"></span>' + esc(F.lord) + "</td>" +
+        "<td>" + F.cities.length + "</td><td>" + fmt(F.troops) + "</td><td>" + fmt(F.pool) + "</td><td>" + fmt(F.wounded) + "</td>" +
+        "<td><b>" + fmt(F.total) + "</b></td>" +
+        '<td><div class="bar"><i style="width:' + F.cpct + '%"></i></div><small>' + F.cpct + "%</small></td></tr>";
+    }).join("");
+    var facTbl = '<table class="sgst-tb"><thead>' + head1 + "</thead><tbody>" + body1 + "</tbody></table>";
+    var head2 = '<tr><th class="l">' + gt("stCityT") + '</th><th>' + gt("stOwnT") + '</th><th>' + gt("stLvT") + '</th><th>' + gt("stGarT") + '</th><th>' + gt("stPoolT") + '</th><th>' + gt("stWoundT") + '</th><th>' + gt("stTotalT") + '</th><th>' + gt("stPopT") + '</th><th>' + gt("stMilT") + '</th><th>' + gt("stArmyT") + '</th><th style="min-width:92px">' + gt("stUseT") + '</th></tr>';
+    var body2 = D.cityRows.map(function (cr) {
+      var F = cr.F;
+      return '<tr' + (F.key === "self" ? ' class="self"' : "") + '><td class="l">' + esc(cr.cn) + "</td>" +
+        '<td style="color:' + F.color + '">' + esc(F.lord) + "</td><td>" + cr.lv + "</td>" +
+        "<td>" + fmt(cr.gar) + "</td><td>" + fmt(cr.pool) + "</td><td>" + fmt(cr.wounded) + "</td><td><b>" + fmt(cr.tot) + "</b></td>" +
+        "<td>" + cr.pop + "</td><td>" + cr.mil + "</td><td>" + cr.army + "</td>" +
+        '<td><div class="bar"><i style="width:' + cr.pct + '%"></i></div><small>' + cr.pct + "%</small></td></tr>";
+    }).join("");
+    var cityTbl = '<table class="sgst-tb"><thead>' + head2 + "</thead><tbody>" + body2 + "</tbody></table>";
+    return top +
+      '<div class="sgst-hd">' + gt("stFacT") + " · " + gt("stTotalT") + "</div>" + facTbl +
+      '<div class="sgst-hd">' + gt("stCityT") + " · " + gt("stGarT") + " / " + gt("stPoolT") + " / " + gt("stWoundT") + "</div>" +
+      '<div class="sgst-scroll">' + cityTbl + "</div>" +
+      '<div class="sgst-hd">' + gt("stNoteT") + '</div><div class="sgst-note">' + gt("stNoteT1") + "</div>" +
+      "</div></div>" +
+      "<style>" +
+      ".sgst-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0 4px}" +
+      ".sgst-cards div{border:1px solid rgba(201,164,92,.28);border-radius:10px;padding:8px 10px;background:rgba(201,164,92,.06)}" +
+      ".sgst-cards small{display:block;font-size:10px;color:var(--ink-3,#8b93a3);margin-bottom:2px}" +
+      ".sgst-cards b{font-size:16px;color:#e8c988;font-variant-numeric:tabular-nums}" +
+      ".sgst-hd{font-size:12px;color:#e8c988;letter-spacing:.06em;margin:14px 0 6px}" +
+      ".sgst-tb{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}" +
+      ".sgst-tb th{color:var(--ink-3,#8b93a3);font-weight:500;font-size:10px;padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}" +
+      ".sgst-tb td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;color:var(--ink-2,#c8d0dc);white-space:nowrap}" +
+      ".sgst-tb td.l{text-align:left}.sgst-tb td b{color:#e8c988}" +
+      ".sgst-tb tr.self td{color:#e8c988;background:rgba(201,164,92,.05)}" +
+      ".sgst-tb .dt{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;box-shadow:0 0 6px currentColor}" +
+      ".sgst-tb .bar{display:inline-block;width:80px;height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;vertical-align:middle}" +
+      ".sgst-tb .bar i{display:block;height:100%;background:linear-gradient(90deg,#e8c988,#b98d3e)}" +
+      ".sgst-tb small{display:block;font-size:9px;color:var(--ink-3,#8b93a3)}" +
+      ".sgst-scroll{overflow-x:auto}.sgst-note{font-size:11px;color:var(--ink-3,#8b93a3);line-height:1.7}" +
       "</style>";
   }
   /* ---------- 攻城：战前详情 ---------- */
