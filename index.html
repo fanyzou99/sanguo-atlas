@@ -11326,7 +11326,15 @@ var BOTS = [
 
   /* ================= V21 作战系统：出生地 / 关卡 / 回合战斗 / 养成 / 装备 / 坐骑 / 商店 ================= */
   var WTYPES = ["长枪", "大刀", "长剑", "铁戟", "弓弩", "羽扇"];
-  var MT_NAMES = ["木轮车", "白马", "乌骓", "爪黄飞电", "绝影", "的卢", "赤兔"];
+  /* V146：坐骑按品级重排——S紫 赤兔 / A蓝 绝影 / B绿 的卢 / C黄 爪黄飞电 / D橙 乌骓 / E赤 白马 / F白 木轮车 */
+  var MT_NAMES = ["赤兔", "绝影", "的卢", "爪黄飞电", "乌骓", "白马", "木轮车"];
+  /* V146：具名装备池（槽位×品级）——头盔 蓝A 夫子盔 / 绿B 将军盔 / 黄C 凤翅盔 / 橙D 虎头盔；
+     盔甲 紫S 黑光铠·明光铠·两当铠·环锁铠；金C 札甲·鱼鳞甲·盆领铠·襦铠·筒袖铠 */
+  var EQ_NAME_POOLS = {
+    head: { 1: ["夫子盔"], 2: ["将军盔"], 3: ["凤翅盔"], 4: ["虎头盔"] },
+    body: { 0: ["黑光铠", "明光铠", "两当铠", "环锁铠"], 3: ["札甲", "鱼鳞甲", "盆领铠", "襦铠", "筒袖铠"] }
+  };
+  function eqPoolOf(slot, ti) { var m146 = EQ_NAME_POOLS[slot]; return (m146 && m146[ti]) || null; }
   var SLOT_KEYS = ["head", "body", "legs", "wpn", "amu", "brc"];
   var SYNTH = [120, 90, 70, 50, 35, 25, 15];          /* 各品级合成整卡所需同名碎片 */
   var STAR_COST = [30, 45, 60, 90, 120];               /* 升到第 1~5 颗额外星所需同名碎片 */
@@ -12387,8 +12395,9 @@ var BOTS = [
   /* V138: 卡牌墙详情面板重排——移除集市/募兵面板，装备+点数并排，战法卡式布局，兵种默认带入驻城武将带兵属性 */
 /* V141: 战斗火力按兵力加权（损失与原兵力结构成正比）+ 黄巾山贼团伙（张角/张宝/张梁等 18 渠帅，数量与兵力对位玩家出战编队） */
 /* V143: 势力版图动态化——城池陷落（联军决胜破城）+ 主城洛阳不可攻陷 + 武将携伤兵退保主城 + 每4年7月至次年1月联军互相征伐（攻不下默认退兵）+ 公共消息频道播报 */
-/* V139: 敌对势力史实阵容（HIST_ROSTERS）+ 城池扩容自发展（Lv20/×2.2/月增速↑）+ 势力总兵力上限100万（FAC_TROOP_CAP）+ 联军按玩家战力封顶 */
+/* V139: 敌对势力史实阵容（HIST_ROSTERS）+ 城池扩容自发展（V146 起上限 Lv24/×2.2/月增速↑）+ 势力总兵力分档上限（V146：FAC_TROOP_CAPS，袁绍 500 万）+ 联军按玩家战力封顶 */
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
+/* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
       var lead = eliteLeaderOf(u, s);
       var leadOK137 = !!(lead && eliteLeadOK(lead));
       if (un.elite) return;   /* 一将只带一营 */
@@ -14000,6 +14009,7 @@ var BOTS = [
       iwWindow143: iwWindow143, interWarMonthly: interWarMonthly, warlordOfDyn: warlordOfDyn, warlordByKey: warlordByKey, mainCityOf: mainCityOf, cityFall143: cityFall143, iwCapitalOf143: iwCapitalOf143,   /* V143：城池陷落/联军内战调试 */
       statsData144: statsData144,   /* V144：势力统计（#/stats） */
       reinfRoll145: reinfRoll145, reinfSrcCities145: reinfSrcCities145, wvReinf145: wvReinf145, dispMax145: dispMax145, siegeSettle: siegeSettle, siegeCapture: siegeCapture,   /* V145：攻城援兵判定 / 调兵上限句柄（函数声明提升） */
+      facCapOf: facCapOf, facCaps146: function () { return FAC_TROOP_CAPS; }, facCityMult146: function () { return FAC_CITY_MULT; }, warCityCap: warCityCap, eqPoolOf: eqPoolOf, eqNamePools146: function () { return EQ_NAME_POOLS; }, mtNames146: function () { return MT_NAMES; }, mkEquip: mkEquip,   /* V146：分势力兵力上限 / 具名装备调试 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -14916,7 +14926,7 @@ var BOTS = [
   /* V33 装备耐久：高级装备（品阶 S/A/B/C = ti 0~3）永久有效；低级装备（D/E/F = ti 4~6）作战 10 次自动损毁 */
   var EQ_LO_USES = 10;
   function eqIsPerm(e) { return (e.ti || 0) <= 3; }
-  function mkEquip(slot, ti) { DB.seq.card++; var e = { id: "e" + DB.seq.card, slot: slot, ti: ti, lv: 1, st: 0 }; if (ti >= 4) e.uses = EQ_LO_USES; return e; }
+  function mkEquip(slot, ti) { DB.seq.card++; var e = { id: "e" + DB.seq.card, slot: slot, ti: ti, lv: 1, st: 0 }; var _p146 = eqPoolOf(slot, ti); if (_p146) e.name = _p146[Math.floor(Math.random() * _p146.length)];   /* V146：具名装备 */ if (ti >= 4) e.uses = EQ_LO_USES; return e; }
   function mkMount(ti) { DB.seq.card++; var m = { id: "m" + DB.seq.card, ti: ti, lv: 1, st: 0 }; if (ti >= 4) m.uses = EQ_LO_USES; return m; }
   function slotName(sl) { return T("eq" + sl.charAt(0).toUpperCase() + sl.slice(1)); }
   function eqName(e) { return (e.name ? e.name : slotName(e.slot) + "·" + TIERS[e.ti].n) + (e.st ? " +" + e.st + "★" : ""); }
@@ -18099,7 +18109,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     sunce:      ["孙策", "周瑜", "太史慈", "甘宁", "周泰", "黄盖", "程普", "韩当", "凌统", "鲁肃"],
     zhangyang:  ["张杨"]
   };
-  var FAC_TROOP_CAP = 1000000;   /* V139：势力总兵力上限（troops+pool+wounded） */
+  var FAC_TROOP_CAP = 1000000;   /* V139：势力总兵力上限（troops+pool+wounded），V146 起为分档缺省值 */
+  /* V146：分势力总兵力上限——袁绍 500 万，其余按体量递增（未列入者回落 FAC_TROOP_CAP） */
+  var FAC_TROOP_CAPS = {
+    yuanshao: 5000000, caocao: 3800000, sunce: 3000000, liubiao: 3000000,
+    liuzhang: 2400000, mateng: 2400000, yuanshu: 2000000, lvbu: 2000000,
+    gongsunzan: 1500000, lijue: 1200000, zhanglu: 1200000, zhangxiu: 1200000,
+    gongsundu: 1000000, shixie: 1000000, zhangyang: 1000000, tadun: 1000000
+  };
+  function facCapOf(wlk) { return FAC_TROOP_CAPS[wlk] || FAC_TROOP_CAP; }
   var _CITYMETA = null;
   function cityMetaMap() {
     if (_CITYMETA) return _CITYMETA;
@@ -18124,14 +18142,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     for (var i = 0; i < WARLORDS.length; i++) if (WARLORDS[i].cities.indexOf(cn) >= 0) return WARLORDS[i];
     return null;
   }
+  /* V146：大势力城市扩容系数——袁绍 ×4.0 / 曹操 ×3.2 / 孙策·刘表 ×2.8 / 其余大势力 ×2.4（仅敌方城生效） */
+  var FAC_CITY_MULT = {
+    yuanshao: 4.0, caocao: 3.2, sunce: 2.8, liubiao: 2.8,
+    liuzhang: 2.4, mateng: 2.4, yuanshu: 2.4, lvbu: 2.4
+  };
   function warCityCap(c) {
     var m = cityMetaOf(c.cn), pop = m.pop || 10;
     var lv139 = c.lv || 5, extra139 = Math.max(0, lv139 - 10);   /* V139：Lv10 后二次扩容曲线，大势力可养百万之众 */
-    return Math.round((2500 + lv139 * 900 + pop * 220 + extra139 * extra139 * 260) * (0.94 + (hashNum(c.cn) % 13) / 100) * 2.2);
+    var wl146 = c.wlk ? warlordByKey(c.wlk) : null;              /* V146：按实际归属取势力扩容系数 */
+    var mult146 = (wl146 && FAC_CITY_MULT[wl146.k]) || 1;
+    return Math.round((2500 + lv139 * 900 + pop * 220 + extra139 * extra139 * 260) * (0.94 + (hashNum(c.cn) % 13) / 100) * 2.2 * mult146);
   }
   function warCityNew(cn, wl) {
     var m = cityMetaOf(cn), lv = warLvNum(m);
-    var cap = warCityCap({ cn: cn, lv: lv });
+    var cap = warCityCap({ cn: cn, lv: lv, wlk: wl.k });   /* V146：初始容量按势力扩容系数 */
     return {
       cn: cn, lord: wl.lord, wlk: wl.k, color: wl.color,
       lv: lv, pop: m.pop || 10, cap: cap,
@@ -18398,7 +18423,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(w.cities).forEach(function (cn) {
         var c = w.cities[cn];
         c.cap = warCityCap(c);
-        var room139 = Math.max(0, FAC_TROOP_CAP - (facTot139[c.wlk] || 0));
+        var room139 = Math.max(0, facCapOf(c.wlk) - (facTot139[c.wlk] || 0));   /* V146：分势力总兵力上限 */
         var grow = Math.min(room139, Math.round(c.cap * (0.03 + (c.lv || 5) * 0.004)));
         c.troops = Math.min(c.cap, (c.troops || 0) + grow);
         facTot139[c.wlk] = (facTot139[c.wlk] || 0) + grow;
@@ -18409,7 +18434,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
           c.troops = Math.min(c.cap, c.troops + heal);
         }
         c.dev = (c.dev || 0) + 1;
-        if (c.dev >= 7 && c.lv < 20) { c.dev = 0; c.lv++; c.cap = warCityCap(c); c.wall = Math.max(c.wall || 0, Math.round(c.lv * 0.8)); }
+        if (c.dev >= 5 && c.lv < 24) { c.dev = 0; c.lv++; c.cap = warCityCap(c); c.wall = Math.max(c.wall || 0, Math.round(c.lv * 0.8)); }   /* V146：升级提速（7→5 月/级）+ 等级上限 20→24 */
         if (c.wall == null) c.wall = Math.max(1, Math.round((c.lv || 5) * 0.8));   /* V129：旧档敌城补城墙字段 */
       });
       /* V143：4 年周期联军内战（7 月—次年 1 月），消息入公共频道 */
@@ -18485,7 +18510,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     cands = cands.slice(0, (ec.lv || 5) >= 8 ? 6 : 5);   /* V139：州治/都城 6 守将 */
     var ws = cands.map(function (g) { return Math.max(30, (g.st || 50) + (g.wu || 50)); });
     var sum = ws.reduce(function (a, b) { return a + b; }, 0) || 1;
-    var lv = Math.max(6, Math.round((ec.lv || 5) * 4.0));
+    var lv = Math.min(70, Math.max(6, Math.round((ec.lv || 5) * 4.0)));   /* V146：武将卡等级上限 70 */
     return cands.map(function (g, i) {
       return { g: g, troop: Math.max(200, Math.round((ec.troops || 0) * ws[i] / sum)), lv: lv, arm: warArmOf(g), lead: i === 0 };
     });
@@ -18620,7 +18645,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       if (g.key !== "self") g.rows.forEach(function (cn) { var cc139 = w.cities[cn] || {}; foeTotal += (cc139.troops || 0) + (cc139.pool || 0); });   /* V139：含预备役 */
       return '<div class="sg-wgrp"><div class="sg-wghd"><span class="dt" style="background:' + g.color + '"></span>' +
         "<b>" + esc(g.lord) + "</b>" + (g.title ? '<em>' + esc(g.title) + "</em>" : "") +
-        '<span class="sp"></span><small>' + (g.key === "self" ? g.rows.length + " / " + total : fmt(foeTotal) + ' / ' + gt("facCapT")) + "</small></div>" +
+        '<span class="sp"></span><small>' + (g.key === "self" ? g.rows.length + " / " + total : fmt(foeTotal) + ' / ' + fmt(facCapOf(g.key))) + "</small></div>" +   /* V146：分势力上限 */
         rows + "</div>";
     }).join("");
     var now143 = gameNow(u);
@@ -18663,7 +18688,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       "</style>";
   }
   /* ================= V144：势力统计（#/stats，平行于主页的独立页） =================
-     汇总现存各势力总兵力（城驻军+预备役+伤兵，上限 FAC_TROOP_CAP=100 万），
+     汇总现存各势力总兵力（城驻军+预备役+伤兵，V146 起上限分势力 FAC_TROOP_CAPS，袁绍 500 万），
      并给出每座城池的兵力、人口、兵役人口、可动员兵额等明细；随战争动态更新。 */
   (function () {
     var ADD = {
@@ -18716,7 +18741,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       var st = genStationOf(u, cd.id) || genInTeamOf(u, cd.id) || u.bat.cur;
       stMap[st] = (stMap[st] || 0) + (cd.sold || 0);
     });
-    var capOf = function (cn, lv) { try { return warCityCap({ cn: cn, lv: lv }); } catch (eC) { return 0; } };
+    var capOf = function (cn, lv, wlk) { try { return warCityCap({ cn: cn, lv: lv, wlk: wlk }); } catch (eC) { return 0; } };
     var facs = {};
     var self = facs.self = { key: "self", lord: gt("warSelfT"), color: "#c9a45c", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 };
     owned.forEach(function (nm) {
@@ -18735,14 +18760,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       var wl = warlordByKey(c.wlk) || {};
       var F = facs[c.wlk] || (facs[c.wlk] = { key: c.wlk, lord: wl.lord || c.lord || "?", color: c.color || "#8a8a8a", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 });
       var m = cityMetaOf(cn), lv = c.lv || warLvNum(m);
-      F.cities.push({ cn: cn, foe: 1, gar: c.troops || 0, pool: c.pool || 0, wounded: stWoundedOf144(c.wounded), lv: lv, cap: capOf(cn, lv), pop: m.pop || 10, mil: m.mil || Math.round((m.pop || 10) * 1.5) / 10, army: m.army || 0, py: m.py || "" });
+      F.cities.push({ cn: cn, foe: 1, gar: c.troops || 0, pool: c.pool || 0, wounded: stWoundedOf144(c.wounded), lv: lv, cap: capOf(cn, lv, c.wlk), pop: m.pop || 10, mil: m.mil || Math.round((m.pop || 10) * 1.5) / 10, army: m.army || 0, py: m.py || "" });
       F.troops += c.troops || 0; F.pool += c.pool || 0; F.wounded += stWoundedOf144(c.wounded);
-      F.cap += capOf(cn, lv); F.pop += (m.pop || 0);
+      F.cap += capOf(cn, lv, c.wlk); F.pop += (m.pop || 0);
     });
     var rows = Object.keys(facs).map(function (k) { return facs[k]; });
     rows.forEach(function (F) {
       F.total = F.troops + F.pool + F.wounded;
-      F.cpct = Math.min(100, Math.round(F.total / FAC_TROOP_CAP * 100));
+      F.cpct = Math.min(100, Math.round(F.total / facCapOf(F.key) * 100));   /* V146：分势力上限 */
       F.cities.forEach(function (cr) { cr.tot = cr.gar + cr.pool + cr.wounded; cr.pct = cr.cap > 0 ? Math.min(100, Math.round(cr.tot / cr.cap * 100)) : 0; });
     });
     rows.sort(function (a, b) { return b.total - a.total; });
@@ -22848,11 +22873,13 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var wt = wtypeOf(g);
     var row = function (label, slot, isMt) {
       var hi = EQ_SHOP_HI.map(function (ti) {
-        return '<button class="sgbtn sm primary" data-gs="eqshop-buy" data-id="' + c.id + '" data-slot="' + (isMt ? "mt" : slot) + '" data-ti="' + ti + '">' + TIERS[ti].grade + " · " + fmt(eqPricePts(ti)) + "★</button>";
+        var nm146 = isMt ? MT_NAMES[ti] : (eqPoolOf(slot, ti) || [])[0];   /* V146：具名坐骑/装备 */
+        return '<button class="sgbtn sm primary" data-gs="eqshop-buy" data-id="' + c.id + '" data-slot="' + (isMt ? "mt" : slot) + '" data-ti="' + ti + '">' + TIERS[ti].grade + (nm146 ? "·" + nm146 : "") + " · " + fmt(eqPricePts(ti)) + "★</button>";
       }).join(" ");
       var lo = EQ_SHOP_LO.map(function (ti) {
         var p = eqPriceRes(ti);
-        return '<button class="sgbtn sm" data-gs="eqshop-buy" data-id="' + c.id + '" data-slot="' + (isMt ? "mt" : slot) + '" data-ti="' + ti + '">' + TIERS[ti].grade + " · 🪙" + fmt(p.coin) + "+⛏" + fmt(p.copper) + "🔩" + fmt(p.iron) + "</button>";
+        var nm146 = isMt ? MT_NAMES[ti] : (eqPoolOf(slot, ti) || [])[0];   /* V146：具名坐骑/装备 */
+        return '<button class="sgbtn sm" data-gs="eqshop-buy" data-id="' + c.id + '" data-slot="' + (isMt ? "mt" : slot) + '" data-ti="' + ti + '">' + TIERS[ti].grade + (nm146 ? "·" + nm146 : "") + " · 🪙" + fmt(p.coin) + "+⛏" + fmt(p.copper) + "🔩" + fmt(p.iron) + "</button>";
       }).join(" ");
       return '<div style="margin:8px 0 4px"><b style="font-size:12.5px;letter-spacing:.06em">' + label + "</b></div>" +
         '<div class="sg-note" style="font-size:10.5px">' + T("eqShopHi") + '</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px">' + hi + "</div>" +
