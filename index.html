@@ -12378,6 +12378,7 @@ var BOTS = [
       if (s.n <= 0) return;
       /* V137：跨武将使用——营无统领/武将异阵营亦可出战携行；达标统领提供 ★传奇 mul */
   /* V138: 卡牌墙详情面板重排——移除集市/募兵面板，装备+点数并排，战法卡式布局，兵种默认带入驻城武将带兵属性 */
+/* V141: 战斗火力按兵力加权（损失与原兵力结构成正比）+ 黄巾山贼团伙（张角/张宝/张梁等 18 渠帅，数量与兵力对位玩家出战编队） */
 /* V139: 敌对势力史实阵容（HIST_ROSTERS）+ 城池扩容自发展（Lv20/×2.2/月增速↑）+ 势力总兵力上限100万（FAC_TROOP_CAP）+ 联军按玩家战力封顶 */
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
       var lead = eliteLeaderOf(u, s);
@@ -13082,9 +13083,39 @@ var BOTS = [
     }
     return c.mobs;
   }
-  function mobEnemies(u, mob) {
+  /* V141: 黄巾山贼团伙——渠帅名单（武将库已含），团伙规模与玩家出战编队对位 */
+  var HUANGJIN_141 = ["张角", "张宝", "张梁", "张曼成", "波才", "管亥", "张燕", "何仪", "周仓", "裴元绍", "刘辟", "龚都", "程远志", "邓茂", "严政", "高升", "孙仲", "眭固"];
+  function mobEnemies(u, mob, squad) {
     var bti = (mob.ti != null) ? mob.ti : mobTierOf(mob.lv);
     var mrk = Math.min(RANKS.length - 1, Math.floor(mob.lv / 3));
+    /* V141: 动态对位——武将数量与玩家出战武将相当、各将兵力与对战武将相当（黄巾渠帅按池序对位出战强度） */
+    var sq141 = (squad && squad.length) ? squad.filter(Boolean) : null;
+    if (sq141 && sq141.length >= 3) {
+      var gens141 = [];
+      HUANGJIN_141.forEach(function (nm141) { var gg141b = gByName(nm141); if (gg141b) gens141.push(gg141b); });
+      if (gens141.length) {
+        var rows141 = sq141.map(function (cc141) {
+          var g141c = gById(cc141.gid) || {};
+          var base141 = cc141.sold == null ? troopOfCard(cc141, g141c) : cc141.sold;
+          var tr141 = Math.max(500, Math.min(base141, troopCapEff(cc141, g141c) || base141));
+          return { pw: Math.max(30, (g141c.st || 50) + (g141c.wu || 50)), tr: tr141 };
+        }).sort(function (a141, b141) { return b141.pw - a141.pw; });
+        var out141 = [], n141 = Math.min(rows141.length, gens141.length);
+        for (var k141 = 0; k141 < n141; k141++) {
+          var g141 = gens141[k141];
+          var lv141 = Math.max(1, mob.lv - k141);
+          var e141 = { gid: g141.id, lv: lv141, m: 0.9, ti: bti, rk: Math.min(RANKS.length - 1, Math.floor(lv141 / 3)), tm: 0.3 };
+          try {
+            var _p141 = unitOf({ gid: g141.id, lv: lv141, t: bti, rk: e141.rk }, "B", { form: formOfUnitIdx(g141.id) });
+            var _raw141 = _p141 ? Math.max(1, _p141.troopMax || 0) : 0;
+            if (_raw141 > 0) e141.tm = Math.max(0.08, Math.min(3, rows141[k141].tr / _raw141));
+          } catch (e141x) {}
+          out141.push(e141);
+        }
+        try { mob.troop = rows141.reduce(function (a141, r141) { return a141 + r141.tr; }, 0); } catch (e141t) {}
+        return out141;
+      }
+    }
     var arr = [{ gid: mob.gid, lv: mob.lv, m: 0.9, ti: bti, rk: mrk, tm: 0.3 }], pool = stagePool();
     var bi = Math.max(0, pool.map(function (x) { return x.id; }).indexOf(mob.gid));
     var n = Math.min(2, Math.floor(mob.lv / 6));
@@ -13953,7 +13984,8 @@ var BOTS = [
       panoramaSVG: panoramaSVG, panoProject: panoProject,
         shopImg: function () { return SHOPIMG136; }, shopXchImgModal: function (k, r) { shopXchImgModal(k, r); }, rname136: _rname136,   /* V129：等距菱形全景舆图句柄 */
       coalitionMonthly: coalitionMonthly, coalResolve: coalResolve, coalOpenModal: coalOpenModal, coalDefForce: coalDefForce,
-      coalState: function () { var _m = me(); return _m && _m.coal; }, randEventMonthly: randEventMonthly, evList134: function () { return EV134; },   /* V134：联军攻城 + 随机事件句柄 */
+      coalState: function () { var _m = me(); return _m && _m.coal; }, randEventMonthly: randEventMonthly, evList134: function () { return EV134; },
+      mobEnemies: mobEnemies, HUANGJIN: function () { return HUANGJIN_141; }, teamCards: function (uu, ti) { return teamCards(uu, ti); }, troopCapEff: function (cc, gg) { return troopCapEff(cc, gg); }, troopOfCard: function (cc, gg) { return troopOfCard(cc, gg); },   /* V141：黄巾山贼团伙调试（惰性取值） */
       eliteAttachSquad: eliteAttachSquad, eliteLeaderOf: eliteLeaderOf, eliteLegendOf: eliteLegendOf, ensureCity: ensureCity, distPreview: distPreview,   /* V137：特种兵跨武将调试 */
       warFacTot139: function (uu) { var ww = warState(uu), tt = {}; Object.keys(ww.cities).forEach(function (cn3) { var c3 = ww.cities[cn3]; tt[c3.wlk] = (tt[c3.wlk] || 0) + (c3.troops || 0) + (c3.pool || 0) + (c3.wounded || 0); }); return tt; },
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
@@ -15123,7 +15155,10 @@ var BOTS = [
         }
         var foes = (u.side === "A" ? B : A).filter(function (v) { return v.alive; });
         if (!foes.length) break;
-        var tgt = foes[Math.floor(Math.random() * foes.length)];
+        /* V141: 火力按目标当前兵力加权分配——承受伤害期望与兵力占比成正比，损失结构与原兵力结构成正比 */
+        var _wsum141 = 0; foes.forEach(function (v141) { _wsum141 += Math.max(1, v141.troop); });
+        var _pick141 = Math.random() * _wsum141, tgt = foes[foes.length - 1];
+        for (var _fi141 = 0; _fi141 < foes.length; _fi141++) { _pick141 -= Math.max(1, foes[_fi141].troop); if (_pick141 <= 0) { tgt = foes[_fi141]; break; } }
         var skillHit = Math.random() * 100 < u.trig, mult = 1, tag = "", crit = false, skCost = 0;
         if (skillHit) {
           mult = 1.7 + 0.1 * (u.skn || 0); tag = u.sk.n;
@@ -15868,7 +15903,7 @@ var BOTS = [
       var cIx = -1;
       tSquad.forEach(function (cc, i2) { if (cc.id === trm.centerId) cIx = i2; });
       var A = tSquad.map(function (cc) { return unitOf(cc, "A", teamCtx(u, ti)); }).filter(Boolean);
-      var B = mobEnemies(u, mob).map(pseudoUnit).filter(Boolean);
+      var B = mobEnemies(u, mob, tSquad).map(pseudoUnit).filter(Boolean);
       if (!A.length || !B.length) return;
       var res = simulate(A, B, cIx >= 0 ? { centerIx: cIx } : null);
       var mty = MOB_TYPES.filter(function (t2) { return t2.k === mob.t; })[0] || MOB_TYPES[0];
@@ -17703,6 +17738,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var selMap = BATUI.mobTi || (BATUI.mobTi = {});
     if (selMap[idx] == null || !teamReady(u, selMap[idx]).ok) selMap[idx] = firstReadyTeam(u);
     var pick = selMap[idx];
+    /* V141: 山贼团伙动态对位——武将数量/兵力与我军出战编队相当，详情兵力实时刷新 */
+    var _sq141 = null; try { _sq141 = teamCards(u, pick); } catch (e141s) {}
+    if (_sq141 && _sq141.length >= MOB_TEAM_MIN && !mob.dead) {
+      try {
+        var _en141 = mobEnemies(u, mob, _sq141);
+        var _nm141 = _en141.map(function (e141m) { var gg141m = gById(e141m.gid); return gg141m ? gg141m.name : ""; }).filter(Boolean);
+        if (_nm141.length) mob._fleet141 = _nm141;
+      } catch (e141m) {}
+    }
     var teams = ensureCity(u).teams || [];
     var teamsHTML = teams.map(function (t, ti) {
       var rr = teamReady(u, ti), on = pick === ti;
@@ -17729,6 +17773,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-rankline"><span class="i" style="background:#7a3d3d;color:#ffd9d9">贼</span>' +
       "<span><b>" + gt("mobLead") + "：" + (g ? esc(g.name) : "贼首") + "</b> <small style='color:var(--ink-3)'>" + (g ? tierLabel(TIERS[tierOf(g)]) : "") + "</small></span></div>" +
       '<div class="sg-rankline"><span class="i" style="background:#5b4a2f;color:#f5e6c4">⚔</span><span><b>' + gt("mobTroop") + "：" + fmt(mob.troop) + "</b></span></div>" +
+      (mob._fleet141 && mob._fleet141.length ? '<div class="sg-note" style="color:#d9b46a;font-size:11px">🌪 ' + gt("mobFleet141T") + "：" + esc(mob._fleet141.join("、")) + "</div>" : "") +
       (mob.inCity && !mob.dead ? '<div class="sg-note" style="color:#ffb3b3">🚨 ' + T("mobCity") + "　·　" + T("raidLoot") + "</div>" : "") +
       (mob.loot > 0 && !mob.dead ? '<div class="sg-note" style="color:#e0b97f">🌾 ' + gt("mobLootT", { n: fmt(mob.loot) }) + "</div>" : "") +
       (!mob.dead ? '<div class="sg-note" style="opacity:.8"><small>🗡 ' + gt("banditYearT") + "</small></div>" : "") +
@@ -19230,6 +19275,16 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     Object.keys(ADD139).forEach(function (l) {
       if (!GT[l]) GT[l] = {};
       Object.keys(ADD139[l]).forEach(function (k) { GT[l][k] = ADD139[l][k]; });
+    });
+    /* V141: 黄巾山贼团伙词条 */
+    var ADD141 = {
+      zh: { mobFleet141T: "黄巾渠帅" },
+      en: { mobFleet141T: "Yellow Turban chiefs" },
+      ja: { mobFleet141T: "黄巾の帥" }
+    };
+    Object.keys(ADD141).forEach(function (l) {
+      if (!GT[l]) GT[l] = {};
+      Object.keys(ADD141[l]).forEach(function (k) { GT[l][k] = ADD141[l][k]; });
     });
     Object.keys(ADD).forEach(function (l) {
       if (!GT[l]) GT[l] = {};
@@ -21523,7 +21578,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       if (tSquad.length < MOB_TEAM_MIN || !trm.centerId) return null;
       var cIx = -1;
       tSquad.forEach(function (c, i) { if (c.id === trm.centerId) cIx = i; });
-      return { kind: "monster", stage: mob.lv, squad: tSquad, enemies: mobEnemies(u, mob), foe: mobTypeName(mty), mob: mob,
+      return { kind: "monster", stage: mob.lv, squad: tSquad, enemies: mobEnemies(u, mob, tSquad), foe: mobTypeName(mty), mob: mob,
         teamTi: ti, centerId: trm.centerId, centerIx: cIx };
     }
     if (kind === "l") return legionFightKey(+num);
