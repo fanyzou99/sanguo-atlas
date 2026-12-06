@@ -12379,6 +12379,7 @@ var BOTS = [
       /* V137：跨武将使用——营无统领/武将异阵营亦可出战携行；达标统领提供 ★传奇 mul */
   /* V138: 卡牌墙详情面板重排——移除集市/募兵面板，装备+点数并排，战法卡式布局，兵种默认带入驻城武将带兵属性 */
 /* V141: 战斗火力按兵力加权（损失与原兵力结构成正比）+ 黄巾山贼团伙（张角/张宝/张梁等 18 渠帅，数量与兵力对位玩家出战编队） */
+/* V143: 势力版图动态化——城池陷落（联军决胜破城）+ 主城洛阳不可攻陷 + 武将携伤兵退保主城 + 每4年7月至次年1月联军互相征伐（攻不下默认退兵）+ 公共消息频道播报 */
 /* V139: 敌对势力史实阵容（HIST_ROSTERS）+ 城池扩容自发展（Lv20/×2.2/月增速↑）+ 势力总兵力上限100万（FAC_TROOP_CAP）+ 联军按玩家战力封顶 */
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
       var lead = eliteLeaderOf(u, s);
@@ -13989,6 +13990,7 @@ var BOTS = [
       eliteAttachSquad: eliteAttachSquad, eliteLeaderOf: eliteLeaderOf, eliteLegendOf: eliteLegendOf, ensureCity: ensureCity, distPreview: distPreview,   /* V137：特种兵跨武将调试 */
       warFacTot139: function (uu) { var ww = warState(uu), tt = {}; Object.keys(ww.cities).forEach(function (cn3) { var c3 = ww.cities[cn3]; tt[c3.wlk] = (tt[c3.wlk] || 0) + (c3.troops || 0) + (c3.pool || 0) + (c3.wounded || 0); }); return tt; },
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
+      iwWindow143: iwWindow143, interWarMonthly: interWarMonthly, warlordOfDyn: warlordOfDyn, warlordByKey: warlordByKey, mainCityOf: mainCityOf, cityFall143: cityFall143, iwCapitalOf143: iwCapitalOf143,   /* V143：城池陷落/联军内战调试 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -17376,7 +17378,7 @@ var BOTS = [
     Object.keys(w.cities).forEach(function (cn) {
       var ec = w.cities[cn];
       if (!ec || (ec.troops || 0) < 1200) return;
-      var wl = warlordOf(cn); if (!wl) return;
+      var wl = warlordByKey(ec.wlk) || warlordOf(cn); if (!wl) return;   /* V143：城池易主后按实际归属分组 */
       var L = lords[wl.k] || (lords[wl.k] = { wl: wl, cities: [], troops: 0 });
       L.cities.push(cn); L.troops += ec.troops || 0;
     });
@@ -17384,7 +17386,7 @@ var BOTS = [
     if (!ks.length) return null;
     ks.sort(function () { return Math.random() - 0.5; });
     var members = ks.slice(0, (Math.random() < 0.45 && ks.length > 1) ? 2 : 1);
-    var target = owned[Math.floor(Math.random() * owned.length)];
+    var target = owned[Math.floor(Math.random() * owned.length)];   /* V143：主城洛阳可被进犯但永不可陷落（陷落保护在 coalResolve） */
     var force = 0, picked = [];
     members.forEach(function (k) {
       var L = lords[k];
@@ -17468,6 +17470,10 @@ var BOTS = [
       var wn = Math.round(militia * 0.4);
       if (wn > 0) c.wounded.push({ n: wn, rec: gm + 2 });
       r.takeRice = takeRice; r.takeCopper = takeCopper; r.wound = wn;
+      /* V143：联军优势过大且非主城 → 城池陷落，武将携伤兵退保主城 */
+      if (cn !== mainCityOf(u) && (u.bat.owned || []).length > 1 && atkP > defP * 1.5) {
+        r.fall = cityFall143(u, cn, (st.members[0] && st.members[0].k) || "");
+      }
       st.done = 1; st.result = "lose";
       var msgL = gt("coalLoseT", { t: cn, r: fmt(takeRice), c: fmt(takeCopper) });
       warNews(u, "🔥 " + msgL, "err");
@@ -18083,6 +18089,218 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (w.news.length > 40) w.news.length = 40;
   }
   function warEnemyCity(u, cn) { var w = warState(u); return w.cities[cn] || null; }
+  /* ================= V143：势力版图动态化 =================
+     ① 主城保护：洛阳（玩家主城）永不被联军攻陷——联军进犯目标排除主城，coalResolve 对主城只劫掠不破城；
+        各 NPC 势力主城（静态首城/现存最高城）在联军内战中守防 ×2.2「不易被攻陷」。
+     ② 城池陷落：联军决战优势过大（atkP > defP×1.5）且非主城 → 城池易主联军；
+        驻城武将携 roster 撤回主城、伤兵批次随军转移、预备役 30% 残部随行，城归攻方军阀。
+     ③ 每 4 年的 7 月 → 次年 1 月：诸侯罢兵互攻（联军内战）——联军（1-2 势力）攻伐其他势力城池，
+        攻陷则易主（守方伤兵 60% 携回其主城），攻不下默认退兵（折损 15%-30% 回城）。
+     ④ 所有动态消息在公共消息频道（战争清单 warNews）播报。 */
+  (function () {
+    var ADD = {
+      zh: {
+        iwStartT: "🔥 天下大乱：诸侯罢兵互攻——{y}年7月起联军混战开始，将持续至次年正月，弱城随时易主！",
+        iwEndT: "🕊 {y}年1月联军混战落幕，各方罢兵归城，天下暂归沉寂。",
+        iwCapT: "⚔ {a} 联军攻陷「{t}」！{d} 失城，残部携伤兵退入「{h}」",
+        iwRetreatT: "🛡 {a} 联军久攻「{t}」不下，折损 {n} 兵，默认退兵休整",
+        iwBannerT: "诸侯混战中（{y}年7月—次年1月）：联军互相征伐，城池随时易主",
+        coalFallT: "🔥 「{t}」被联军攻破易主！守军残部退保主城「{m}」",
+        coalFleeT: "🏃 {n} 位武将携伤兵 {w}、残部 {p} 退回「{m}」重整旗鼓"
+      },
+      en: {
+        iwStartT: "🔥 The realm erupts: warlords turn on each other \u2014 coalition wars begin July {y}, lasting until next January; weak cities may change hands!",
+        iwEndT: "🕊 Coalition wars end January {y}; the warlords withdraw and the realm falls quiet.",
+        iwCapT: "⚔ {a}\u2019s coalition has taken {t}! {d} loses the city; remnants fall back with their wounded to {h}",
+        iwRetreatT: "🛡 {a}\u2019s coalition fails to take {t}, loses {n} troops and withdraws by default",
+        iwBannerT: "Warlord wars raging ({y} Jul \u2013 next Jan): coalitions fight coalitions, cities may change hands",
+        coalFallT: "🔥 {t} has fallen to the coalition! Survivors fall back to the main city {m}",
+        coalFleeT: "🏃 {n} generals retreat to {m} with {w} wounded and {p} reservists"
+      },
+      ja: {
+        iwStartT: "🔥 天下大乱：諸侯が互いに干戈を交える——{y}年7月より連合軍の混戦が始まり、翌年1月まで続く。弱い城は持ち主が変わりうる！",
+        iwEndT: "🕊 {y}年1月、連合軍の混戦が収束し、諸侯は兵を引いて天下は静けさを取り戻す。",
+        iwCapT: "⚔ {a} の連合軍が「{t}」を陥落！{d} は城を失い、残兵は傷兵を率いて「{h}」へ退いた",
+        iwRetreatT: "🛡 {a} の連合軍は「{t}」を落とせず、{n} 兵を失って撤退した",
+        iwBannerT: "諸侯混戦中（{y}年7月—翌年1月）：連合軍同士が争い、城の持ち主は常に変わりうる",
+        coalFallT: "🔥 「{t}」が連合軍に陥落！残兵は本城「{m}」へ退いた",
+        coalFleeT: "🏃 {n} 名の武将が傷兵 {w}・残兵 {p} を率いて「{m}」へ撤退"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  function warlordByKey(k) {
+    for (var i = 0; i < WARLORDS.length; i++) if (WARLORDS[i].k === k) return WARLORDS[i];
+    return null;
+  }
+  /* V143：玩家主城（洛阳优先；异常档取首城）——联军不可攻陷 */
+  function mainCityOf(u) {
+    var owned = (u.bat && u.bat.owned) || [];
+    if (owned.indexOf("洛阳") >= 0) return "洛阳";
+    return owned[0] || "洛阳";
+  }
+  /* V143：城池实际归属（敌城对象 wlk 优先，易主后即正确） */
+  function warlordOfDyn(u, cn) {
+    var w = warState(u), c = w ? w.cities[cn] : null;
+    if (c && c.wlk) { var wl = warlordByKey(c.wlk); if (wl) return wl; }
+    return warlordOf(cn);
+  }
+  /* V143：4 年周期联军内战窗口——周期年（(y-184)%4==0）7-12 月 + 次年 1 月 */
+  var IW_Y0 = 184, IW_CYCLE = 4, IW_CAP_DEF = 2.2;
+  function iwWindow143(d) {
+    var cyc = (((d.y - IW_Y0) % IW_CYCLE) + IW_CYCLE) % IW_CYCLE === 0;
+    if (cyc && d.mo >= 7) return 1;
+    if (d.mo === 1) { var prev = (((d.y - 1 - IW_Y0) % IW_CYCLE) + IW_CYCLE) % IW_CYCLE === 0; if (prev) return 1; }
+    return 0;
+  }
+  /* V143：势力当前主城（静态首城仍在手用之，否则现存等级最高城） */
+  function iwCapitalOf143(u, w, wlk) {
+    var wl = warlordByKey(wlk);
+    if (wl) {
+      for (var i = 0; i < wl.cities.length; i++) {
+        var c0 = w.cities[wl.cities[i]];
+        if (c0 && c0.wlk === wlk) return wl.cities[i];
+      }
+    }
+    var best = "", bl = -1;
+    Object.keys(w.cities).forEach(function (cn) {
+      var c = w.cities[cn];
+      if (c.wlk === wlk && (c.lv || 0) > bl) { bl = c.lv || 0; best = cn; }
+    });
+    return best;
+  }
+  /* V143：联军内战月度回合——窗口内每步 75% 概率开战；攻陷则易主，攻不下默认退兵 */
+  function interWarMonthly(u, w, gm) {
+    var d = gameDate(gm);
+    var win = iwWindow143(d);
+    if (win && !w.iwOn143) {
+      w.iwOn143 = 1;
+      var msgS = gt("iwStartT", { y: d.y });
+      warNews(u, msgS, "warn");
+      try { toast(msgS, "warn", 8000); } catch (eIWs) {}
+    }
+    if (!win && w.iwOn143) {
+      w.iwOn143 = 0;
+      var endY = (((d.y - 1 - IW_Y0) % IW_CYCLE) + IW_CYCLE) % IW_CYCLE === 0 ? d.y - 1 : d.y;
+      warNews(u, gt("iwEndT", { y: endY }), "ok");
+      return null;
+    }
+    if (!win) return null;
+    if (Math.random() > 0.75) return null;
+    var facs = {};
+    Object.keys(w.cities).forEach(function (cn) {
+      var c = w.cities[cn];
+      var F = facs[c.wlk] || (facs[c.wlk] = { k: c.wlk, lord: c.lord, cities: [], troops: 0 });
+      F.cities.push(cn); F.troops += (c.troops || 0) + (c.pool || 0);
+    });
+    var ks = Object.keys(facs).filter(function (k) { return facs[k].cities.length; });
+    if (ks.length < 2) return null;
+    ks.sort(function () { return Math.random() - 0.5; });
+    var nAtk = (Math.random() < 0.45 && ks.length > 2) ? 2 : 1;
+    var atk = ks.slice(0, nAtk), tgt = ks.slice(nAtk);
+    if (!tgt.length) return null;
+    var tk = tgt[Math.floor(Math.random() * tgt.length)];
+    var capCn = iwCapitalOf143(u, w, tk);
+    var nonCap = facs[tk].cities.filter(function (cn) { return cn !== capCn; });
+    var target = (nonCap.length && (!capCn || Math.random() > 0.2)) ? nonCap[Math.floor(Math.random() * nonCap.length)] : capCn;
+    if (!target) return null;
+    var tc = w.cities[target];
+    var force = 0, picks = [];
+    atk.forEach(function (k) {
+      var F = facs[k];
+      var take = Math.round((F.troops || 0) * (0.24 + Math.random() * 0.12));
+      if (take < 800) take = Math.min(F.troops || 0, 900);
+      force += Math.max(0, take);
+      picks.push({ k: k, lord: F.lord, take: Math.max(0, take) });
+    });
+    if (force < 800) return null;
+    picks.forEach(function (p) {
+      var F = facs[p.k];
+      F.cities.forEach(function (cn) {
+        var cc = w.cities[cn];
+        cc.troops = Math.max(0, (cc.troops || 0) - Math.round(p.take * ((cc.troops || 0) / Math.max(1, F.troops))));
+      });
+    });
+    var isCap = target === capCn;
+    var defP = ((tc.troops || 0) * 0.55 + (tc.pool || 0) * 0.35) * (1 + (tc.wall || 0) * WALL_DEF_PER_LV) * (isCap ? IW_CAP_DEF : 1) * (0.85 + Math.random() * 0.35);
+    var atkP = force * (0.85 + Math.random() * 0.35);
+    var aNames = picks.map(function (p) { return p.lord; }).join("、");
+    function backTroops(mul) {
+      picks.forEach(function (p) {
+        var F = facs[p.k];
+        var back = Math.round(p.take * mul);
+        F.cities.forEach(function (cn) {
+          var cc = w.cities[cn]; if (!cc) return;
+          cc.troops = Math.min(cc.cap || 99999999, (cc.troops || 0) + Math.round(back * ((cc.troops || 0) / Math.max(1, F.troops))));
+        });
+      });
+    }
+    var dLord = tc.lord;
+    if (atkP > defP * 1.12) {
+      var awl = warlordByKey(atk[0]) || { k: atk[0], lord: (picks[0] && picks[0].lord) || "?", color: "#888", title: "" };
+      tc.lord = awl.lord; tc.wlk = awl.k; tc.color = awl.color;
+      tc.troops = Math.round((tc.troops || 0) * 0.45);
+      tc.pool = Math.round((tc.pool || 0) * 0.4);
+      tc.morale = Math.max(30, (tc.morale || 60) - 12);
+      var hCn = iwCapitalOf143(u, w, tk), wN = tc.wounded || 0;
+      if (hCn && hCn !== target) {
+        var hc = w.cities[hCn];
+        var carry = Math.round(wN * 0.6);
+        if (hc && carry > 0) hc.wounded = (hc.wounded || 0) + carry;
+      }
+      tc.wounded = 0;
+      backTroops(0.6);
+      warNews(u, gt("iwCapT", { a: aNames, t: target, d: dLord, h: hCn || "四散" }), "err");
+    } else {
+      var loss = Math.round(force * (0.15 + Math.random() * 0.15));
+      backTroops(Math.max(0, 1 - loss / Math.max(1, force)));
+      warNews(u, gt("iwRetreatT", { a: aNames, t: target, n: fmt(loss) }), "warn");
+    }
+    return 1;
+  }
+  /* V143：玩家城池陷落——武将携伤兵退保主城，城归攻方军阀 */
+  function cityFall143(u, cn, captorK) {
+    var b = u.bat, w = warState(u);
+    var c = cityObjOf(u, cn); if (!c) return null;
+    var main = mainCityOf(u);
+    var mc = cityObjOf(u, main) || ensureCity(u);
+    var fled = 0;
+    ((c.roster || []).slice()).forEach(function (cid) {
+      if ((mc.roster || []).indexOf(cid) < 0) { mc.roster.push(cid); fled++; }
+    });
+    c.roster = [];
+    var wN = 0;
+    ((c.wounded || []).slice()).forEach(function (wb) {
+      if (wb && (wb.n || 0) > 0) { mc.wounded.push({ n: wb.n, rec: wb.rec || (gMonth(u) + 2) }); wN += wb.n; }
+    });
+    c.wounded = [];
+    var escort = Math.round((c.pool || 0) * 0.3);
+    mc.pool = (mc.pool || 0) + escort;
+    b.owned = (b.owned || []).filter(function (x) { return x !== cn; });
+    if (b.cur === cn) {
+      var back = b.cities[main];
+      if (back) { b.city = back; delete b.cities[main]; }
+      else { b.city = newCityObj(main); b.city.name = main; }
+      b.cur = main; b.spawn = main;
+      ensureCity(u);
+    }
+    delete b.cities[cn];
+    var wl = warlordByKey(captorK || "");
+    if (wl) {
+      var ec = warCityNew(cn, wl);
+      ec.troops = Math.round(ec.troops * 0.5);
+      ec.pool = Math.round(ec.pool * 0.35);
+      w.cities[cn] = ec;
+    } else { delete w.cities[cn]; }
+    try { houseReconcile(u); } catch (eH143) {}
+    warNews(u, gt("coalFallT", { t: cn, m: main }), "err");
+    warNews(u, gt("coalFleeT", { n: fled, w: fmt(wN), p: fmt(escort), m: main }), "warn");
+    try { toast(gt("coalFallT", { t: cn, m: main }), "err", 9000); } catch (eT143) {}
+    return { fled: fled, wounded: wN, escort: escort, main: main };
+  }
   /* ---------- 月度：敌城自主发展 + 归降府邸俸禄 ---------- */
   function warMonthly(u, gm) {
     var w = warState(u);
@@ -18114,6 +18332,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         if (c.dev >= 7 && c.lv < 20) { c.dev = 0; c.lv++; c.cap = warCityCap(c); c.wall = Math.max(c.wall || 0, Math.round(c.lv * 0.8)); }
         if (c.wall == null) c.wall = Math.max(1, Math.round((c.lv || 5) * 0.8));   /* V129：旧档敌城补城墙字段 */
       });
+      /* V143：4 年周期联军内战（7 月—次年 1 月），消息入公共频道 */
+      try { interWarMonthly(u, w, (from === gm) ? gm : from + s + 1); } catch (eIW143) {}
     }
     return housePay(u, steps);
   }
@@ -18270,7 +18490,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function warListRowFoe(u, cn) {
     var w = warState(u), c = w.cities[cn];
     if (!c) return "";
-    var wl = warlordOf(cn) || { lord: c.lord || "?", color: "#8a8a8a", title: "" };
+    var wl = warlordOfDyn(u, cn) || { lord: c.lord || "?", color: "#8a8a8a", title: "" };   /* V143：动态归属 */
     var mor = c.morale || 60;
     /* V91：hover 显示城市模型 + 守军概况 */
     var tip91 = cityModelTip(cn, { extra: "⚔ " + gt("warGuardT") + " " + fmt(c.troops || 0) + (c.wounded ? " · ⚕ " + fmt(c.wounded) : "") });
@@ -18289,9 +18509,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var mine = warSquadPower(u).power || 1;
     var groups = [];
     groups.push({ key: "self", lord: gt("warSelfT"), color: "#c9a45c", title: gt("warHomeT"), rows: owned });
+    /* V143：城池可能易主——分组按实际归属（w.cities[].wlk），不再按静态城表 */
+    var fac143 = {};
+    Object.keys(w.cities).forEach(function (cn2) {
+      var cc2 = w.cities[cn2];
+      if (owned.indexOf(cn2) >= 0) return;
+      var G = fac143[cc2.wlk] || (fac143[cc2.wlk] = { key: cc2.wlk, lord: cc2.lord, color: cc2.color, title: "", rows: [] });
+      G.rows.push(cn2);
+    });
     WARLORDS.forEach(function (wl) {
-      var rows = wl.cities.filter(function (cn) { return owned.indexOf(cn) < 0 && w.cities[cn]; });
-      if (rows.length) groups.push({ key: wl.k, lord: wl.lord, color: wl.color, title: wl.title, rows: rows, wl: wl });
+      var G = fac143[wl.k];
+      if (!G) return;
+      G.title = wl.title;
+      groups.push(G);
     });
     if (flt === "self") groups = groups.filter(function (g) { return g.key === "self"; });
     else if (flt === "weak") {
@@ -18313,12 +18543,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<span class="sp"></span><small>' + (g.key === "self" ? g.rows.length + " / " + total : fmt(foeTotal) + ' / ' + gt("facCapT")) + "</small></div>" +
         rows + "</div>";
     }).join("");
+    var now143 = gameNow(u);
+    var iwBan = iwWindow143(now143) ? '<div style="border:1px dashed #e36c4f;background:rgba(227,108,79,.09);border-radius:10px;padding:8px 12px;margin:0 0 7px;font-size:12px;color:#ffd9c4">🔥 ' + gt("iwBannerT", { y: now143.mo >= 7 ? now143.y : now143.y - 1 }) + "</div>" : "";   /* V143：内战期横幅 */
     var chip = function (k, txt) {
       return '<button class="sgchip' + (flt === k ? " on" : "") + '" data-bat="war-filter" data-k="' + k + '" style="font-size:11px;padding:3px 9px">' + txt + "</button>";
     };
     var hc = houseMonthlyCost(u);
     return '<div class="sg-warhd"><b>🗺 ' + gt("warListT") + "</b>" +
       '<small>' + gt("warHeldT", { a: owned.length, b: total }) + "</small></div>" +
+      iwBan +
       '<div class="sgchips" style="margin:0 0 7px">' + chip("all", gt("warAllT")) + chip("self", gt("warMineT")) + chip("weak", gt("warWeakT")) +
       '<button class="sgchip" data-bat="war-houses" style="font-size:11px;padding:3px 9px;border-color:#c9a45c88">🏛 ' + (hc.n || 0) + "</button>" + coalChipHTML(u) + "</div>" +
       '<div class="sg-wlist">' + body + "</div>" +
@@ -18355,7 +18588,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     ensureCity(u);
     var w = warState(u), ec = w.cities[cn];
     if (!ec) return toast(gt("warOwnedT"), "err");
-    var wl = warlordOf(cn) || { lord: ec.lord || "?", color: ec.color || "#888", title: "", act: "" };
+    var wl = warlordOfDyn(u, cn) || { lord: ec.lord || "?", color: ec.color || "#888", title: "", act: "" };   /* V143：动态归属 */
     var sq = warSquad(u), sp = warSquadPower(u);
     var defs = warDefenderList(cn);
     var myP = sp.power || 0, foeP = ec.troops || 0;
@@ -18482,7 +18715,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     ensureCity(u);
     var w = warState(u), ec = w.cities[cn];
     if (!ec) return toast(gt("warOwnedT"), "err");
-    var wl = warlordOf(cn) || { lord: ec.lord || "?", color: ec.color || "#a8544a", title: "" };
+    var wl = warlordOfDyn(u, cn) || { lord: ec.lord || "?", color: ec.color || "#a8544a", title: "" };   /* V143：动态归属 */
     var sq = warSquad(u), sp = warSquadPower(u);
     var defs = warDefenderList(cn);
     var myP = sp.power || 0, foeP = ec.troops || 0;
@@ -18531,7 +18764,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var B = warDefenderUnits(cn);
     if (!B.length) return toast(gt("warNoGuardT"), "err");
     var res = simulate(A, B, null);
-    SGS = { cn: cn, lord: ec.lord, wl: warlordOf(cn), ec: ec, A: A, B: B, res: res, i: 0, fin: false, step: 1, squad: sq };
+    SGS = { cn: cn, lord: ec.lord, wl: warlordOfDyn(u, cn), ec: ec, A: A, B: B, res: res, i: 0, fin: false, step: 1, squad: sq };   /* V143：动态归属 */
     siegeStage();
   }
   var SGS = null;
