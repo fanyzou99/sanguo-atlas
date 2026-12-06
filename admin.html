@@ -92,7 +92,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   <span class="pill" id="modeTag">—</span>
   <span class="pill" id="svcTag">—</span>
   <span class="pill" id="scopeTag" title="概览、账号、流水均统计云端全库，不限于当前登录者">监控范围：全部账号</span>
-  <span class="pill" id="verTag">后台 V128</span>   <!-- V128：遥测仓实时合并 -->
+  <span class="pill" id="verTag">后台 V135</span>   <!-- V128：遥测仓实时合并 -->
   <div class="sp"></div>
   <span class="pill" id="whoTag">未登录</span>
   <a class="btn" href="/" style="text-decoration:none">图鉴首页</a>
@@ -140,6 +140,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   </div>
 
   <section id="tab-ov">
+    <div class="panel" id="telemStat" style="margin-bottom:14px;font-size:13px;line-height:1.7"></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2">
       <div class="panel">
@@ -441,8 +442,18 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
           <option value="grant_points">发放积分 grant_points</option>
           <option value="grant_cards">发放卡牌 grant_cards</option>
         </select>
+        <span class="muted" style="font-size:12px">保留最近</span>
+        <select id="evtDays" class="btn" style="padding:7px 8px">
+          <option value="7">7 天</option>
+          <option value="14">14 天</option>
+          <option value="30">30 天</option>
+          <option value="90">90 天</option>
+          <option value="0">全部</option>
+        </select>
         <button class="btn" id="evtMore">加载更多</button>
+        <button class="btn" id="evtArchive" style="background:#2c5a38" title="把保留期之外的事件移入遥测仓 db/evt/archive/（按月合并去重）">📦 归档更早记录</button>
       </div>
+      <div class="muted" id="evtArchStat" style="font-size:12px;padding:6px 2px 0"></div>
       <div id="evtTable"></div>
     </div>
   </section>
@@ -635,6 +646,40 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       function next() { if (i >= list.length) return Promise.resolve(out); return fn(list[i++]).then(function (v) { if (v !== null) out.push(v); return next(); }); }
       return next();
     },
+    /* ============ V135：遥测仓归档读写 ============ */
+    tApiPath: function (path) { return "https://api.github.com/repos/" + this.TREPO + "/contents/" + path; },
+    /* 读遥测仓文件（Contents API，带 sha，供读改写） */
+    tGet: function (path) {
+      var G = this;
+      return G.fetchT(G.tApiPath(path) + "?ref=main&t=" + Date.now(), { headers: G.auth() }, 25000).then(function (r) {
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error("t_get_" + r.status);
+        return r.json().then(function (j) { return { sha: j.sha, text: G._b64d(j.content || "") }; }, function () { return null; });
+      })["catch"](function (e) { if (String(e).indexOf("t_get_") === 0) throw e; return null; });
+    },
+    /* 写遥测仓文件（PUT，sha 自动获取后提交） */
+    tWrite: function (path, text, msg) {
+      var G = this;
+      return G.tGet(path).then(function (cur) {
+        var body = { message: msg || "telemetry admin(V135): " + path, content: G._b64e(text), branch: "main" };
+        if (cur && cur.sha) body.sha = cur.sha;
+        return G.fetchT(G.tApiPath(path), { method: "PUT", headers: Object.assign({}, G.auth(), { "Content-Type": "application/json" }), body: JSON.stringify(body) }, 30000).then(function (r) {
+          if (!r.ok) throw new Error("t_write_" + r.status);
+          return true;
+        });
+      });
+    },
+    /* 删遥测仓文件（月文件清空时移除，保留 .gitkeep 占位） */
+    tDel: function (path, msg) {
+      var G = this;
+      return G.tGet(path).then(function (cur) {
+        if (!cur) return true;
+        return G.fetchT(G.tApiPath(path), { method: "DELETE", headers: Object.assign({}, G.auth(), { "Content-Type": "application/json" }), body: JSON.stringify({ message: msg || "telemetry admin(V135): remove " + path, sha: cur.sha, branch: "main" }) }, 30000).then(function (r) {
+          if (!r.ok) throw new Error("t_del_" + r.status);
+          return true;
+        });
+      });
+    },
     telemetry: function () {
       var G = this, c = G._telemCache;
       if (c && Date.now() - c.at < 60000) return Promise.resolve(c.data);
@@ -793,8 +838,70 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
               rows.forEach(function (r) { var k = r.region === "intl" ? "intl" : "cn"; byRg[k] = (byRg[k] || 0) + 1; });
               o.regions = Object.keys(byRg).map(function (k) { return { region: k, cnt: byRg[k] }; });
             }
+            /* V135：遥测通道健康状态（供概览横幅展示） */
+            o.telem135 = {
+              n: (rs[4].events || []).length + (rs[4].accounts || []).length + (rs[4].logins || []).length,
+              last: ((rs[4].events || [])[0] || {}).ts || ""
+            };
             return o;
           });
+        }
+        /* ============ V135：事件流水归档（db/evt → db/evt/archive/，按月合并去重） ============ */
+        if (name === "sg_admin_archive") {
+          var days135 = Math.max(1, +a.p_days || 7);
+          var c135 = new Date(Date.now() - days135 * 86400000);
+          var cut135 = c135.getFullYear() + "-" + String(c135.getMonth() + 1).padStart(2, "0") + "-" + String(c135.getDate()).padStart(2, "0");
+          return G.tList("db/evt").then(function (ls) {
+            var files = ls.filter(function (e) { return (/\.json$/i.test(e.name || "")); });
+            var out = { ok: true, archived: 0, kept: 0, files: 0, months: [] };
+            var chain = Promise.resolve();
+            files.forEach(function (f) {
+              chain = chain.then(function () {
+                return G.tGet("db/evt/" + f.name).then(function (cur) {
+                  if (!cur) return null;
+                  var arr = null;
+                  try { arr = JSON.parse(cur.text); } catch (e) { return null; }
+                  if (!Array.isArray(arr)) return null;
+                  out.files++;
+                  var old = arr.filter(function (r) { return String((r && r.ts) || "").slice(0, 10) < cut135; });
+                  if (!old.length) { out.kept += arr.length; return null; }
+                  var kept = arr.filter(function (r) { return String((r && r.ts) || "").slice(0, 10) >= cut135; });
+                  var byM = {};
+                  old.forEach(function (r) { var m = String(r.ts || "").slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) m = "unknown"; (byM[m] = byM[m] || []).push(r); });
+                  var ms = Object.keys(byM);
+                  var ch2 = Promise.resolve();
+                  ms.forEach(function (m) {
+                    ch2 = ch2.then(function () {
+                      var ap = "db/evt/archive/" + m + ".json";
+                      return G.tGet(ap).then(function (acur) {
+                        var merged = [];
+                        if (acur && acur.text) { try { var ex = JSON.parse(acur.text); if (Array.isArray(ex)) merged = ex; } catch (e) {} }
+                        var seen = {};
+                        merged.forEach(function (r) { seen[[r.ts, r.event, r.sid, r.who].join("|")] = 1; });
+                        byM[m].forEach(function (r) {
+                          var k = [r.ts, r.event, r.sid, r.who].join("|");
+                          if (!seen[k]) { seen[k] = 1; merged.push(r); }
+                        });
+                        merged.sort(function (x, y) { return String(x.ts || "").localeCompare(String(y.ts || "")); });
+                        return G.tWrite(ap, JSON.stringify(merged), "archive(V135): " + ap + " +" + byM[m].length).then(function () {
+                          out.archived += byM[m].length;
+                          if (out.months.indexOf(m) < 0) out.months.push(m);
+                        });
+                      });
+                    });
+                  });
+                  return ch2.then(function () {
+                    if (kept.length) return G.tWrite("db/evt/" + f.name, JSON.stringify(kept), "archive(V135): trim " + f.name + " keep " + kept.length).then(function () { out.kept += kept.length; });
+                    return G.tDel("db/evt/" + f.name, "archive(V135): remove empty " + f.name);
+                  });
+                })["catch"](function () { return null; });
+              });
+            });
+            return chain.then(function () {
+              G._telemCache = null;
+              return out;
+            });
+          })["catch"](function (e) { return { ok: false, err: String((e && e.message) || e) }; });
         }
         if (name === "sg_admin_accounts") {
           return Promise.all([G.read("db/accounts.json"), G.telemetry()]).then(function (rs) {
@@ -841,7 +948,16 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
             var rows = G.derive(rs[0], rs[1], rs[2]).concat(rs[3].events);   /* V128：合并遥测仓实时事件 */
             rows.sort(function (x, y) { return String(y.ts || "").localeCompare(String(x.ts || "")); });
             if (a.p_kind) rows = rows.filter(function (r) { return r.event === a.p_kind; });
-            return { ok: true, total: rows.length, rows: rows.slice(_off, _off + _lim) };
+            /* V135：保留期过滤（默认近 7 天，0=全部），保留期外记录待归档 */
+            var _hidden135 = 0;
+            if (+a.p_days > 0) {
+              var _c135 = new Date(Date.now() - (+a.p_days) * 86400000);
+              var _cut135 = _c135.getFullYear() + "-" + String(_c135.getMonth() + 1).padStart(2, "0") + "-" + String(_c135.getDate()).padStart(2, "0");
+              var _kept135 = rows.filter(function (r) { return String(r.ts || "").slice(0, 10) >= _cut135; });
+              _hidden135 = rows.length - _kept135.length;
+              rows = _kept135;
+            }
+            return { ok: true, total: rows.length, hidden: _hidden135, rows: rows.slice(_off, _off + _lim) };
           });
         }
         if (name === "sg_admin_grant_draws" || name === "sg_admin_grant_points" || name === "sg_admin_grant_cards") {
@@ -951,7 +1067,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   }
   function toastMsg(t) { try { console.log("[admin]", t); } catch (e) {} }
 
-  var state = { ov: null, tab: "ov", accQ: "", accRows: [], evtKind: "", evtOff: 0, evtRows: [], range: "all" };
+  var state = { ov: null, tab: "ov", accQ: "", accRows: [], evtKind: "", evtOff: 0, evtRows: [], range: "all", evtDays: 7, archBusy: false };
+  try { var _d135 = localStorage.getItem("sg_evt_days"); if (_d135 !== null && _d135 !== "") state.evtDays = +_d135 || 0; } catch (e) {}
 
   /* ---------- 登录 ---------- */
   function token() { try { return sessionStorage.getItem(TOK_KEY) || ""; } catch (e) { return ""; } }
@@ -1109,6 +1226,12 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       renderChart();
       renderRegions(r.regions || []);
       renderTopEvents(r.events || []);
+      /* V135：遥测通道健康横幅 */
+      var t135 = r.telem135 || { n: 0, last: "" };
+      var el135 = document.getElementById("telemStat");
+      if (el135) el135.innerHTML = t135.n > 0
+        ? '<span style="color:#3fae7a;font-weight:600">● 遥测通道正常</span> — GitHub 遥测仓实时数据 ' + num(t135.n) + " 条，最新事件 " + dt(t135.last)
+        : '<span style="color:#e05b4b;font-weight:600">● 遥测通道未激活</span> — 主站内嵌 Token 为占位符（此前提供的 Token 无效），自 11 月 26 日起注册/登录/事件数据停止采集，此前的数据保存在云库快照中（通道已停服，无法回补）。请生成<b>仅授权 sanguo-telemetry 仓库 Contents 读写</b>的新 fine-grained PAT 提供后恢复实时数据。';
     });
   }
 
@@ -3132,7 +3255,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   function loadEvents(more) {
     var t = token(); if (!t) return;
     if (!more) { state.evtOff = 0; state.evtRows = []; }
-    call("sg_admin_events", { p_token: t, p_kind: state.evtKind, p_limit: 60, p_off: state.evtOff }).then(function (r) {
+    call("sg_admin_events", { p_token: t, p_kind: state.evtKind, p_limit: 60, p_off: state.evtOff, p_days: state.evtDays }).then(function (r) {
       if (!r || r.ok === false) {
         if (r && r.err === "unauthorized") { logout(); return; }
         $("#evtTotal").textContent = "";
@@ -3141,7 +3264,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       }
       state.evtRows = state.evtRows.concat(r.rows || []);
       state.evtOff = state.evtRows.length;
-      $("#evtTotal").textContent = "共 " + num(r.total) + " 条";
+      $("#evtTotal").textContent = "共 " + num(r.total) + " 条" + (r.hidden ? "（保留期外已隐藏 " + num(r.hidden) + " 条，可点「归档更早记录」存入归档库）" : "");
       $("#evtTable").innerHTML = state.evtRows.length ? (
         '<table><thead><tr><th>时间</th><th>事件</th><th>访问者</th><th>IP / UA</th><th>对象/目标</th><th>页面</th><th>地区</th><th>会话</th></tr></thead><tbody>' +
         state.evtRows.map(function (e) {
@@ -3262,6 +3385,31 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   $("#accCsv").addEventListener("click", exportCsv);
   $("#evtKind").addEventListener("change", function () { state.evtKind = this.value; loadEvents(false); });
   $("#evtMore").addEventListener("click", function () { loadEvents(true); });
+  /* ---------- V135：保留期参数 + 归档 ---------- */
+  $("#evtDays").value = String(state.evtDays);
+  $("#evtDays").addEventListener("change", function () {
+    state.evtDays = +this.value || 0;
+    try { localStorage.setItem("sg_evt_days", String(state.evtDays)); } catch (e) {}
+    loadEvents(false);
+  });
+  $("#evtArchive").addEventListener("click", function () {
+    var t = token(); if (!t) return;
+    if (state.archBusy) return;
+    var days = state.evtDays > 0 ? state.evtDays : 7;
+    if (!confirm("将把最近 " + days + " 天之前的事件流水归档到遥测仓 db/evt/archive/（按月合并、按 ts+事件+会话去重），原月文件仅保留保留期内记录，空文件删除。继续？")) return;
+    state.archBusy = true;
+    $("#evtArchStat").textContent = "归档中……（读取月文件 → 合并归档库 → 截减原文件）";
+    call("sg_admin_archive", { p_token: t, p_days: days }).then(function (r) {
+      state.archBusy = false;
+      if (!r) { $("#evtArchStat").textContent = "归档失败：无响应，请检查 PAT 权限后重试"; return; }
+      if (r.ok === false) { $("#evtArchStat").textContent = "归档失败：" + (r.err || "未知错误"); return; }
+      if (!r.archived) { $("#evtArchStat").textContent = "✅ 无需归档：保留期之外没有可归档记录（已检查 " + num(r.files) + " 个月文件）"; return; }
+      var mtxt = (r.months && r.months.length) ? r.months.join("、") : "—";
+      $("#evtArchStat").textContent = "✅ 归档完成：移入归档库 " + num(r.archived) + " 条（" + mtxt + "）；保留期内保留 " + num(r.kept) + " 条；处理月文件 " + num(r.files) + " 个";
+      loadEvents(false);
+      loadOverview();
+    });
+  });
 
   /* ---------- 数据迁移：云库 → GitHub ---------- */
   var migBusy = false;
@@ -3428,6 +3576,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   $("#modeTag").textContent = SAME ? "同源直连" : "跨域中继";
   svcTag();
   if (SAME) { waitCli(); } else { svcTag(); }
+  /* V135: debug handle for regression tests / ops diagnostics */
+  window.__SGADMIN__ = { rpc: call, call1: call1, state: state, gh: GH, loadEvents: loadEvents, loadOverview: loadOverview, token: token, setToken: setToken };
   if (token()) enterApp();
 })();
 </script>
