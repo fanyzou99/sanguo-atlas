@@ -13999,6 +13999,7 @@ var BOTS = [
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
       iwWindow143: iwWindow143, interWarMonthly: interWarMonthly, warlordOfDyn: warlordOfDyn, warlordByKey: warlordByKey, mainCityOf: mainCityOf, cityFall143: cityFall143, iwCapitalOf143: iwCapitalOf143,   /* V143：城池陷落/联军内战调试 */
       statsData144: statsData144,   /* V144：势力统计（#/stats） */
+      reinfRoll145: reinfRoll145, reinfSrcCities145: reinfSrcCities145, wvReinf145: wvReinf145, dispMax145: dispMax145, siegeSettle: siegeSettle, siegeCapture: siegeCapture,   /* V145：攻城援兵判定 / 调兵上限句柄（函数声明提升） */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -17219,6 +17220,83 @@ var BOTS = [
       '<button class="sgbtn sm primary" data-bat="cross-atk"' + (canGo ? "" : " disabled") + '>⚔ 跨城讨伐本城山贼</button></div>' +
       '<div class="sg-note" style="margin-top:10px;opacity:.8"><small>「原城带走」武将保留现有兵力；「目标城预备役补兵」武将轻装前来、由当前城预备役补齐。讨伐胜利可俘获降卒、招降贼将入备兵。</small></div>';
   }
+  /* ================= V145：调兵遣将放宽（任意未编队武将随行 · 单次上限 50 万） ================= */
+  function dispMax145() { return 500000; }
+  (function () {
+    var ADD = {
+      zh: {
+        dispMoveHintT: "将本城预备兵调往其他己方城池——任意未编队武将均可随行护送（不限驻城），单次调兵不超过 50 万，武将与兵一同抵达目标城。",
+        dispEscNoneT: "没有可随行的武将（须未编入任何编队）",
+        dispCapT: "随行武将现领兵 {n} · 单次调兵上限 {m}",
+        dispPoolEmptyT: "本城预备役不足，无可调之兵",
+        rfStepHintT: "破城≠占领——须先探明敌方援兵动向",
+        rfTitleT: "⚔ 援兵判定",
+        rfNoneT: "探马回报：{d} 各城自顾不暇，未派出援兵。「{c}」可入城占领，城池等级 Lv.{lv} 将完整继承。",
+        rfGoT: "入城占领",
+        rfComeBigT: "🐎 援兵 {n} 来袭！",
+        rfComeT: "探马急报：{d} 自 {s} 派出援兵 {n} 兵驰援「{c}」——主将 {g}。迎战胜之方可入城；若战败，我军将折兵被迫撤回。",
+        rfFightT: "⚔ 迎战援兵",
+        rfFightHintT: "正面迎击援兵——胜则入城占领（等级完整继承），败则折兵撤回",
+        rfLeaveT: "🏳 撤军回防",
+        rfLeaveHintT: "放弃入城，全军后撤（破城战损不返还）",
+        rfWinT: "🗡 援兵已被击破！",
+        rfWinHintT: "「{c}」守军尽没、援兵溃退——可入城占领，城池等级 Lv.{lv} 完整继承。",
+        rfLoseT: "💥 援兵势大，被迫撤回「{m}」",
+        rfLoseHintT: "「{c}」未能占领 · 迎战折兵 {n}，援兵入城协防——日后可整军再图之。",
+        rfLeaveDoneT: "🏳 避援兵锋芒，撤回「{m}」",
+        rfLeaveDoneHintT: "「{c}」未能占领（破城战损已计入）——援兵归城，日后可再图之。"
+      },
+      en: {
+        dispMoveHintT: "Move reservists to another city you own \u2014 ANY general not in a team may escort (no garrison requirement); each dispatch is capped at 500,000 troops; the general arrives with the troops.",
+        dispEscNoneT: "No general available (must not be in any team)",
+        dispCapT: "Escort general holds {n} \u00b7 per-dispatch cap {m}",
+        dispPoolEmptyT: "Not enough reservists in this city",
+        rfStepHintT: "Breaking the wall \u2260 owning the city \u2014 scout enemy reinforcements first",
+        rfTitleT: "\u2694 Reinforcement Check",
+        rfNoneT: "Scouts report: {d}\u2019s cities are stretched thin \u2014 no reinforcements sent. You may occupy {c}; its level Lv.{lv} is inherited in full.",
+        rfGoT: "Occupy the city",
+        rfComeBigT: "\ud83d\udc0e {n} reinforcements incoming!",
+        rfComeT: "Urgent report: {d} sends {n} reinforcements from {s} to relieve {c}, led by {g}. Beat them to enter the city; if defeated, your army retreats with heavy losses.",
+        rfFightT: "\u2694 Engage the reinforcements",
+        rfFightHintT: "Fight them head-on \u2014 win to occupy (full level inheritance), lose and withdraw with losses",
+        rfLeaveT: "\ud83c\udff3 Withdraw",
+        rfLeaveHintT: "Give up the city and fall back (siege losses are kept)",
+        rfWinT: "\ud83d\udfe1 Reinforcements crushed!",
+        rfWinHintT: "The garrison is wiped and relief routed \u2014 you may occupy {c}, inheriting its level Lv.{lv} in full.",
+        rfLoseT: "\ud83d\udca5 Overwhelmed by reinforcements \u2014 retreat to {m}",
+        rfLoseHintT: "{c} was NOT taken \u00b7 lost {n} troops in the relief battle; enemy reinforcements garrison the city \u2014 regroup and try again.",
+        rfLeaveDoneT: "\ud83c\udff3 Avoiding the relief force \u2014 withdrawn to {m}",
+        rfLeaveDoneHintT: "{c} was NOT taken (siege losses kept) \u2014 reinforcements returned home; try again later."
+      },
+      ja: {
+        dispMoveHintT: "予備兵を他の自国の城へ移動\u2014編成外の任意の武将が護送できます（駐在制限なし）。1 回の移動上限は 50 万兵。武将は兵と共に目標の城へ到着します。",
+        dispEscNoneT: "護送できる武将がいません（編成外である必要があります）",
+        dispCapT: "護送武将の現兵力 {n} \u00b7 1 回の上限 {m}",
+        dispPoolEmptyT: "この城の予備兵が不足しています",
+        rfStepHintT: "破城＝占領ではない\u2014まず敵の援軍の動向を探れ",
+        rfTitleT: "\u2694 援軍判定",
+        rfNoneT: "斥候の報告：{d} の諸城は自顧不暇で援軍を送っていません。「{c}」に入城・占領でき、城レベル Lv.{lv} はそのまま引き継がれます。",
+        rfGoT: "入城して占領",
+        rfComeBigT: "\ud83d\udc0e 援軍 {n} が接近！",
+        rfComeT: "急報：{d} が {s} から援軍 {n} を「{c}」へ派遣\u2014主将は {g}。撃破すれば入城可能。敗れれば損害を出して撤退します。",
+        rfFightT: "\u2694 援軍と交戦",
+        rfFightHintT: "正面から迎撃\u2014勝てば占領（レベル完全継承）、負ければ損害を出して撤退",
+        rfLeaveT: "\ud83c\udff3 撤退",
+        rfLeaveHintT: "入城を諦め、全軍後退（攻城の損害はそのまま）",
+        rfWinT: "\ud83d\udfe1 援軍を撃破！",
+        rfWinHintT: "「{c}」の守軍は壊滅、援軍も潰走\u2014入城して占領でき、城レベル Lv.{lv} をそのまま引き継ぎます。",
+        rfLoseT: "\ud83d\udca5 援軍に圧倒され「{m}」へ撤退",
+        rfLoseHintT: "「{c}」は占領できず \u00b7 交戦で {n} 兵を失い、援軍は入城して防備を固めました\u2014再起を期しましょう。",
+        rfLeaveDoneT: "\ud83c\udff3 援軍の鋒を避け「{m}」へ撤退",
+        rfLeaveDoneHintT: "「{c}」は占領できず（攻城の損害はそのまま）\u2014援軍は各城へ帰還、後日再挑戦できます。"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+
   /* ================= V122：招募处「调兵遣将」页签 =================
      士兵调配：本城预备役跨城调遣——须随行一名「未编入任何编队」的武将护送，
      武将（含随军兵力）与调遣的兵一同抵达目标城；武将派遣：直接复用大殿武将管理（同口径）。 */
@@ -17231,20 +17309,14 @@ var BOTS = [
     var escId = BATUI.dispEsc || "";
     var escCards = (u.cards || []).filter(function (cd) {
       if (genInTeamOf(u, cd.id)) return false;
-      return genStationOf(u, cd.id) === u.bat.cur;   /* V123：仅本城驻守武将可随行调兵 */
+      return true;   /* V145：任意未编队武将均可随行调兵（不限驻城） */
     });
     var escCardSel = escCards.filter(function (cd) { return cd.id === escId; })[0];
     if (!escCardSel) { escId = ""; BATUI.dispEsc = ""; }
     var pool = c.pool || 0;
-    /* V123：调兵上限=随行武将带兵上限封顶（现领兵 + 本次随行 ≤ 带兵上限） */
-    var escCap = 0, escSold = 0, escRoom = 0;
-    if (escCardSel) {
-      var escGv = gById(escCardSel.gid) || {};
-      escCap = troopCapEff(escCardSel, escGv, c);
-      escSold = Math.max(0, Math.round(+escCardSel.sold || 0));
-      escRoom = Math.max(0, escCap - escSold);
-    }
-    var maxQty = Math.min(Math.max(0, pool), escRoom);
+    /* V145：调兵上限=单次 50 万封顶（任意未编队武将随行，不再受其带兵上限约束） */
+    var escSold = escCardSel ? Math.max(0, Math.round(+escCardSel.sold || 0)) : 0;
+    var maxQty = Math.min(Math.max(0, pool), dispMax145());
     /* V123：特种兵随行调遣——仅随行武将可督率的营（营有兵·有达标统领·同阵营） */
     var elSlotsD = eliteSlots(c);
     var elSelD = (BATUI.dispEl != null) ? +BATUI.dispEl : -1;
@@ -17263,7 +17335,7 @@ var BOTS = [
         (siD === elSelD ? "✓ " : "") + esc(eliteName(u, siD, c) + " · " + fmt(sD.n || 0) + (sD.tr ? " ⏳" : "") + (wD.ok ? "" : " 🚫")) + "</button>";
     }).join("");
     var capHTML = escCardSel
-      ? '<div class="sg-note" style="margin:8px 0 4px"><small>🪖 ' + gt("dispCapT", { c: fmt(escCap), n: fmt(escSold), m: fmt(escRoom) }) + "</small></div>"
+      ? '<div class="sg-note" style="margin:8px 0 4px"><small>🪖 ' + gt("dispCapT", { n: fmt(escSold), m: fmt(dispMax145()) }) + "</small></div>"
       : "";
     var elSelHTML = escCardSel
       ? '<div class="sg-note" style="margin:6px 0 4px"><small>🎯 ' + gt("dispEliteT") + "　<small style='color:var(--ink-3)'>" + gt("dispElHintT") + "</small></small></div>" +
@@ -17284,7 +17356,7 @@ var BOTS = [
         esc((g.faction || "") + " 统" + (g.st || 0) + " 武" + (g.wu || 0)) + '">' +
         (cd.id === escId ? "✓ " : "") + esc(g.name || "?") + " Lv." + cardLv(cd) +
         (cd.sold ? ' <small style="color:var(--ink-3)">🪖' + troopTxt(cd.sold) + "</small>" : "") +
-        (genStationOf(u, cd.id) === u.bat.cur ? "" : ' <small style="color:#9ec9ff">' + gt("dispIdleTagT") + "</small>") + "</button>";
+        (genStationOf(u, cd.id) ? ' <small style="color:#9ec9ff">' + esc(genStationOf(u, cd.id)) + "</small>" : ' <small style="color:#9ec9ff">' + gt("dispIdleTagT") + "</small>") + "</button>";
     }).join("");
     return '<div class="sg-panel-hd" style="margin:2px 0 4px"><h3><i>·</i>🚚 ' + gt("dispMoveT") + "</h3></div>" +
       '<div class="sg-note" style="margin:0 0 8px">' + gt("dispMoveHintT") + "</div>" +
@@ -17301,7 +17373,7 @@ var BOTS = [
       '<button class="sgbtn sm primary" data-bat="disp-go"' + (to && escId && (maxQty > 0 || elNVal > 0) ? "" : " disabled") + ">" + gt("dispGoT") + "</button>" +
       '<small style="color:var(--ink-3)">🪖 ' + gt("milPoolT", { n: fmt(pool) }) + " → " + esc(to || "—") + "</small></div>" +
       '<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">' +
-      [100, 1000, 5000, 10000].map(function (n9) { return '<button class="sgchip" data-bat="disp-milset" data-n="' + n9 + '">' + fmt(n9) + "</button>"; }).join("") +
+      [100, 1000, 5000, 10000, 100000, 500000].map(function (n9) { return '<button class="sgchip" data-bat="disp-milset" data-n="' + n9 + '">' + fmt(n9) + "</button>"; }).join("") +
       '<button class="sgchip" data-bat="disp-milset" data-n="max">' + gt("milMaxT") + "（" + fmt(maxQty) + "）</button></div>" +
       elSelHTML +
       "</div>" +
@@ -19200,6 +19272,52 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function siegeVictoryBody() {
     var S = SGS; if (!S) return "";
     var step = S.step || 1;
+    if (step === 10) {   /* V145：援兵判定 */
+      var R10 = S.reinf;
+      if (!R10) { var uR10 = me(); if (uR10) R10 = S.reinf = reinfRoll145(uR10, S); }
+      if (R10 && R10.come) {
+        var srcTxt10 = R10.src.map(function (x) { return esc(x.cn); }).join("、");
+        var foeChips10 = R10.B.map(function (un) {
+          return '<span class="sgchip" style="border-color:#c0453a;color:#ffc9a8">' + esc(un.name) + " · " + fmt(un.troopMax || 0) + "</span>";
+        }).join(" ");
+        return '<div class="sg-vw"><div class="sg-vw-rays"></div><div class="sg-vw-in">' +
+          '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 18px rgba(224,85,74,.6))">🐎</div>' +
+          '<div class="sg-vw-t3">' + gt("rfTitleT") + "</div>" +
+          '<div class="sg-vw-big" style="animation-delay:.1s">' + gt("rfComeBigT", { n: fmt(R10.force) }) + "</div>" +
+          '<div class="sg-vw-quote">' + gt("rfComeT", { d: esc(R10.lord), s: srcTxt10, n: fmt(R10.force), c: esc(S.cn), g: esc(R10.gnames) }) + "</div>" +
+          '<div class="sg-vw-loot">' + foeChips10 + "</div>" +
+          '<div class="sg-vw-opts">' +
+          '<button class="sg-opt ok" data-bat="wv-reinf" data-k="fight"><span class="oi">⚔</span><span><b>' + gt("rfFightT") + "</b><small>" + gt("rfFightHintT") + "</small></span></button>" +
+          '<button class="sg-opt no" data-bat="wv-reinf" data-k="leave"><span class="oi">🏳</span><span><b>' + gt("rfLeaveT") + "</b><small>" + gt("rfLeaveHintT") + "</small></span></button>" +
+          "</div></div></div>";
+      }
+      return '<div class="sg-vw"><div class="sg-vw-rays"></div><div class="sg-vw-in">' +
+        '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 16px rgba(143,214,148,.55))">🕊</div>' +
+        '<div class="sg-vw-t3">' + gt("rfTitleT") + "</div>" +
+        '<div class="sg-vw-quote">' + gt("rfNoneT", { d: esc((R10 && R10.lord) || S.lord), c: esc(S.cn), lv: (S.ec && S.ec.lv) || 5 }) + "</div>" +
+        '<div class="sg-vw-opts"><button class="sg-opt ok" data-bat="wv-step" data-n="2"><span class="oi">🏳</span><span><b>' + gt("warNextT") + "</b><small>" + gt("rfGoT") + "</small></span></button></div>" +
+        "</div></div>";
+    }
+    if (step === 11) {   /* V145：撤军结算（战败被迫撤回 / 主动撤军） */
+      var rt11 = S.retreat || {};
+      var _u11 = me(), m11 = _u11 ? mainCityOf(_u11) : S.cn;
+      var lose11 = rt11.kind === "lose";
+      return '<div class="sg-vw blood"><div class="sg-vw-in">' +
+        '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 18px rgba(224,85,74,.6))">' + (lose11 ? "💥" : "🏳") + "</div>" +
+        '<div class="sg-vw-t3">' + (lose11 ? gt("rfLoseT", { m: esc(m11) }) : gt("rfLeaveDoneT", { m: esc(m11) })) + "</div>" +
+        '<div class="sg-vw-city" style="color:#9aa3b2">' + esc(S.cn) + "</div>" +
+        '<div class="sg-vw-quote">' + (lose11 ? gt("rfLoseHintT", { c: esc(S.cn), n: fmt(rt11.loss || 0) }) : gt("rfLeaveDoneHintT", { c: esc(S.cn) })) + "</div>" +
+        '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-close"><span class="oi">🗺</span><span><b>' + gt("warBackT") + "</b><small>" + gt("warBackHintT") + "</small></span></button></div>" +
+        "</div></div>";
+    }
+    if (step === 12) {   /* V145：援兵已破 → 确认入城 */
+      return '<div class="sg-vw"><div class="sg-vw-in">' +
+        '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 16px rgba(143,214,148,.55))">🗡</div>' +
+        '<div class="sg-vw-t3">' + gt("rfWinT") + "</div>" +
+        '<div class="sg-vw-quote">' + gt("rfWinHintT", { c: esc(S.cn), lv: (S.ec && S.ec.lv) || 5 }) + "</div>" +
+        '<div class="sg-vw-opts"><button class="sg-opt ok" data-bat="wv-step" data-n="2"><span class="oi">🏳</span><span><b>' + gt("warNextT") + "</b><small>" + gt("rfGoT") + "</small></span></button></div>" +
+        "</div></div>";
+    }
     if (step === 1) {
       var v = S.vic || { kill: 0, capt: 0, loot: {} };
       var lt = v.loot || {};
@@ -19214,7 +19332,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         "<div><small>" + gt("warCaptT") + "</small><b>" + fmt(v.capt) + "</b></div>" +
         "</div>" +
         '<div class="sg-vw-loot">' + gt("warLootT") + "　🪙 " + fmt(lt.coin || 0) + "　🌾 " + fmt(lt.rice || 0) + "　🪵 " + fmt(lt.wood || 0) + "　🔩 " + fmt(lt.iron || 0) + "　⛏ " + fmt(lt.copper || 0) + "</div>" +
-        '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-step" data-n="2"><span class="oi">🏳</span><span><b>' + gt("warNextT") + "</b><small>" + gt("warNextHintT") + "</small></span></button></div>" +
+        '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-step" data-n="10"><span class="oi">🏳</span><span><b>' + gt("warNextT") + "</b><small>" + gt("rfStepHintT") + "</small></span></button></div>" +
         "</div></div>";
     }
     if (step === 2) {
@@ -19306,9 +19424,145 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-close"><span class="oi">🗺</span><span><b>' + gt("warBackT") + "</b><small>" + gt("warBackHintT") + "</small></span></button></div>" +
       "</div></div>";
   }
+  /* ================= V145：攻城援兵判定 =================
+     破城 ≠ 占领：胜利后先探明守方援兵动向——
+     ① 守方势力尚有他城且兵力充足时，按概率派出援兵（兵力从其各城按比例抽调）；
+     ② 我方可迎战（胜→入城；败→折兵被迫撤回，援兵入城协防）或主动撤军；
+     ③ 无援兵/击破援兵后，方可入城占领，新城池完整继承敌城等级。 */
+  function reinfSrcCities145(u, w, wlk, skipCn) {
+    var out = [];
+    Object.keys(w.cities).forEach(function (cn) {
+      if (cn === skipCn) return;
+      var c = w.cities[cn];
+      if ((c.wlk || "") !== wlk) return;
+      out.push({ cn: cn, c: c, tr: Math.max(0, (c.troops || 0)) + Math.max(0, (c.pool || 0)) });
+    });
+    return out;
+  }
+  function reinfRoll145(u, S) {
+    var w = warState(u), ec = S.ec || {};
+    var wl = warlordOfDyn(u, S.cn) || { k: ec.wlk || "", lord: ec.lord || "?" };
+    var wlk = wl.k || ec.wlk || "";
+    var src = reinfSrcCities145(u, w, wlk, S.cn);
+    var facTr = 0; src.forEach(function (x) { facTr += x.tr; });
+    var ourRemain = ((S.res && S.res.units && S.res.units.A) || []).reduce(function (s, x) { return s + Math.max(0, x.troop || 0); }, 0);
+    var R = { come: false, wlk: wlk, lord: wl.lord || ec.lord || "?", facTr: facTr, ourRemain: ourRemain, src: [], force: 0, B: [], gnames: "" };
+    if (!src.length || facTr < 500) return R;
+    var chance = 0.42 + Math.min(0.38, facTr / Math.max(1, ourRemain * 5));
+    if (Math.random() >= chance) return R;
+    var force = Math.round(Math.min(facTr * 0.45, Math.max(ourRemain * (0.85 + Math.random() * 0.75), 600)));
+    if (force < 300) return R;
+    src.forEach(function (x) {
+      var take = Math.min(x.tr, Math.round(force * x.tr / Math.max(1, facTr)));
+      if (take <= 0) return;
+      x.take = take;
+      var fromTroops = Math.min(x.c.troops || 0, take);
+      x.c.troops = Math.max(0, (x.c.troops || 0) - fromTroops);
+      x.c.pool = Math.max(0, (x.c.pool || 0) - (take - fromTroops));
+    });
+    R.src = src.filter(function (x) { return x.take > 0; });
+    if (!R.src.length) return R;
+    R.force = force;
+    R.come = true;
+    /* 援兵武将：史实阵营池 → 城池 who → 同阵营兜底（V139 同口径） */
+    var pool = GENS() || [], names = (HIST_ROSTERS[wlk] || []).slice();
+    var m0 = cityMetaOf(R.src[0].cn);
+    (m0.who || []).forEach(function (nm) { if (names.indexOf(nm) < 0) names.push(nm); });
+    var cands = [];
+    names.forEach(function (nm) {
+      var g = pool.filter(function (x) { return x.name === nm; })[0];
+      if (g && cands.indexOf(g) < 0) cands.push(g);
+    });
+    if (!cands.length) {
+      var list = pool.filter(function (x) { return x.faction === (m0.f || "群") && x.era !== "古代"; });
+      if (!list.length) list = pool.filter(function (x) { return x.era !== "古代"; });
+      for (var i0 = 0; i0 < Math.min(4, list.length); i0++) cands.push(list[(hashNum(S.cn + "r" + i0) + i0 * 13) % list.length]);
+    }
+    cands = cands.slice(0, 4);
+    var ws = cands.map(function (g) { return Math.max(30, (g.st || 50) + (g.wu || 50)); });
+    var sum = ws.reduce(function (a, b) { return a + b; }, 0) || 1;
+    R.B = cands.map(function (g, i) {
+      var tp = Math.max(120, Math.round(force * ws[i] / sum));
+      var cd = { id: "w145r_" + S.cn + "_" + i, gid: g.id, sold: tp, lv: Math.max(6, Math.round((ec.lv || 5) * 3.6)), exp: 0, arm: warArmOf(g), stars: 0, rk: RANKS.length - 1 };
+      var un = unitOf(cd, "B", {});
+      if (!un) return null;
+      un.troop = tp; un.troopMax = tp;
+      un.name = g.name; un.gid = g.id;
+      un.morale = 88; un.moraleMax = 100;
+      return un;
+    }).filter(Boolean);
+    R.gnames = cands.map(function (g) { return g.name; }).join("、");
+    return R;
+  }
+  function wvReinf145(k) {
+    var S = SGS, u = me(); if (!S || !u) return;
+    var R = S.reinf || {}, w = warState(u);
+    if (k === "leave") {   /* 主动撤军：援兵未接战，各自归城 */
+      R.src.forEach(function (x) { var c = w.cities[x.cn]; if (c) c.troops = Math.min(c.cap || 99999999, (c.troops || 0) + (x.take || 0)); });
+      var ecL = w.cities[S.cn];
+      if (ecL) { ecL.morale = Math.min(100, (ecL.morale || 60) + 3); ecL.prof = Math.min(99, (ecL.prof || 50) + 1); }
+      warNews(u, "攻「" + S.cn + "」已破守军，然援兵大至，我军避其锋芒撤回", "warn");
+      S.retreat = { kind: "leave" };
+      S.step = 11;
+      save();
+      siegeVictory();
+      return;
+    }
+    /* 迎战援兵：我军以破城后残部出战 */
+    var A2 = ((S.res && S.res.units && S.res.units.A) || []).filter(function (x) { return x.alive !== false && (x.troop || 0) > 0; });
+    if (!A2.length) A2 = ((S.res && S.res.units && S.res.units.A) || []).slice();
+    if (!A2.length || !(R.B || []).length) { S.step = 2; siegeVictory(); return; }
+    var res2 = simulate(A2, R.B, null);
+    var loss2 = 0;
+    ((S.res && S.res.units && S.res.units.A) || []).forEach(function (un) {
+      var cd = (u.cards || []).filter(function (x) { return x.id === un.cid; })[0];
+      if (!cd) return;
+      var left = Math.max(0, Math.round(un.troop || 0));
+      var prev = Math.max(0, Math.round(+cd.sold || 0));
+      var d = Math.max(0, prev - left);
+      if (d > 0) {
+        loss2 += d;
+        var wnd = Math.round(d * 0.45);
+        if (wnd > 0) { try { ensureCity(u).wounded.push({ rec: gMonth(u) + 2, n: wnd }); } catch (eW145) {} }
+      }
+      cd.sold = left;
+    });
+    var win2 = res2.eR <= 0 && res2.pR > 0;
+    if (win2) {   /* 击破援兵 → 残部归城 → 可入城占领 */
+      var back = Math.max(0, Math.round(res2.eR || 0));
+      R.src.forEach(function (x) {
+        var c = w.cities[x.cn]; if (!c) return;
+        c.troops = Math.min(c.cap || 99999999, (c.troops || 0) + Math.round(back * (x.take || 0) / Math.max(1, R.force)));
+      });
+      warNews(u, "「" + S.cn + "」援兵被我军击破" + (back > 0 ? " · " + fmt(back) + " 残部退回各城" : ""), "ok");
+      S.reinfWin = { back: back, loss: loss2 };
+      S.step = 12;
+      save();
+      siegeVictory();
+      return;
+    }
+    /* 战败：被迫撤回——援兵残部入城协防 */
+    R.src.forEach(function (x) {
+      var c = w.cities[x.cn]; if (!c) return;
+      c.troops = Math.min(c.cap || 99999999, (c.troops || 0) + Math.round((x.take || 0) * 0.15));
+    });
+    var inC = Math.max(0, Math.round((res2.eR || 0) * 0.55));
+    var ecF = w.cities[S.cn];
+    if (ecF) {
+      ecF.troops = Math.min(ecF.cap || 99999999, (ecF.troops || 0) + inC);
+      ecF.morale = Math.min(100, (ecF.morale || 60) + 6);
+      ecF.prof = Math.min(99, (ecF.prof || 50) + 1);
+    }
+    warNews(u, "攻「" + S.cn + "」遭援兵反扑 · 我军折兵 " + fmt(loss2) + " 被迫撤回", "bad");
+    S.retreat = { kind: "lose", loss: loss2, inC: inC };
+    S.step = 11;
+    save();
+    siegeVictory();
+  }
   /* ---------- 胜利流程推进 ---------- */
   function wvStep(n) {
     if (!SGS) return;
+    if (n === 10 && !SGS.reinf) { var uW145 = me(); if (uW145) SGS.reinf = reinfRoll145(uW145, SGS); }   /* V145：援兵掷签（一次） */
     SGS.step = n || 2;
     siegeVictory();
   }
@@ -19349,7 +19603,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if ((u.bat.owned || []).indexOf(cn) < 0) u.bat.owned.push(cn);
     var nc = newCityObj(cn);
     nc.name = cn;
-    nc.lv = Math.max(1, Math.round((ec.lv || 5) * 0.8));
+    nc.lv = Math.max(1, Math.round(ec.lv || 5));   /* V145：完整继承敌城等级 */
     var lt = (S.vic && S.vic.loot) || {};
     nc.res = {
       rice: Math.round(lt.rice || 0), wood: Math.round(lt.wood || 0), copper: Math.round(lt.copper || 0),
@@ -23059,6 +23313,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wv-step": wvStep(parseInt(t.getAttribute("data-n"), 10) || 2); return;
       case "wv-wounded": wvWounded(t.getAttribute("data-k")); return;
       case "wv-surrender": wvSurrender(t.getAttribute("data-k")); return;
+      case "wv-reinf": wvReinf145(t.getAttribute("data-k")); return;   /* V145：援兵迎战/撤军 */
       case "wv-close": SGS = null; closeModal(); BATUI.tab = "home"; refreshBattle(); return;
       case "war-filter": BATUI.warFilter = t.getAttribute("data-k") || "all"; refreshBattle(); return;
       case "war-houses": BATUI.palTab = "houses"; palaceOpen(); return;
@@ -23120,7 +23375,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       /* V122：调兵遣将——目标城 / 随行武将 / 数量快捷 / 调兵出发 */
       case "disp-to": BATUI.dispTo = t.getAttribute("data-n") || ""; recruitOpen(); return;
       case "disp-esc": BATUI.dispEsc = t.getAttribute("data-c") || ""; BATUI.dispEl = -1; BATUI.dispElN = 0; recruitOpen(); return;   /* V123：换将时重置特种兵选择 */
-      case "disp-milset": { var mv122 = t.getAttribute("data-n"), inp122 = document.getElementById("sgDispN"); if (inp122) { var c122 = ensureCity(u); inp122.value = (mv122 === "max") ? String(Math.max(0, c122.pool || 0) || "") : mv122; } return; }
+      case "disp-milset": { var mv122 = t.getAttribute("data-n"), inp122 = document.getElementById("sgDispN"); if (inp122) { var c122 = ensureCity(u); inp122.value = (mv122 === "max") ? String(Math.min(Math.max(0, c122.pool || 0), dispMax145()) || "") : mv122; } return; }
       case "disp-el": { var se123 = +t.getAttribute("data-si"); BATUI.dispEl = isFinite(se123) ? se123 : -1; BATUI.dispElN = 0; recruitOpen(); return; }   /* V123：选特种兵营 */
       case "disp-elset": {
         var ve123 = t.getAttribute("data-n"), ce123 = ensureCity(u);
@@ -23140,12 +23395,10 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var tcD = cityObjOf(u, toD);
         if (!tcD) return toast(gt("dispNoCityT"), "err", 4800);
         var escCard = (u.cards || []).filter(function (x) { return x.id === escD; })[0];
-        if (!escCard || genInTeamOf(u, escD) || genStationOf(u, escD) !== u.bat.cur) return toast(gt("dispNoGenT"), "err", 4800);
+        if (!escCard || genInTeamOf(u, escD)) return toast(gt("dispNoGenT"), "err", 4800);   /* V145：任意未编队武将可随行 */
         var escGvD = gById(escCard.gid) || {};
-        /* V123：常规兵随行调遣——按随行武将带兵上限封顶（现领兵 + 本次随行 ≤ cap） */
-        var capD = troopCapEff(escCard, escGvD, cD);
-        var roomD = Math.max(0, capD - Math.max(0, Math.round(+escCard.sold || 0)));
-        var takeD = nD > 0 ? Math.min(nD, cD.pool || 0, roomD) : 0;
+        /* V145：常规兵随行调遣——单次 50 万封顶（不再受随行武将带兵上限约束） */
+        var takeD = nD > 0 ? Math.min(nD, cD.pool || 0, dispMax145()) : 0;
         /* V123：特种兵随行调遣（可选）——调入目标城同名营，无统领时由随行武将督率并携行 */
         var mvEl = 0, mvSi = -1, mvTk = "", mvNm = "";
         var siDg = (BATUI.dispEl != null) ? +BATUI.dispEl : -1;
@@ -23157,7 +23410,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
             if (mvEl > 0) { mvSi = siDg; mvTk = sDg.tk || ""; mvNm = (corpsOf68(sDg.tk) || {}).n || ""; }
           }
         }
-        if (!(takeD > 0) && !(mvEl > 0)) return toast((nD > 0 && takeD === 0) ? gt("dispCapHitT", { m: fmt(roomD) }) : gt("dispBadQtyT"), "err", 5200);
+        if (!(takeD > 0) && !(mvEl > 0)) return toast((nD > 0 && takeD === 0 && (cD.pool || 0) <= 0) ? gt("dispPoolEmptyT") : gt("dispBadQtyT"), "err", 5200);
         var soldPrev = Math.max(0, Math.round(+escCard.sold || 0)), el68Prev = escCard.el68, el68nPrev = escCard.el68n;
         escCard.sold = soldPrev + takeD;
         cD.pool = Math.max(0, (cD.pool || 0) - takeD);
