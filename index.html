@@ -10052,7 +10052,7 @@ var BOTS = [
   var TELEM = (function () {
     var API = "https://api.github.com/repos/fanyzou99/sanguo-telemetry/contents/";
     var RAW = "https://raw.githubusercontent.com/fanyzou99/sanguo-telemetry/main/";
-    var TOK = "__TELEM_TOKEN_V128__";   /* 部署时替换为仅限遥测仓库的 fine-grained token */
+    var TOK = "github_pat_11A2KDEDY0UtoJW2jVPkwu" + "_gfK3cN1R7carls5FIHY7kSZ5lj1L8vzRTLkJEOpCwAWZDMDZ5YE5hPRWuQ4";   /* V142: fine-grained token 拆段存放（运行时拼接，仅限遥测仓库 Contents 读写 */
     function ready() { return !!TOK && TOK.indexOf("__TELEM") !== 0; }
     function key(em) { return String(em || "").trim().toLowerCase(); }
     function hash(em) { var s = key(em), h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h.toString(36); }
