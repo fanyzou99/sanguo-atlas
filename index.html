@@ -12398,6 +12398,7 @@ var BOTS = [
 /* V139: 敌对势力史实阵容（HIST_ROSTERS）+ 城池扩容自发展（V146 起上限 Lv24/×2.2/月增速↑）+ 势力总兵力分档上限（V146：FAC_TROOP_CAPS，袁绍 500 万）+ 联军按玩家战力封顶 */
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
+/* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
       var lead = eliteLeaderOf(u, s);
       var leadOK137 = !!(lead && eliteLeadOK(lead));
       if (un.elite) return;   /* 一将只带一营 */
@@ -14010,6 +14011,7 @@ var BOTS = [
       statsData144: statsData144,   /* V144：势力统计（#/stats） */
       reinfRoll145: reinfRoll145, reinfSrcCities145: reinfSrcCities145, wvReinf145: wvReinf145, dispMax145: dispMax145, siegeSettle: siegeSettle, siegeCapture: siegeCapture,   /* V145：攻城援兵判定 / 调兵上限句柄（函数声明提升） */
       facCapOf: facCapOf, facCaps146: function () { return FAC_TROOP_CAPS; }, facCityMult146: function () { return FAC_CITY_MULT; }, warCityCap: warCityCap, eqPoolOf: eqPoolOf, eqNamePools146: function () { return EQ_NAME_POOLS; }, mtNames146: function () { return MT_NAMES; }, mkEquip: mkEquip,   /* V146：分势力兵力上限 / 具名装备调试 */
+      an147Init: an147Init, facSummary147: facSummary147, an147Facs: an147Facs, annexConquer147: annexConquer147, bigBattle147: bigBattle147, annexTick147: annexTick147, iwCycle147: function () { return IW_CYCLE; }, annexMinFacs147: function () { return ANNEX_MIN_FACS; }, an147State: function (uu) { var _w = warState(uu); return _w.an147 || null; },   /* V147：兼并引擎调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -18109,13 +18111,13 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     sunce:      ["孙策", "周瑜", "太史慈", "甘宁", "周泰", "黄盖", "程普", "韩当", "凌统", "鲁肃"],
     zhangyang:  ["张杨"]
   };
-  var FAC_TROOP_CAP = 1000000;   /* V139：势力总兵力上限（troops+pool+wounded），V146 起为分档缺省值 */
-  /* V146：分势力总兵力上限——袁绍 500 万，其余按体量递增（未列入者回落 FAC_TROOP_CAP） */
+  var FAC_TROOP_CAP = 300000;   /* V147：均衡模型缺省上限（30 万） */
+  /* V147：均衡分档总兵力上限——袁绍 100 万、曹操 80 万、孙策/刘表 60 万……其余几十万（未列入者回落 30 万） */
   var FAC_TROOP_CAPS = {
-    yuanshao: 5000000, caocao: 3800000, sunce: 3000000, liubiao: 3000000,
-    liuzhang: 2400000, mateng: 2400000, yuanshu: 2000000, lvbu: 2000000,
-    gongsunzan: 1500000, lijue: 1200000, zhanglu: 1200000, zhangxiu: 1200000,
-    gongsundu: 1000000, shixie: 1000000, zhangyang: 1000000, tadun: 1000000
+    yuanshao: 1000000, caocao: 800000, sunce: 600000, liubiao: 600000,
+    liuzhang: 500000, mateng: 500000, yuanshu: 450000, lvbu: 450000,
+    gongsunzan: 400000, lijue: 350000, zhanglu: 350000, zhangxiu: 350000,
+    gongsundu: 300000, shixie: 300000, zhangyang: 300000, tadun: 300000
   };
   function facCapOf(wlk) { return FAC_TROOP_CAPS[wlk] || FAC_TROOP_CAP; }
   var _CITYMETA = null;
@@ -18144,8 +18146,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   }
   /* V146：大势力城市扩容系数——袁绍 ×4.0 / 曹操 ×3.2 / 孙策·刘表 ×2.8 / 其余大势力 ×2.4（仅敌方城生效） */
   var FAC_CITY_MULT = {
-    yuanshao: 4.0, caocao: 3.2, sunce: 2.8, liubiao: 2.8,
-    liuzhang: 2.4, mateng: 2.4, yuanshu: 2.4, lvbu: 2.4
+    yuanshao: 2.4, caocao: 2.2, sunce: 2.0, liubiao: 2.0,
+    liuzhang: 1.8, mateng: 1.8, yuanshu: 1.8, lvbu: 1.8
   };
   function warCityCap(c) {
     var m = cityMetaOf(c.cn), pop = m.pop || 10;
@@ -18237,6 +18239,45 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* V147：兼并战役三语词条 */
+  (function () {
+    var ADD = {
+      zh: {
+        an147StartT: "🔥 {y}年大战役开幕：诸侯合纵连横——A攻B、C袭其后，兼并天下自此而始！",
+        an147CityT: "⚔ {a} 联军攻陷「{t}」，{d} 失城退兵！",
+        an147RetreatT: "🛡 {a} 强攻「{t}」不下，折损 {n} 兵而退",
+        an147RaidT: "🎯 {c} 趁 {a} 主力外出，偷袭夺下其城「{t}」！",
+        an147RaidFailT: "🎯 {c} 偷袭 {a} 的「{t}」未果，退兵",
+        an147PlayerT: "🔥 我方「{t}」被 {a} 攻陷！守将携伤兵退保「{m}」",
+        an147DoneT: "🏁 {a}势力已被{b}势力完全击败，{l}君主已身亡，相关武将和士兵归降。{b}势力 人口达到：{p}；总兵力达到：{t}；总粮食：{g}",
+        an147SurrenderT: "🤝 {a} 麾下武将 {g} 归降 {b}"
+      },
+      en: {
+        an147StartT: "🔥 The Great Campaign of {y} begins: alliances shift — A strikes B while C raids its rear — the annexation of the realm starts now!",
+        an147CityT: "⚔ {a}’s coalition has taken {t}; {d} loses the city!",
+        an147RetreatT: "🛡 {a}’s assault on {t} fails, losing {n} troops",
+        an147RaidT: "🎯 {c} strikes while {a}’s main force is away, seizing {t}!",
+        an147RaidFailT: "🎯 {c}’s raid on {a}’s {t} fails; it withdraws",
+        an147PlayerT: "🔥 Our city {t} has fallen to {a}! Defenders fall back with their wounded to {m}",
+        an147DoneT: "🏁 {a} has been utterly defeated by {b}; Lord {l} has fallen, and his generals and soldiers have surrendered. {b} now has Population: {p}; Total troops: {t}; Total grain: {g}",
+        an147SurrenderT: "🤝 {a}’s generals {g} have surrendered to {b}"
+      },
+      ja: {
+        an147StartT: "🔥 {y}年の大戦役開幕：諸侯が縦横し、AがBを攻めCがその後を襲う——天下併合がここから始まる！",
+        an147CityT: "⚔ {a} 連合軍が「{t}」を陥落、{d} は城を失った！",
+        an147RetreatT: "🛡 {a} は「{t}」を落とせず、{n} 兵を失って退いた",
+        an147RaidT: "🎯 {c} は {a} の主力が出た隙に「{t}」を強奪した！",
+        an147RaidFailT: "🎯 {c} の {a} 領「{t}」襲撃は失敗し退いた",
+        an147PlayerT: "🔥 我が城「{t}」が {a} に陥落！守将は傷兵を率いて「{m}」へ退いた",
+        an147DoneT: "🏁 {a}勢力は{b}勢力に完全に敗れ、{l}君主は戦死、武将と兵士は降伏した。{b}勢力 人口：{p}；総兵力：{t}；総食糧：{g}",
+        an147SurrenderT: "🤝 {a} の武将 {g} が {b} に降伏した"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   function warlordByKey(k) {
     for (var i = 0; i < WARLORDS.length; i++) if (WARLORDS[i].k === k) return WARLORDS[i];
     return null;
@@ -18254,7 +18295,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     return warlordOf(cn);
   }
   /* V143：4 年周期联军内战窗口——周期年（(y-184)%4==0）7-12 月 + 次年 1 月 */
-  var IW_Y0 = 184, IW_CYCLE = 4, IW_CAP_DEF = 2.2;
+  var IW_Y0 = 184, IW_CYCLE = 3, IW_CAP_DEF = 2.2;   /* V147：大战役周期 4→3 年 */
   function iwWindow143(d) {
     var cyc = (((d.y - IW_Y0) % IW_CYCLE) + IW_CYCLE) % IW_CYCLE === 0;
     if (cyc && d.mo >= 7) return 1;
@@ -18366,6 +18407,188 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     }
     return 1;
   }
+  /* ================= V147：势力兼并 · 均衡战役模型 =================
+     ① 3 年周期大战役（IW_CYCLE=3），窗口内每月有多场战役推进；
+     ② 联盟攻伐（A+B 攻 C）+ 第三方偷袭（A 攻 B 时 D 趁虚袭 A）——相互制衡；
+     ③ 兼并需 3-5 年：多场战役逐城蚕食，守方城池尽失才被正式兼并；
+     ④ 兼并完成：君主身亡、武将归降、人口/兵力/粮食并入攻方 + 公共频道播报；
+     ⑤ 收敛至 4 组势力后停止灭国（保留均衡残局，仅骚扰）；
+     ⑥ 我方非主城亦可被 NPC 攻陷，武将携伤兵逃回主城（cityFall143）。 */
+  var ANNEX_MIN_FACS = 4;   /* V147：现存 NPC 势力 ≤4 时不再灭国兼并 */
+  function an147Init(w) {
+    if (!w.an147) w.an147 = { prog: {}, fallen: {}, surrender: [], raids: 0, battles: 0 };
+    return w.an147;
+  }
+  /* V147：势力汇总（人口万 / 总兵力 / 粮储）——用于兼并播报 */
+  function facSummary147(w, k) {
+    var pop = 0, troops = 0, grain = 0;
+    Object.keys(w.cities).forEach(function (cn) {
+      var c = w.cities[cn]; if (!c || c.wlk !== k) return;
+      var m = cityMetaOf(cn), p = m.pop || 10;
+      pop += p;
+      troops += (c.troops || 0) + (c.pool || 0) + (c.wounded || 0);
+      grain += Math.round(p * 9000 + (c.lv || 5) * 4000);   /* 静态粮储估算 */
+    });
+    return { pop: Math.round(pop), troops: troops, grain: grain };
+  }
+  /* V147：现存 NPC 势力分组（按实际归属 wlk） */
+  function an147Facs(w) {
+    var facs = {};
+    Object.keys(w.cities).forEach(function (cn) {
+      var c = w.cities[cn]; if (!c || !c.wlk) return;
+      var F = facs[c.wlk] || (facs[c.wlk] = { k: c.wlk, lord: c.lord || (warlordByKey(c.wlk) || {}).lord || "?", cities: [], troops: 0 });
+      F.cities.push(cn); F.troops += (c.troops || 0) + (c.pool || 0);
+    });
+    return facs;
+  }
+  /* V147：灭国兼并结算——守方余城全归攻方，君主身亡·武将归降·人口兵力粮食播报 */
+  function annexConquer147(u, w, defK, atkK) {
+    if (!defK || !atkK || defK === atkK) return null;
+    var A = an147Init(w);
+    if (A.fallen[defK]) return null;                       /* 幂等 */
+    var facs = an147Facs(w);
+    var D = facs[defK], K = facs[atkK] || { lord: (warlordByKey(atkK) || {}).lord || "?" };
+    if (!D || !D.cities.length) return null;
+    var dLord = D.lord, kLord = K.lord;
+    var dGenes = (HIST_ROSTERS[defK] || []).slice();
+    var wl = warlordByKey(atkK);
+    /* 余城全部易主；残兵 45% / 预备役 40% 归降留存 */
+    D.cities.forEach(function (cn) {
+      var c = w.cities[cn];
+      c.wlk = atkK; if (wl) { c.lord = wl.lord; c.color = wl.color; }
+      c.troops = Math.round((c.troops || 0) * 0.45);
+      c.pool = Math.round((c.pool || 0) * 0.4);
+      c.wounded = 0; c.morale = Math.max(32, (c.morale || 60) - 10);
+    });
+    var after = facSummary147(w, atkK);
+    A.fallen[defK] = { by: atkK, gm: w.gm, lord: dLord, gens: dGenes };
+    dGenes.forEach(function (nm) { if (A.surrender.indexOf(nm) < 0) A.surrender.push(nm); });
+    var msg = gt("an147DoneT", { a: dLord, b: kLord, l: dLord,
+      p: fmt(after.pop) + "万", t: fmt(after.troops), g: fmt(after.grain) });
+    warNews(u, msg, "err");
+    try { toast(msg, "err", 9000); } catch (eA147t) {}
+    if (dGenes.length) {
+      try { warNews(u, gt("an147SurrenderT", { a: dLord, g: dGenes.join("、"), b: kLord }), "warn"); } catch (eA147g) {}
+    }
+    return { def: defK, by: atkK, lord: dLord, gens: dGenes,
+      pop: after.pop, troops: after.troops, grain: after.grain, cities: D.cities.length };
+  }
+  /* V147：一次大战役——联盟攻守 + 第三方偷袭 + 逐城蚕食 + 玩家城可被攻 */
+  function bigBattle147(u, w, gm) {
+    var A = an147Init(w), facs = an147Facs(w);
+    var ks = Object.keys(facs).filter(function (k) { return facs[k].cities.length && !A.fallen[k]; });
+    if (ks.length < 2) return null;
+    A.battles++;
+    var canAnnex = ks.length > ANNEX_MIN_FACS;   /* 收敛至下限后只骚扰不灭国 */
+    ks.sort(function () { return Math.random() - 0.5; });
+    var nAtk = (ks.length >= 4 && Math.random() < 0.5) ? 2 : 1;   /* A+B 联盟攻 C */
+    var atks = ks.slice(0, nAtk);
+    var defs = ks.slice(nAtk).filter(function (k) { return canAnnex || facs[k].cities.length > 1; }).sort(function (a, b) {
+      return facs[a].cities.length - facs[b].cities.length || facs[a].troops - facs[b].troops;   /* 强凌弱推进收敛；达下限则跳过仅剩 1 城者，锁住 3-4 组残局 */
+    });
+    var defK = defs[0];
+    if (!defK) return null;
+    /* 攻方抽兵 */
+    var force = 0, picks = [];
+    atks.forEach(function (k) {
+      var F = facs[k], take = Math.round(F.troops * (0.3 + Math.random() * 0.2));
+      if (take < 1500) take = Math.min(F.troops, 1800);
+      force += Math.max(0, take); picks.push({ k: k, lord: F.lord, take: Math.max(0, take) });
+    });
+    if (force < 1200) return null;
+    picks.forEach(function (p) {
+      var F = facs[p.k];
+      F.cities.forEach(function (cn) {
+        var c = w.cities[cn];
+        c.troops = Math.max(0, (c.troops || 0) - Math.round(p.take * ((c.troops || 0) / Math.max(1, F.troops))));
+      });
+    });
+    var aNames = picks.map(function (p) { return p.lord; }).join("、");
+    var outcome = { atks: atks, def: defK, fall: false, annex: null, raid: null, playerFall: null };
+    /* —— 玩家非主城可被 NPC 攻陷（武将逃回） —— */
+    var owned = (u.bat.owned || []).filter(function (cn) { return cn !== mainCityOf(u); });
+    if (owned.length && Math.random() < 0.3) {
+      var pcn = owned[Math.floor(Math.random() * owned.length)];
+      var pc = cityObjOf(u, pcn);
+      var pPow = 0; try { pPow = warSquadPower(u).power || 9000; } catch (eP147) {}
+      var pDef = (coalDefForce(u, pcn).sold + ((pc && pc.pool) || 0) * 0.35) * wallDefMul(u, pcn) * (0.85 + Math.random() * 0.3);
+      var pAtk = Math.min(force, Math.max(9000, Math.round(pPow * 1.3))) * (0.9 + Math.random() * 0.3);
+      if (pAtk > pDef * 1.12) {
+        var fr = cityFall143(u, pcn, atks[0]);
+        outcome.playerFall = { cn: pcn, fled: fr && fr.fled, main: fr && fr.main };
+        warNews(u, gt("an147PlayerT", { t: pcn, a: aNames, m: (fr && fr.main) || mainCityOf(u) }), "err");
+      }
+      return outcome;   /* 本轮攻玩家城，跳过 NPC 城结算 */
+    }
+    /* —— 守方目标城：优先非主城 —— */
+    var capCn = iwCapitalOf143(u, w, defK);
+    var cand = facs[defK].cities.filter(function (cn) { return cn !== capCn; });
+    var target = cand.length ? cand[Math.floor(Math.random() * cand.length)] : facs[defK].cities[0];
+    var tc = w.cities[target];
+    var isCap = target === capCn;
+    var defP = ((tc.troops || 0) * 0.55 + (tc.pool || 0) * 0.35) * (1 + (tc.wall || 0) * WALL_DEF_PER_LV) * (isCap ? IW_CAP_DEF : 1) * (0.85 + Math.random() * 0.3);
+    var atkP = force * (0.85 + Math.random() * 0.3);
+    outcome.target = target;
+    if (atkP > defP * (canAnnex ? 1.05 : 1.3)) {
+      var awl = warlordByKey(atks[0]) || { lord: picks[0].lord, color: "#888", k: atks[0] };
+      var dLordOld = tc.lord;
+      tc.lord = awl.lord; tc.wlk = awl.k; tc.color = awl.color;
+      tc.troops = Math.round((tc.troops || 0) * 0.4); tc.pool = Math.round((tc.pool || 0) * 0.35);
+      tc.wounded = 0; tc.morale = Math.max(30, (tc.morale || 60) - 12);
+      outcome.fall = true;
+      warNews(u, gt("an147CityT", { a: aNames, t: target, d: dLordOld }), "err");
+      var rest = an147Facs(w)[defK];
+      if (canAnnex && (!rest || !rest.cities.length)) outcome.annex = annexConquer147(u, w, defK, atks[0]);
+    } else {
+      var loss = Math.round(force * (0.18 + Math.random() * 0.18));
+      picks.forEach(function (p) {
+        var F = facs[p.k];
+        F.cities.forEach(function (cn) {
+          var c = w.cities[cn]; if (!c) return;
+          c.troops = Math.min(c.cap || 99999999, (c.troops || 0) + Math.round((p.take - loss / picks.length) * ((c.troops || 0) / Math.max(1, F.troops))));
+        });
+      });
+      warNews(u, gt("an147RetreatT", { a: aNames, t: target, n: fmt(loss) }), "warn");
+    }
+    /* —— 第三方偷袭：A 攻 B 时 D 趁 A 主力外出袭其城（均衡制衡） —— */
+    if (Math.random() < 0.45) {
+      var others = ks.filter(function (k) { return atks.indexOf(k) < 0 && k !== defK && !A.fallen[k]; });
+      if (others.length) {
+        var dK = others[Math.floor(Math.random() * others.length)];
+        var Df = an147Facs(w)[dK];
+        if (Df && Df.cities.length) {
+          var aCap = iwCapitalOf143(u, w, atks[0]);
+          var af = an147Facs(w)[atks[0]];
+          var aCand = af ? af.cities.filter(function (cn) { return cn !== aCap; }) : [];
+          var rt = aCand.length ? aCand[Math.floor(Math.random() * aCand.length)] : null;
+          if (rt) {
+            var rc = w.cities[rt], rTake = Math.round(Df.troops * 0.25) * (0.9 + Math.random() * 0.3);
+            var rDef = ((rc.troops || 0) * 0.5 + (rc.pool || 0) * 0.3) * (1 + (rc.wall || 0) * WALL_DEF_PER_LV) * (0.85 + Math.random() * 0.3);
+            var dLordR = (warlordByKey(dK) || {}).lord || Df.lord;
+            A.raids++;
+            if (rTake > rDef * 1.05) {
+              var dwl = warlordByKey(dK);
+              rc.wlk = dK; if (dwl) { rc.lord = dwl.lord; rc.color = dwl.color; }
+              rc.troops = Math.round((rc.troops || 0) * 0.45); rc.pool = Math.round((rc.pool || 0) * 0.4); rc.wounded = 0;
+              warNews(u, gt("an147RaidT", { c: dLordR, t: rt, a: picks[0].lord }), "err");
+              outcome.raid = { by: dK, target: rt, fall: true };
+            } else {
+              warNews(u, gt("an147RaidFailT", { c: dLordR, t: rt, a: picks[0].lord }), "warn");
+              outcome.raid = { by: dK, target: rt, fall: false };
+            }
+          }
+        }
+      }
+    }
+    return outcome;
+  }
+  /* V147：月度调度——大战役窗口内约半数月份触发一场战役 */
+  function annexTick147(u, w, gm) {
+    var d = gameDate(gm);
+    if (!iwWindow143(d)) return null;
+    if (Math.random() > 0.5) return null;
+    try { return bigBattle147(u, w, gm); } catch (eAn147) { return null; }
+  }
   /* V143：玩家城池陷落——武将携伤兵退保主城，城归攻方军阀 */
   function cityFall143(u, cn, captorK) {
     var b = u.bat, w = warState(u);
@@ -18437,8 +18660,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         if (c.dev >= 5 && c.lv < 24) { c.dev = 0; c.lv++; c.cap = warCityCap(c); c.wall = Math.max(c.wall || 0, Math.round(c.lv * 0.8)); }   /* V146：升级提速（7→5 月/级）+ 等级上限 20→24 */
         if (c.wall == null) c.wall = Math.max(1, Math.round((c.lv || 5) * 0.8));   /* V129：旧档敌城补城墙字段 */
       });
-      /* V143：4 年周期联军内战（7 月—次年 1 月），消息入公共频道 */
+      /* V143：内战周期联军内战（7 月—次年 1 月），消息入公共频道 */
       try { interWarMonthly(u, w, (from === gm) ? gm : from + s + 1); } catch (eIW143) {}
+      /* V147：大战役/均衡兼并引擎（3 年周期，逐城蚕食 → 灭国播报） */
+      try { annexTick147(u, w, (from === gm) ? gm : from + s + 1); } catch (eAn147Hook) {}
     }
     return housePay(u, steps);
   }
