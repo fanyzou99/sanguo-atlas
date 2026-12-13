@@ -12399,6 +12399,7 @@ var BOTS = [
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
+/* V154: 诸侯专挑弱势力之城偷袭 + 投入约三倍兵力才进犯（倍率后台 military.atkMult 可配） */
 /* V153: 势力联合进犯更频繁 + 敌方名将出阵特技大量杀伤我军 + 攻城不克可撤至他城城外扎营 */
 /* V152: 兵弱城池更易挨打/被反向占领——攻击目标按守备脆弱度加权挑选 + 弱城陷落门槛下调（主城保护不变） */
 /* V151: 一键补兵按队伍人数分档配比(3将4:3:3 / 5将4:1.5:1.5:1.5:1.5 / 7将4:1×6) + 优先保留特种兵 + 后台军事模型可配 */
@@ -13411,6 +13412,79 @@ var BOTS = [
     if (isCap) return 1;         /* 主城保护：不打折 */
     return 1 - V152_FALL * weakFrac152(c, w);
   }
+  /* ================= V154：诸侯专挑弱势力 · 以约三倍兵力进犯 =================
+     ① cityGuard154：目标城当前兵力（驻军 + 预备役折算）——门槛基准；
+     ② facMight154：势力总兵力，用于「势力比较弱」判定（越弱越优先被偷袭）；
+     ③ preyScore154：目标权重 = 城池脆弱度(V152) × 势力弱权重 × 三倍可达权重；
+     ④ atkNeed154 / canAtk154：所需兵力 = 守军 × 倍率（默认 3，后台 military.atkMult，1~8）；
+     ⑤ pickPrey154：按权重轮盘挑目标（弱势力 + 守备薄 + 能凑够倍数者优先）；
+     ⑥ boost154：攻方动员量向「目标城守军 × 倍率」靠拢，凑不够则按各家上限抽满。 */
+  var V154_MULT = 3;            /* 默认进犯兵力倍率 */
+  function atkMult154() {
+    try { var v154m = Number(MIL && MIL.atkMult); if (isFinite(v154m) && v154m >= 1 && v154m <= 8) return v154m; } catch (e154m) {}
+    return V154_MULT;
+  }
+  function cityGuard154(c) {
+    if (!c) return 0;
+    return Math.max(1, (c.troops || 0) + (c.pool || 0) * 0.35);
+  }
+  function atkNeed154(c, w, getCity) {
+    return Math.round(cityGuard154(c) * atkMult154());
+  }
+  function canAtk154(force, c, w, getCity) {
+    return force >= atkNeed154(c, w, getCity);
+  }
+  function facMight154(w, wlk) {
+    if (!w || !w.cities || !wlk) return 0;
+    var t154 = 0;
+    Object.keys(w.cities).forEach(function (cn154) {
+      var c154 = w.cities[cn154];
+      if (c154 && (c154.wlk || c154.lord) === wlk) t154 += (c154.troops || 0) + (c154.pool || 0);
+    });
+    return t154;
+  }
+  function preyScore154(c, force, w) {
+    if (!c) return 0.01;
+    var base154 = weakWeight152(c, w);                         /* 城池守备越空虚权重越高（V152） */
+    var wlk154 = c.wlk || c.lord;
+    var fm154 = wlk154 ? facMight154(w, wlk154) : 0;
+    var facWeak154 = fm154 > 0 ? Math.pow(Math.max(1, Math.min(8, 1 + 500000 / Math.max(100000, fm154))), 2) : 4;  /* 势力总兵力越小越优先（平方放大区分度，弱势力明显更高） */
+    var need154 = atkNeed154(c, w, null);
+    var reach154 = force == null ? 1 : (force >= need154 ? 3 : 0.25);                              /* 兵力达倍数者优先，未达者大幅降权 */
+    return Math.max(0.01, base154 * facWeak154 * reach154);
+  }
+  function pickPrey154(cands, force, w, exclude, getCity) {
+    if (!cands || !cands.length) return null;
+    var pool154 = cands.filter(function (cn154) { return cn154 !== exclude; });
+    if (!pool154.length) pool154 = cands.slice();
+    var gc154 = getCity || function (cn154) { return w && w.cities ? w.cities[cn154] : null; };
+    var tot154 = 0, ws154 = pool154.map(function (cn154) {
+      var wt154 = preyScore154(gc154(cn154), force, w);
+      tot154 += wt154; return wt154;
+    });
+    var r154 = Math.random() * tot154, acc154 = 0;
+    for (var i154 = 0; i154 < pool154.length; i154++) {
+      acc154 += ws154[i154];
+      if (r154 <= acc154) return pool154[i154];
+    }
+    return pool154[pool154.length - 1];
+  }
+  /* 动员量向「目标城守军 × 倍率」靠拢：缺口按各家现有 take 比例从各自余量分摊（cap154 为各家动员上限）；
+     不直接扣城池兵力——后续统一按 pm.take 回写抽兵，保持原账务一致。 */
+  function boost154(force, c, w, picked) {
+    if (!c || !picked || !picked.length) return force;
+    var need154 = atkNeed154(c, w, null);
+    if (force >= need154) return force;
+    var avail154 = 0;
+    picked.forEach(function (pm154) { avail154 += Math.max(0, (pm154.cap154 || pm154.take) - pm154.take); });
+    var add154 = Math.min(need154 - force, avail154);
+    if (add154 <= 0) return force;
+    picked.forEach(function (pm154) {
+      var room154 = Math.max(0, (pm154.cap154 || pm154.take) - pm154.take);
+      pm154.take += Math.round(add154 * (room154 / Math.max(1, avail154)));
+    });
+    return force + add154;
+  }
   /* ================= V153：敌方名将特技 + 攻城撤退城外扎营 =================
      ① nsp153Of：按武将最高属性（武/智/统）赋予特技类型与触发率，NPC 守将/援兵携带；
      ② simulate 内触发：直接按我方当前兵力比例大量杀伤（每场最多 NSP153_MAX 次）；
@@ -13800,7 +13874,7 @@ var BOTS = [
     uhWu: 5, uhShi: 10, uhDui: 50, uhTun: 100, uhQu: 500, uhBu: 1000, uhYing: 5000, uhJun: 10000,
     uhScaleMid: 1000, uhScaleBig: 10000, uhMinS: 5, uhMinM: 10, uhMinB: 50,
     uhTitles: "伍长,什长,队率,屯长,军候,军司马,校尉,将军",
-    team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1" };   /* V151：武将编队自动配比（3/5/7 将，份额冒号分隔） */
+    team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1", atkMult: 3 };   /* V151：武将编队自动配比（3/5/7 将，份额冒号分隔）；V154：进犯兵力倍率 */
   function milNum(v, d, lo, hi) { var x = Number(v); if (v == null || v === "" || !isFinite(x)) x = d; return Math.max(lo, Math.min(hi, x)); }
   /* V151：武将编队自动配比字符串校验——形如 "4:1.5:1.5:1.5:1.5"，2~7 段非负份额、和为正，否则回落默认 */
   function normRatio151(v, d) {
@@ -13870,7 +13944,9 @@ var BOTS = [
       uhMinB: Math.round(milNum(o.uhMinB, d.uhMinB, 1, 10000)),
       uhTitles: (typeof o.uhTitles === "string" && o.uhTitles.trim()) ? o.uhTitles.slice(0, 120) : d.uhTitles,
       /* V151：武将编队自动配比（按人数分档，字符串份额） */
-      team3: normRatio151(o.team3, d.team3), team5: normRatio151(o.team5, d.team5), team7: normRatio151(o.team7, d.team7)
+      team3: normRatio151(o.team3, d.team3), team5: normRatio151(o.team5, d.team5), team7: normRatio151(o.team7, d.team7),
+      /* V154：进犯兵力倍率（目标城守军的倍数，1~8，默认 3） */
+      atkMult: milNum(o.atkMult, d.atkMult, 1, 8)
     };
   }
   var MIL = milNorm(null);
@@ -14349,6 +14425,9 @@ var BOTS = [
       nsp153Of: nsp153Of, camp153Of: camp153Of, camp153In: camp153In, camp153Disperse: camp153Disperse, retreat153Go: retreat153Go, camp153Monthly: camp153Monthly,
       NSP153_MAX: function () { return NSP153_MAX; }, CAMP153_DECAY: function () { return CAMP153_DECAY; },   /* V153：名将特技/城外营地调试句柄 */
       V152_BIAS: function () { return V152_BIAS; }, V152_FALL: function () { return V152_FALL; },   /* V152：弱城挨打/易手调试句柄 */
+      atkMult154: atkMult154, cityGuard154: cityGuard154, atkNeed154: atkNeed154, canAtk154: canAtk154,
+      facMight154: facMight154, preyScore154: preyScore154, pickPrey154: pickPrey154, boost154: boost154,
+      V154_MULT: function () { return V154_MULT; },   /* V154：弱势力偷袭/三倍兵力进犯调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -17638,7 +17717,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v154RuleT") + "　" + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -17939,17 +18018,21 @@ var BOTS = [
     ks.sort(function () { return Math.random() - 0.5; });
     var v153n = (ks.length > 2 && Math.random() < 0.32) ? 3 : ((ks.length > 1 && Math.random() < 0.62) ? 2 : 1);   /* V153：三家联军更常见 */
     var members = ks.slice(0, v153n);
-    var target = pickWeak152(owned, null, null, function (cn) { return cityObjOf(u, cn); });   /* V152：我方兵力空虚的城更易被联军盯上；主城可被进犯但永不可陷落（陷落保护在 coalResolve） */
     var force = 0, picked = [];
     members.forEach(function (k) {
       var L = lords[k];
       var take = Math.round(L.troops * (0.22 + Math.random() * 0.12));
       if (take < 800) take = Math.min(L.troops, 900);
       force += take;
-      picked.push({ k: k, lord: L.wl.lord, title: L.wl.title, color: L.wl.color, take: take });
+      picked.push({ k: k, lord: L.wl.lord, title: L.wl.title, color: L.wl.color, take: take, cap154: Math.round(L.troops * 0.6) });
     });
     if (force < 600) return null;
-    var tc = cityObjOf(u, target);
+    /* V154：先估兵力再挑目标——优先偷袭势力弱、守备薄且能凑够倍数的城（主城可被进犯但永不可陷落） */
+    var gc154c = function (cn154c) { return cityObjOf(u, cn154c); };
+    var target = pickPrey154(owned, force, null, null, gc154c);
+    if (!target) return null;
+    var tc = gc154c(target);
+    force = boost154(force, tc, null, picked);   /* V154：动员量向目标城守军 ×倍率 靠拢 */
     force = Math.round(force * (0.9 + Math.min(1.4, ((tc && tc.lv) || 1) * 0.12)));
     /* V139：联军规模按玩家总战力封顶（敌城扩容后不碾压），再按比例回写各城抽兵 */
     var pow139 = 0;
@@ -18778,6 +18861,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v151RatioT: "V151 一键补兵配比：3 将 4:3:3、5 将 4:1.5:1.5:1.5:1.5、7 将 4:1:1:1:1:1:1，优先保留特种兵（后台军事模型可调）",
         v152WeakT: "兵弱城池更易挨打：兵力低于本势力份额的城池更易被其他势力选为攻击目标，守备空虚时更易被攻陷易手（主城不受影响）。",
         v153RuleT: "V153：其他势力联合进犯更频繁（联盟最多三家、冷却缩短）；敌方名将出阵会施展特技大量杀伤我军；攻城不克时可撤退至我方其他城池，在城外扎营（每月少量逃亡，可随时入城整编）。",
+        v154RuleT: "V154：各路诸侯优先偷袭势力较弱、守备空虚的城池，且一般会凑集约三倍于该城当前兵力的部队才进犯（倍率可在后台军事模型调整）。",
         v153NspW: "万军辟易", v153NspI: "火计焚阵", v153NspL: "铁骑冲阵",
         v153NspT: "【{s}】{n} 施展特技 · 我军「{t}」折兵 {d}",
         v153CampT: "城外营地",
@@ -18806,6 +18890,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v151RatioT: "V151 quick-assign ratios: 3 generals 4:3:3, 5 generals 4:1.5:1.5:1.5:1.5, 7 generals 4:1:1:1:1:1:1; elites kept first (configurable in admin military model)",
         v152WeakT: "Weak cities are easier to attack: cities with troops below their faction share are more likely to be targeted and to fall into enemy hands when undefended (capitals are exempt).",
         v153RuleT: "V153: Coalitions attack you more often (up to three lords, shorter cooldown); enemy aces unleash special skills that maul your troops; when a siege fails you may fall back to another of your cities and camp outside its walls (slow desertion, absorb anytime).",
+        v154RuleT: "V154: Warlords raid weak factions and thinly-guarded cities first, and usually amass about three times the city's current troops before attacking (ratio configurable in admin military model).",
         v153NspW: "Ten Thousand Vanquished", v153NspI: "Firestorm Array", v153NspL: "Iron Cavalry Charge",
         v153NspT: "[{s}] {n} unleashes a special skill \u2014 our {t} loses {d} troops",
         v153CampT: "Camp Outside the Walls",
@@ -18834,6 +18919,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v151RatioT: "V151 一括配兵比率：3将 4:3:3、5将 4:1.5:1.5:1.5:1.5、7将 4:1:1:1:1:1:1、特殊兵を優先確保（管理画面の軍事モデルで調整可）",
         v152WeakT: "兵の少ない城は攻められやすい：勢力割合を下回る城は攻撃目標に選ばれやすく、守備が薄いと陥落して敵に渡りやすい（主城は対象外）。",
         v153RuleT: "V153：他勢力の連合侵攻が増加（最大三勢力・冷却短縮）。敵の名将は特技で我が軍を大量に損耗させる。攻城に失敗した場合は自勢力の他の城へ撤退し、城外に野営できる（毎月少数が逃亡、いつでも入城編成可能）。",
+        v154RuleT: "V154：諸侯は勢力が弱く守備の薄い城を優先的に襲い、その城の現在兵力の約三倍を集めてから攻め込む（倍率は管理画面の軍事モデルで調整可）。",
         v153NspW: "万軍辟易", v153NspI: "火計焚陣", v153NspL: "鉄騎突陣",
         v153NspT: "【{s}】{n} が特技を発動 \u2014 我が軍「{t}」は {d} 兵を失った",
         v153CampT: "城外の陣営",
@@ -18930,18 +19016,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var tk = tgt[Math.floor(Math.random() * tgt.length)];
     var capCn = iwCapitalOf143(u, w, tk);
     var nonCap = facs[tk].cities.filter(function (cn) { return cn !== capCn; });
-    var target = (nonCap.length && (!capCn || Math.random() > 0.2)) ? pickWeak152(nonCap, w, null) : capCn;   /* V152：兵弱城更容易被内战盯上 */
-    if (!target) return null;
-    var tc = w.cities[target];
     var force = 0, picks = [];
     atk.forEach(function (k) {
       var F = facs[k];
       var take = Math.round((F.troops || 0) * (0.24 + Math.random() * 0.12));
       if (take < 800) take = Math.min(F.troops || 0, 900);
       force += Math.max(0, take);
-      picks.push({ k: k, lord: F.lord, take: Math.max(0, take) });
+      picks.push({ k: k, lord: F.lord, take: Math.max(0, take), cap154: Math.round((F.troops || 0) * 0.6) });
     });
     if (force < 800) return null;
+    /* V154：内战同样先估兵力再挑弱势力之城，并以约倍数兵力动员 */
+    var preyPool154 = (nonCap.length && (!capCn || Math.random() > 0.2)) ? nonCap : (capCn ? [capCn] : []);
+    var target = pickPrey154(preyPool154, force, w, null);
+    if (!target) return null;
+    var tc = w.cities[target];
+    force = boost154(force, tc, w, picks);
     picks.forEach(function (p) {
       var F = facs[p.k];
       F.cities.forEach(function (cn) {
@@ -19072,7 +19161,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     atks.forEach(function (k) {
       var F = facs[k], take = Math.round(F.troops * (0.3 + Math.random() * 0.2));
       if (take < 1500) take = Math.min(F.troops, 1800);
-      force += Math.max(0, take); picks.push({ k: k, lord: F.lord, take: Math.max(0, take) });
+      force += Math.max(0, take); picks.push({ k: k, lord: F.lord, take: Math.max(0, take), cap154: Math.round(F.troops * 0.6) });
     });
     if (force < 1200) return null;
     picks.forEach(function (p) {
@@ -19087,7 +19176,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     /* —— 玩家非主城可被 NPC 攻陷（武将逃回） —— */
     var owned = (u.bat.owned || []).filter(function (cn) { return cn !== mainCityOf(u); });
     if (owned.length && Math.random() < 0.42) {   /* V153：NPC 反攻我方城概率 30%→42% */
-      var pcn = pickWeak152(owned, null, null, function (cn) { return cityObjOf(u, cn); });   /* V152：我方兵力空虚的城更容易被 NPC 反攻夺回 */
+      var pcn = pickPrey154(owned, force, null, null, function (cn154p) { return cityObjOf(u, cn154p); });   /* V154：NPC 优先反攻我方势力弱/守备薄之城 */
       var pc = cityObjOf(u, pcn);
       var pPow = 0; try { pPow = warSquadPower(u).power || 9000; } catch (eP147) {}
       var pDef = (coalDefForce(u, pcn).sold + ((pc && pc.pool) || 0) * 0.35) * wallDefMul(u, pcn) * fallDefMul152(pc, null, false) * (0.85 + Math.random() * 0.3);   /* V152：我方弱城更易失守 */
@@ -19102,8 +19191,20 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     /* —— 守方目标城：优先非主城 —— */
     var capCn = iwCapitalOf143(u, w, defK);
     var cand = facs[defK].cities.filter(function (cn) { return cn !== capCn; });
-    var target = cand.length ? pickWeak152(cand, w, null) : facs[defK].cities[0];   /* V152：守方兵弱城优先被攻 */
+    var target = cand.length ? pickPrey154(cand, force, w, null) : facs[defK].cities[0];   /* V154：优先攻守方势力弱/守备薄之城 */
     var tc = w.cities[target];
+    var beforeBoost154 = picks.map(function (pb154) { return pb154.take; });   /* V154b：boost 前的抽兵快照 */
+    force = boost154(force, tc, w, picks);   /* V154：动员量向目标城守军 ×倍率 靠拢 */
+    /* V154b：bigBattle 扣兵在 boost 之前，此处补抽 boost 增量，保持账务一致（退兵返还按新 take 时才不会凭空增兵） */
+    picks.forEach(function (pc154, pi154) {
+      var diff154 = pc154.take - beforeBoost154[pi154];
+      if (diff154 <= 0) return;
+      var F154c = facs[pc154.k];
+      F154c.cities.forEach(function (cn154c) {
+        var c154c = w.cities[cn154c]; if (!c154c) return;
+        c154c.troops = Math.max(0, (c154c.troops || 0) - Math.round(diff154 * ((c154c.troops || 0) / Math.max(1, F154c.troops))));
+      });
+    });
     var isCap = target === capCn;
     var defP = ((tc.troops || 0) * 0.55 + (tc.pool || 0) * 0.35) * (1 + (tc.wall || 0) * WALL_DEF_PER_LV) * (isCap ? IW_CAP_DEF : 1) * fallDefMul152(tc, w, isCap) * (0.85 + Math.random() * 0.3);   /* V152：弱城更易易手 */
     var atkP = force * (0.85 + Math.random() * 0.3);
@@ -19139,7 +19240,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
           var aCap = iwCapitalOf143(u, w, atks[0]);
           var af = an147Facs(w)[atks[0]];
           var aCand = af ? af.cities.filter(function (cn) { return cn !== aCap; }) : [];
-          var rt = aCand.length ? pickWeak152(aCand, w, null) : null;   /* V152：偷袭优先挑守备空虚之城 */
+          var rt = aCand.length ? pickPrey154(aCand, null, w, null) : null;   /* V154：偷袭优先挑势力弱/守备薄之城 */
           if (rt) {
             var rc = w.cities[rt], rTake = Math.round(Df.troops * 0.25) * (0.9 + Math.random() * 0.3);
             var rDef = ((rc.troops || 0) * 0.5 + (rc.pool || 0) * 0.3) * (1 + (rc.wall || 0) * WALL_DEF_PER_LV) * fallDefMul152(rc, w, false) * (0.85 + Math.random() * 0.3);   /* V152：弱城偷袭更易得手 */

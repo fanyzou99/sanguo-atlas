@@ -1831,7 +1831,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   });
 
   /* ---------- V80 军事模型（募兵限制）：参数 CRUD，云端 key = military ---------- */
-  var MIL_DEF_A = { popPct: 10, cityCap: 1000000, mobCap: 50000, farmRice: 0.02, recRice: 0.5, recCoin: 2, recCopper: 0.003, recIron: 0.004, eliteCost: 10, lvBase: 30, unitCap: 100000, armyCap: 100000, depShare: 15000, team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1",
+  var MIL_DEF_A = { popPct: 10, cityCap: 1000000, mobCap: 50000, farmRice: 0.02, recRice: 0.5, recCoin: 2, recCopper: 0.003, recIron: 0.004, eliteCost: 10, lvBase: 30, unitCap: 100000, armyCap: 100000, depShare: 15000, atkMult: 3, team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1",
     e68BatchStd: 1000, e68BatchMid: 1000, e68BatchTop: 100, e68RatioStd: 15, e68RatioMid: 40, e68RatioTop: 100, e68PowStd: 100, e68PowMid: 300, e68PowTop: 1000, e68MStd: 1, e68MMid: 2, e68MTop: 3, e68LossDenom: 1000, e68IntImmune: 90, e68ExchHi: 80, e68ExchLo: 60, e68LeadSt: 80, e68LeadWu: 80, e68Cap: 3000, e68WoundPct: 60,
     uhWu: 5, uhShi: 10, uhDui: 50, uhTun: 100, uhQu: 500, uhBu: 1000, uhYing: 5000, uhJun: 10000,
     uhScaleMid: 1000, uhScaleBig: 10000, uhMinS: 5, uhMinM: 10, uhMinB: 50 };
@@ -1849,6 +1849,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
     ["armyCap", "单支部队总带兵上限（人）", 1000, 1000000, "V148：一支编队的总带兵上限（默认 10 万，原 5 万）；一键补兵 / 单将补满按「总上限 ÷ 队内武将数」均分配兵（3 将各 3.33 万、5 将各 2 万），不再按单将 10 万上限补满"],
     ["depShare", "副将默认带兵（人）", 1000, 100000, "V149：副将默认带兵（默认 15000），其余兵力归主将，单队仍不超过 armyCap；超编兵力自动退回预备役；V150：一键配兵默认按 5 将（4 副将各 1.5 万、其余归主将），能带特种兵就自动带（每将一营），带特种兵时普通兵相应减少，总带兵不超上限；V151：一键补兵按队伍人数自动配比——3将 4:3:3、5将 4:1.5:1.5:1.5:1.5、7将 4:1:1:1:1:1:1，优先保留特种兵，配比在下方「武将编队自动配比」调整"],
     ["lvBase", "Lv.1 带兵能力兑现率（%）", 0, 100, "带兵能力 = 卡牌颜色上限 × 等级兑现率；Lv.1 兑现此百分比，Lv.70 兑现 100%，默认 30%"],
+    ["atkMult", "进犯兵力倍率（V154）", 1, 8, "各路诸侯进犯一座城前，会尽量凑集约「该城当前兵力 × 此倍率」的部队才动手（默认 3 倍）；同时优先偷袭势力较弱、守备空虚的城池。"],
     /* ---------- V68 特种兵三档体系 ---------- */
     ["e68BatchStd", "标准营·每批人数", 10, 100000, "标准特种兵一次批量训练的人数（默认 1000 人/批），不再逐个训练"],
     ["e68BatchMid", "精锐营·每批人数", 10, 100000, "精锐特种兵一次批量训练的人数（默认 1000 人/批）"],
@@ -1897,8 +1898,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       keys: ["popPct", "cityCap", "mobCap"] },
     { icon: "🌾", title: "军资消耗与屯田", desc: "募兵粮/钱/铜/铁 · 士兵务农产粮", open: true,
       keys: ["recRice", "recCoin", "recCopper", "recIron", "farmRice"] },
-    { icon: "🎖", title: "带兵能力", desc: "单将带兵硬上限 · 部队总上限 · 等级兑现率", open: true,
-      keys: ["unitCap", "armyCap", "lvBase"] },
+    { icon: "🎖", title: "带兵能力", desc: "单将带兵硬上限 · 部队总上限 · 等级兑现率 · 进犯兵力倍率", open: true,
+      keys: ["unitCap", "armyCap", "lvBase", "atkMult"] },
     { icon: "⚔", title: "武将编队自动配比（V151）", desc: "3/5/7 将按份额分配单队 10 万 · 优先保留特种兵", open: true, ratios: true, keys: [] },
     { icon: "🎯", title: "特种兵 · 训练体系（V68）", desc: "训练消耗 · 批量人数 · 转化比 · 训练月数 · 营编制", open: false,
       keys: ["eliteCost", "e68BatchStd", "e68RatioStd", "e68MStd", "e68BatchMid", "e68RatioMid", "e68MMid", "e68BatchTop", "e68RatioTop", "e68MTop", "e68Cap"] },
