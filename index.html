@@ -11494,9 +11494,9 @@ var BOTS = [
     var clk = p2(n.hh) + ":" + p2(n.mm);
     if (lang() === "en") {
       var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      return "📅 " + MON[n.mo - 1] + " " + n.d + ", " + n.y + " " + clk + " · " + gt("calJu", { n: n.ju }) + (n.ended ? " · " + gt("calEnd") : "");
+      return "📅 " + MON[n.mo - 1] + " " + n.d + ", " + n.y + " " + clk + " · " + gt("calJu", { n: n.ju }) + (n.ended ? " · " + gt("calEnd") : "") + (cycNo155(u) > 0 ? " · " + gt("cycWeekT", { n: cycNo155(u) }) : "");
     }
-    return "📅 " + n.y + "年" + n.mo + "月" + n.d + "日 " + clk + " · " + gt("calJu", { n: n.ju }) + (n.ended ? " · " + gt("calEnd") : "");
+    return "📅 " + n.y + "年" + n.mo + "月" + n.d + "日 " + clk + " · " + gt("calJu", { n: n.ju }) + (n.ended ? " · " + gt("calEnd") : "") + (cycNo155(u) > 0 ? " · " + gt("cycWeekT", { n: cycNo155(u) }) : "");
   }
   function seasonFac(mo) {
     if (mo >= 7 && mo <= 9) return { g: 0.55, m: 1.6 };   /* 秋收：粮贱 铜铁贵 */
@@ -14054,6 +14054,86 @@ var BOTS = [
     };
     return { hh: hh, per: per, res: res, year: ECON.grainYear, self: ECON.grainSelf, tax: ECON.grainTax, perHouse: ECON.perHouse };
   }
+  /* ================= V155：日历走完 → 新周目（单城重启） =================
+     184年1月 → 244年12月（CAL_MONTHS=720 个月）走完后，天地重开：
+     ① 日期回到 184 年 1 月 1 日（gmT0 重锚，calMonth 归零）；
+     ② 玩家只保留主城（洛阳/首城）重新发展——基建回 1 级、资源回初始、驻军/伤兵/断粮/城外营地清零、编队清空；
+     ③ 武将卡、装备、坐骑、技能点、爵位、特种兵营等玩家资产保留（转生继承）；
+     ④ 天下势力版图 / 敌城兵力 / 联军与兼并状态全部重置。
+     触发：主循环检测 gameNow().ended 自动执行；势力统计页也有手动入口。 */
+  var CYC155_TAG = "V155_CYCLE";
+  function cycNo155(u) { return (u && u.bat && +u.bat.cyc155 > 0) ? Math.floor(+u.bat.cyc155) : 0; }
+  function cycLeft155(u) {
+    try { return Math.max(0, CAL_MONTHS - 1 - gameNow(u).mi); } catch (e) { return 0; }
+  }
+  function cycleReset155(u, auto) {
+    if (!u) u = me();
+    if (!u) return 0;
+    ensureCity(u);
+    var b = u.bat;
+    if (b.cycLock155) return 0;                       /* 防重入（自动触发每帧只跑一次） */
+    b.cycLock155 = 1;
+    var main = mainCityOf(u);
+    var keep = (b.city && b.city.name === main) ? b.city : ((b.cities && b.cities[main]) || b.city);
+    if (!keep) keep = newCityObj(main);
+    /* ① 主城重置为初始状态（基建 1 级 / 资源初始 / 驻军清零） */
+    var nb = {};
+    BUILDINGS.forEach(function (x) { nb[x.k] = (x.k === "market2" || x.k === "recruit" || x.outb) ? 0 : 1; });
+    ["farm", "lumber", "market", "smith", "camp", "wall"].forEach(function (k) { if (nb[k] == null) nb[k] = 1; });
+    keep.name = main;
+    keep.bld = nb;
+    keep.pol = "farm";
+    keep.taxGm = -1;
+    keep.plots = defaultPlots();
+    keep.wallMat = 0;
+    keep.incGm = -1;                                  /* 内政锚点：回到首个日历月重新结算 */
+    keep.mobsGm = -1;
+    keep.mobs = [];
+    keep.jxGm = null;                                 /* 旬结算锚点：首跑重新对齐，不补结旧周目 */
+    keep.pool = 0;
+    keep.wounded = [];
+    keep.osup = 0;
+    keep.morale = 60;
+    keep.camp153 = null;                              /* V153 城外营地清空 */
+    keep.teams = defaultTeams();
+    keep.roster = [];
+    keep.res = { rice: 10000, wood: 10000, copper: 10000, iron: 10000, coin: 100000 };
+    if (keep.lv != null) keep.lv = 1;
+    /* ② 只留一城 */
+    b.city = keep; b.cities = {}; b.owned = [main]; b.cur = main; b.spawn = main;
+    /* ③ 日历回到 184 年 1 月 */
+    b.gmV = 2; b.gmBase = 0; b.gmT0 = Date.now();
+    b.cyc155 = cycNo155(u) + 1;
+    b.cycAt155 = Date.now();
+    /* ④ 武将解散：士兵归零，卡牌 / 装备 / 坐骑 / 点数 / 爵位 / 特种兵营保留 */
+    (u.cards || []).forEach(function (cd) { cd.sold = 0; });
+    /* ⑤ 天下重置（势力版图 / 敌城 / 联军 / 兼并 / 战况） */
+    u.war = { cities: {}, houses: [], executed: [], news: [], gm: -1 };
+    u.coal = null;
+    try { warState(u); } catch (eW155) {}
+    /* ⑥ 界面状态复位 */
+    try { SGS = null; } catch (eS155) {}
+    try {
+      BATUI.tab = "home"; BATUI.fight = null; BATUI.squad = [];
+      BATUI._lastGm = -99; BATUI.warFilter = "all";
+    } catch (eB155) {}
+    ensureCity(u);
+    u.res = keep.res;
+    b.cycLock155 = 0;
+    try { save(); } catch (eSave155) {}
+    return b.cyc155;
+  }
+  function cycOpen155() {
+    var u = me(); if (!u) return;
+    var n = cycNo155(u), left = cycLeft155(u), city = mainCityOf(u);
+    modal('<div style="padding:4px 2px">' +
+      '<b style="color:#e8c988;font-size:15px">' + gt("cycTitleT") + '</b>' +
+      '<div class="sg-note" style="line-height:1.95;margin:10px 0 12px;white-space:pre-line">' +
+      gt("cycBodyT", { city: city, n: n, left: left }) + '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+      '<button class="sgbtn sm ghost" data-sgact="close">' + gt("cycCancelT") + '</button>' +
+      '<button class="sgbtn sm primary" data-bat="cyc-go">' + gt("cycOkT") + '</button></div></div>');
+  }
   /* 月份推进时结算内政产出（战斗推进或实时整点推进，先到先结算） */
   function tickMonth(u) {
     var c = ensureCity(u), gm = gMonth(u);
@@ -14427,6 +14507,8 @@ var BOTS = [
       V152_BIAS: function () { return V152_BIAS; }, V152_FALL: function () { return V152_FALL; },   /* V152：弱城挨打/易手调试句柄 */
       atkMult154: atkMult154, cityGuard154: cityGuard154, atkNeed154: atkNeed154, canAtk154: canAtk154,
       facMight154: facMight154, preyScore154: preyScore154, pickPrey154: pickPrey154, boost154: boost154,
+      cycleReset155: cycleReset155, cycNo155: cycNo155, cycLeft155: cycLeft155, cycOpen155: cycOpen155,
+      CYC155_TAG: function () { return CYC155_TAG; }, CYC155_START_YEAR: function () { return CAL_Y0; },
       V154_MULT: function () { return V154_MULT; },   /* V154：弱势力偷袭/三倍兵力进犯调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
@@ -17717,7 +17799,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v154RuleT") + "　" + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v155RuleT") + "　" + gt("v154RuleT") + "　" + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -18862,6 +18944,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v152WeakT: "兵弱城池更易挨打：兵力低于本势力份额的城池更易被其他势力选为攻击目标，守备空虚时更易被攻陷易手（主城不受影响）。",
         v153RuleT: "V153：其他势力联合进犯更频繁（联盟最多三家、冷却缩短）；敌方名将出阵会施展特技大量杀伤我军；攻城不克时可撤退至我方其他城池，在城外扎营（每月少量逃亡，可随时入城整编）。",
         v154RuleT: "V154：各路诸侯优先偷袭势力较弱、守备空虚的城池，且一般会凑集约三倍于该城当前兵力的部队才进犯（倍率可在后台军事模型调整）。",
+        v155RuleT: "V155：日历走完 720 个月（244年12月·大势已定）后自动开启新周目——日期回到 184 年 1 月，只保留主城重新发展（基建/资源/驻军/营地重置，天下版图重洗）；武将卡、装备、坐骑、技能点、爵位、特种兵营等转生继承。也可在势力统计页点「新周目」手动重启。",
+        cycBtnT: "\ud83d\udd01 新周目",
+        cycTitleT: "开启新周目（转生）",
+        cycBodyT: "日期回到 184 年 1 月，只保留「{city}」一城重新发展：城池基建、资源、驻军、伤兵与城外营地全部重置，天下势力版图与敌城兵力重洗。\n武将卡、装备、坐骑、技能点、爵位、特种兵营等资产保留。\n（已历 {n} 个周目 · 本局距日历走完还剩 {left} 个月）",
+        cycOkT: "确认开启",
+        cycCancelT: "暂不",
+        cycAutoT: "\ud83c\udf05 大势已定（244年12月）——天地重开，第 {n} 周目自 184 年 1 月起，仅余「{city}」一城",
+        cycWeekT: "第 {n} 周目",
         v153NspW: "万军辟易", v153NspI: "火计焚阵", v153NspL: "铁骑冲阵",
         v153NspT: "【{s}】{n} 施展特技 · 我军「{t}」折兵 {d}",
         v153CampT: "城外营地",
@@ -18891,6 +18981,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v152WeakT: "Weak cities are easier to attack: cities with troops below their faction share are more likely to be targeted and to fall into enemy hands when undefended (capitals are exempt).",
         v153RuleT: "V153: Coalitions attack you more often (up to three lords, shorter cooldown); enemy aces unleash special skills that maul your troops; when a siege fails you may fall back to another of your cities and camp outside its walls (slow desertion, absorb anytime).",
         v154RuleT: "V154: Warlords raid weak factions and thinly-guarded cities first, and usually amass about three times the city's current troops before attacking (ratio configurable in admin military model).",
+        v155RuleT: "V155: When the 720-month calendar ends (Dec 244 AD, the era settled), a new cycle begins automatically \u2014 the date resets to Jan 184 AD and you restart from a single city (buildings, resources, garrisons and camps reset; the map is reshuffled). Cards, equipment, mounts, skill points, titles and elite camps carry over. You can also restart manually from the Faction Stats page.",
+        cycBtnT: "\ud83d\udd01 New Cycle",
+        cycTitleT: "Begin a New Cycle (Rebirth)",
+        cycBodyT: "The date returns to Jan 184 AD and only {city} remains, restarting from scratch: buildings, resources, garrisons, wounded and field camps are reset, and the warlord map is reshuffled.\nYour cards, equipment, mounts, skill points, titles and elite camps are kept.\n({n} cycle(s) so far \u00b7 {left} months left in this calendar)",
+        cycOkT: "Confirm",
+        cycCancelT: "Not now",
+        cycAutoT: "\ud83c\udf05 The era is settled (Dec 244 AD) \u2014 the world restarts. Cycle {n} begins in Jan 184 AD with only {city}",
+        cycWeekT: "Cycle {n}",
         v153NspW: "Ten Thousand Vanquished", v153NspI: "Firestorm Array", v153NspL: "Iron Cavalry Charge",
         v153NspT: "[{s}] {n} unleashes a special skill \u2014 our {t} loses {d} troops",
         v153CampT: "Camp Outside the Walls",
@@ -18920,6 +19018,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v152WeakT: "兵の少ない城は攻められやすい：勢力割合を下回る城は攻撃目標に選ばれやすく、守備が薄いと陥落して敵に渡りやすい（主城は対象外）。",
         v153RuleT: "V153：他勢力の連合侵攻が増加（最大三勢力・冷却短縮）。敵の名将は特技で我が軍を大量に損耗させる。攻城に失敗した場合は自勢力の他の城へ撤退し、城外に野営できる（毎月少数が逃亡、いつでも入城編成可能）。",
         v154RuleT: "V154：諸侯は勢力が弱く守備の薄い城を優先的に襲い、その城の現在兵力の約三倍を集めてから攻め込む（倍率は管理画面の軍事モデルで調整可）。",
+        v155RuleT: "V155：720 か月のカレンダー（244年12月・大勢既定）を走り切ると自動で新周回が始まる——日付は 184 年 1 月に戻り、主城一城だけで再出発（施設・資源・駐屯軍・野営を初期化、天下図は再編）。武将カード・装備・軍馬・スキル点・爵位・特殊兵営は転生継承。勢力統計ページから手動でも開始可能。",
+        cycBtnT: "\ud83d\udd01 新周回",
+        cycTitleT: "新周回を開始（転生）",
+        cycBodyT: "日付を 184 年 1 月に戻し、「{city}」一城だけで再出発します：施設・資源・駐屯軍・傷兵・城外野営はすべて初期化され、天下の勢力図と敵城兵力も再編されます。\n武将カード・装備・軍馬・スキル点・爵位・特殊兵営は保持されます。\n（これまで {n} 周回 ・ 今局のカレンダー残り {left} か月）",
+        cycOkT: "開始する",
+        cycCancelT: "やめる",
+        cycAutoT: "\ud83c\udf05 大勢既定（244年12月）——天地再び開く。第 {n} 周回は 184 年 1 月、「{city}」一城から",
+        cycWeekT: "第 {n} 周回",
         v153NspW: "万軍辟易", v153NspI: "火計焚陣", v153NspL: "鉄騎突陣",
         v153NspT: "【{s}】{n} が特技を発動 \u2014 我が軍「{t}」は {d} 兵を失った",
         v153CampT: "城外の陣営",
@@ -19705,7 +19811,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var top = '<div class="sg-page"><div class="sg-panel" style="padding:14px 16px;max-width:1180px;margin:0 auto">' +
       '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:16px;color:#e8c988;letter-spacing:.06em">' + gt("stTitleT") + "</b>" +
       '<small style="color:var(--ink-3,#8b93a3)">' + gt("stSubT") + "</small>" +
-      '<small style="margin-left:auto;color:#c9a45c">' + now.y + " / " + now.mo + "</small></div>" +
+      '<small style="margin-left:auto;color:#c9a45c">' + now.y + " / " + now.mo + " · " + gt("cycWeekT", { n: cycNo155(u) }) + "</small>" +
+      '<button class="sgbtn sm ghost" data-bat="cyc-open" style="margin-left:8px">' + gt("cycBtnT") + '</button></div>' +
       '<div class="sgst-cards">' +
       stCard144(gt("stGrandT"), fmt(D.grand.total)) +
       stCard144(gt("stCityNT"), D.grand.cities) +
@@ -24266,6 +24373,16 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wv-surrender": wvSurrender(t.getAttribute("data-k")); return;
       case "wv-reinf": wvReinf145(t.getAttribute("data-k")); return;   /* V145：援兵迎战/撤军 */
       case "wv-close": SGS = null; closeModal(); BATUI.tab = "home"; refreshBattle(); return;
+      case "cyc-open": cycOpen155(); return;   /* V155：新周目确认弹窗 */
+      case "cyc-go": {
+        closeModal();
+        var nC155 = cycleReset155(u, false);
+        if (nC155) toast(gt("cycDoneT", { n: nC155, city: mainCityOf(u) }), "ok", 9000);
+        BATUI.tab = "home";
+        try { location.hash = "#/battle"; } catch (eH155) {}
+        refreshBattle();
+        return;
+      }
       case "v153-retreat": retreat153Pick(); return;   /* V153：攻城不克撤退选城 */
       case "v153-retreat-go": retreat153Go(t.getAttribute("data-n")); return;
       case "v153-camp-in": camp153In(u, t.getAttribute("data-n")); return;
@@ -25274,6 +25391,17 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
   /* V35 游戏日历心跳：每秒刷新顶栏日历时钟；跨月（一局结束，月末24点→次月1日凌晨）自动结算内政产出并刷新城池图
      V37：同时检测 incGm 错位（战斗结算/其他城池月界），确保伤兵痊愈与兵耗不漏结 */
   setInterval(function () {
+    /* V155：日历走完（244年12月·大势已定）→ 自动开启新周目（184年1月·单城重启） */
+    try {
+      var _u155 = me();
+      if (_u155 && gameNow(_u155).ended) {
+        var _n155 = cycleReset155(_u155, true);
+        if (_n155) {
+          toast(gt("cycAutoT", { n: _n155, city: mainCityOf(_u155) }), "ok", 12000);
+          try { refreshBattle(); } catch (eR155) {}
+        }
+      }
+    } catch (eC155) {}
     if (/^#\/battle/.test(location.hash || "")) {
       var u = me(); if (!u) return;
       try { var _b = document.getElementById("sgDateBadge"); if (_b) _b.textContent = calBadgeTxt(u); } catch (e) {}
