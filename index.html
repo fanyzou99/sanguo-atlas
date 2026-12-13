@@ -12399,6 +12399,7 @@ var BOTS = [
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
+/* V148: 兵力人口再平衡——单队编队上限10万(按原比例放大配兵) + 单城编队≤50万 + 预备役≤100万(溢出归田增人口) + 人口300~1000万平衡(≤100万维持配比/超1000万灾害加剧) + 势力实际兵力可达分势力上限 */
       var lead = eliteLeaderOf(u, s);
       var leadOK137 = !!(lead && eliteLeadOK(lead));
       if (un.elite) return;   /* 一将只带一营 */
@@ -13237,9 +13238,10 @@ var BOTS = [
   function popDisasterRoll(u, c) {
     var yr = gameDate(gMonth(u)).y;
     if (c.disYear === yr) return null;
-    if (Math.random() * 100 >= (POPM.disRate || 0)) return null;
+    var d148 = v148Disaster148(u, c);   /* V148：人口超 1000 万灾害率/损失加剧 */
+    if (Math.random() * 100 >= d148.rate) return null;
     var kind = popKindPick();
-    var loss = Math.round(cityPop(u, c) * (POPM.disLoss || 0) / 100);
+    var loss = Math.round(cityPop(u, c) * d148.loss / 100);
     c.popLoss = (c.popLoss || 0) + loss;
     c.disYear = yr; c.disKind = kind; c.disLoss = loss;
     return { kind: kind, loss: loss, y: yr };
@@ -13250,7 +13252,7 @@ var BOTS = [
     if (c.popMul == null) c.popMul = 1;
     var st = popStableInfo(u, c), pf = popPolicyOf(c);
     /* V91：年增长% 优先取「城市模型」逐城配置，否则走「人口·政策」全局 growYear */
-    var rate = cityGrowPctOf(u, c) / 100 * (pf.pop || 1) * (st.stable ? 1 : (POPM.chaos || 0));
+    var rate = cityGrowPctOf(u, c) / 100 * (pf.pop || 1) * (st.stable ? 1 : (POPM.chaos || 0)) * v148GrowMul148(u, c);   /* V148：100~300万增长加成 */
     if (rate > 0) c.popMul = Math.max(0.2, Math.min(6, c.popMul * (1 + rate)));
     return dis;
   }
@@ -13268,7 +13270,7 @@ var BOTS = [
   function popYearInfo(u, cObj) {
     var c = cObj || ensureCity(u), st = popStableInfo(u, c), pf = popPolicyOf(c);
     /* V91：增长% 优先取城市模型逐城配置 */
-    var rate = Math.round(cityGrowPctOf(u, c) * (pf.pop || 1) * (st.stable ? 1 : (POPM.chaos || 0)) * 10) / 10;
+    var rate = Math.round(cityGrowPctOf(u, c) * (pf.pop || 1) * (st.stable ? 1 : (POPM.chaos || 0)) * v148GrowMul148(u, c) * 10) / 10;   /* V148 */
     var cur = cityPop(u, c), cap = cityPopCap(u, c);
     /* V95：next 只推演自然人口的增长（上限约束自然增长），归田/天灾差额另计 */
     var nat = Math.min(cityPopNatural(u, c), cap);
@@ -13278,6 +13280,87 @@ var BOTS = [
       loss: c.popLoss || 0, disYear: c.disYear, disKind: c.disKind, disLoss: c.disLoss || 0, pol: pf };
   }
   function applyPopModelCfgPull(o) { return applyPopModelCfg(o); }
+  /* ================= V148：兵力/人口再平衡 =================
+     ① 预备役上限 100 万，溢出默认归田转基础人口（popAdd）
+     ② 单城编队（在编武将常规兵）上限 50 万，溢出按比例退回预备役
+     ③ 人口 ≤100 万维持原配比；100~300 万增长加成；300~1000 万正常；>1000 万灾害率/损失加剧
+     ④ 势力实际兵力（troops）单独按 FAC_TROOP_CAPS 计，可达势力上限 */
+  var V148_POOL_CAP = 1000000;      /* 预备役上限 100 万 */
+  var V148_FORM_CAP = 500000;       /* 单城编队兵力上限 50 万 */
+  var V148_POP_KEEP = 1000000;      /* 人口 ≤100 万维持原配比 */
+  var V148_POP_LO   = 3000000;      /* 人口平衡下限 300 万 */
+  var V148_POP_HI   = 10000000;     /* 人口平衡上限 1000 万 */
+  function v148PoolCap() { return V148_POOL_CAP; }
+  function v148FormCap() { return V148_FORM_CAP; }
+  function v148PopBand() { return { keep: V148_POP_KEEP, lo: V148_POP_LO, hi: V148_POP_HI }; }
+  /* 单城在编武将的常规兵合计（不含预备役/特种兵/伤兵） */
+  function cityFormTroops148(u, c) {
+    var sum = 0;
+    (c.teams || []).forEach(function (t) {
+      TEAM_POS.forEach(function (p) {
+        var cid = t.slots[p.k]; if (!cid) return;
+        var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+        if (cd && cd.sold > 0) sum += cd.sold;
+      });
+    });
+    return sum;
+  }
+  /* 预备役超限归田：>100 万的溢出转基础人口 */
+  function poolToField148(u, c) {
+    var over = Math.max(0, (c.pool || 0) - V148_POOL_CAP);
+    if (over > 0) { c.pool = V148_POOL_CAP; c.popAdd = (c.popAdd || 0) + over; }
+    return over;
+  }
+  /* 编队超限压缩：单城在编 >50 万时按比例退回预备役 */
+  function trimForm148(u, c) {
+    var tot = cityFormTroops148(u, c);
+    if (tot <= V148_FORM_CAP) return 0;
+    var ratio = V148_FORM_CAP / tot, back = 0;
+    (c.teams || []).forEach(function (t) {
+      TEAM_POS.forEach(function (p) {
+        var cid = t.slots[p.k]; if (!cid) return;
+        var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+        if (!cd || !(cd.sold > 0)) return;
+        var nv = Math.floor(cd.sold * ratio);
+        back += cd.sold - nv; cd.sold = nv;
+      });
+    });
+    c.pool = (c.pool || 0) + back;
+    return back;
+  }
+  /* 人口再平衡：≤100万原配比；>1000万灾害率与损失按超出比例提升（封顶×5） */
+  function v148Disaster148(u, c) {
+    var pop = cityPop(u, c), rate = POPM.disRate || 0, loss = POPM.disLoss || 0;
+    if (pop <= V148_POP_HI) return { rate: rate, loss: loss, mul: 1, over: 0 };
+    var over = (pop - V148_POP_HI) / V148_POP_HI;
+    var mul = 1 + Math.min(4, over * 3);
+    return { rate: Math.min(100, rate * mul), loss: Math.min(100, loss * mul), mul: mul, over: over };
+  }
+  /* 100~300 万增长加成（越接近下限加成越高），推动人口进入 300 万平衡带；≤100万与≥300万不加成 */
+  function v148GrowMul148(u, c) {
+    var pop = cityPop(u, c);
+    if (pop <= V148_POP_KEEP || pop >= V148_POP_LO) return 1;
+    return 1 + 0.5 * (V148_POP_LO - pop) / (V148_POP_LO - V148_POP_KEEP);
+  }
+  /* 势力实际兵力(troops)可达的上限：单城容量 与 势力上限应占份额 取大 */
+  function warFactionCityCount148(w, wlk) {
+    var n = 0;
+    Object.keys(w.cities).forEach(function (cn) { if (w.cities[cn].wlk === wlk) n++; });
+    return Math.max(1, n);
+  }
+  function warTroopCeil148(w, c) {
+    return Math.max(c.cap || 0, Math.ceil(facCapOf(c.wlk) / warFactionCityCount148(w, c.wlk)));
+  }
+  /* 全城池归一化：编队压缩 -> 预备役归田，返回 {form, field} */
+  function cityResNorm148(u, c) {
+    var f = trimForm148(u, c), d = poolToField148(u, c);
+    return { form: f, field: d };
+  }
+  function allCityResNorm148(u) {
+    var form = 0, field = 0;
+    popAllCities(u).forEach(function (c) { var r = cityResNorm148(u, c); form += r.form; field += r.field; });
+    return { form: form, field: field };
+  }
   var CITYMODEL = null;
   /* ================= V91：城市模型（后台「城市模型」页签，云端 key = citymodel） =================
      基础数据取《三国志IX》190 年城池表（45 城）：州 / 特技 / 人口(190年) / 商業 / 開発 / 兵法①② / 耐久 / 隣接都市数。
@@ -13337,7 +13420,7 @@ var BOTS = [
   CITY_MODEL_9.forEach(function (r) {
     CM9_MAP[r[0]] = { st: r[1], teq: r[2], pop9: r[3], com: r[4], dev: r[5], bf1: r[6], bf2: r[7], dur: r[8], adj: r[9] };
   });
-  function cmDefCap() { return 1000000; }
+  function cmDefCap() { return 10000000; }   /* V148：人口上限 100 万 -> 1000 万（300~1000 万平衡带） */
   function cmDefGrow() { return 10; }
   function cmMilPop(name) { var m = CM9_MAP[name]; return m ? Math.round(m.pop9 * 0.15) : 0; }
   function cmMerPop(name) { var m = CM9_MAP[name]; return m ? Math.round(m.pop9 * (m.com || 0) / 1000 * 0.2) : 0; }
@@ -13488,7 +13571,7 @@ var BOTS = [
   /* V83：新增点将台与带兵能力参数
      armyCap 单支部队带兵上限（V107 默认 5 万：补兵按此值均分给队内武将）/ armyMax 部队数 / armySlot 单部队武将数 /
      lvBase  Lv.1 时「带兵能力」兑现颜色天赋的百分比（升到 Lv.70 兑现 100%） */
-  var MIL_DEF = { popPct: 10, cityCap: 1000000, mobCap: 50000, farmRice: 0.02, recRice: 0.5, recCoin: 2, recCopper: 0.003, recIron: 0.004, eliteCost: 10, armyCap: 50000, armyMax: 5, armySlot: 5, lvBase: 30, unitCap: 100000,
+  var MIL_DEF = { popPct: 10, cityCap: 1000000, mobCap: 50000, farmRice: 0.02, recRice: 0.5, recCoin: 2, recCopper: 0.003, recIron: 0.004, eliteCost: 10, armyCap: 100000, armyMax: 5, armySlot: 5, lvBase: 30, unitCap: 100000,
     e68BatchStd: 1000, e68BatchMid: 1000, e68BatchTop: 100, e68RatioStd: 15, e68RatioMid: 40, e68RatioTop: 100, e68PowStd: 100, e68PowMid: 300, e68PowTop: 1000, e68MStd: 1, e68MMid: 2, e68MTop: 3, e68LossDenom: 1000, e68IntImmune: 90, e68ExchHi: 80, e68ExchLo: 60, e68LeadSt: 80, e68LeadWu: 80, e68Cap: 3000, e68WoundPct: 60,
     uhWu: 5, uhShi: 10, uhDui: 50, uhTun: 100, uhQu: 500, uhBu: 1000, uhYing: 5000, uhJun: 10000,
     uhScaleMid: 1000, uhScaleBig: 10000, uhMinS: 5, uhMinM: 10, uhMinB: 50,
@@ -13608,7 +13691,8 @@ var BOTS = [
     if (lack.length) return { err: gt("gsResLack"), lack: lack };
     Object.keys(cost).forEach(function (k) { u.res[k] -= cost[k]; });
     c.pool = (c.pool || 0) + take;
-    return { ok: 1, n: take, cut: n - take, lim: info.lim, cost: cost };
+    var field148 = poolToField148(u, c);   /* V148：预备役超 100 万溢出归田 */
+    return { ok: 1, n: take, cut: n - take, lim: info.lim, cost: cost, field: field148 };
   }
   /* V82：募兵单价（粮/钱/铜/铁），吃度支官折扣与国策 rec 系数 */
   function milRecUnit(u) {
@@ -13668,6 +13752,8 @@ var BOTS = [
       troopMonthlyAll(u, gm);
       /* V94：月度校正单将带兵硬上限（后台 unitCap），超编士兵退回所在城预备役 */
       try { trimOverTroops(u); } catch (e94m) {}
+      /* V148：全城编队≤50万压缩 + 预备役≤100万溢出归田 */
+      try { allCityResNorm148(u); } catch (e148n) {}
       /* V109：爵位封赏月度俸禄（后台「爵位模型」salMul 可调，铜钱扣至 0 为止） */
       try { nobPayroll(u); } catch (eN109) {}
       /* V79：敌城自主发展 + 归降府邸俸禄 */
@@ -14012,6 +14098,10 @@ var BOTS = [
       reinfRoll145: reinfRoll145, reinfSrcCities145: reinfSrcCities145, wvReinf145: wvReinf145, dispMax145: dispMax145, siegeSettle: siegeSettle, siegeCapture: siegeCapture,   /* V145：攻城援兵判定 / 调兵上限句柄（函数声明提升） */
       facCapOf: facCapOf, facCaps146: function () { return FAC_TROOP_CAPS; }, facCityMult146: function () { return FAC_CITY_MULT; }, warCityCap: warCityCap, eqPoolOf: eqPoolOf, eqNamePools146: function () { return EQ_NAME_POOLS; }, mtNames146: function () { return MT_NAMES; }, mkEquip: mkEquip,   /* V146：分势力兵力上限 / 具名装备调试 */
       an147Init: an147Init, facSummary147: facSummary147, an147Facs: an147Facs, annexConquer147: annexConquer147, bigBattle147: bigBattle147, annexTick147: annexTick147, iwCycle147: function () { return IW_CYCLE; }, annexMinFacs147: function () { return ANNEX_MIN_FACS; }, an147State: function (uu) { var _w = warState(uu); return _w.an147 || null; },   /* V147：兼并引擎调试句柄 */
+      v148PoolCap: v148PoolCap, v148FormCap: v148FormCap, v148PopBand: v148PopBand, v148Disaster148: v148Disaster148,
+      v148GrowMul148: v148GrowMul148, cityFormTroops148: cityFormTroops148, poolToField148: poolToField148,
+      trimForm148: trimForm148, cityResNorm148: cityResNorm148, allCityResNorm148: allCityResNorm148,
+      warTroopCeil148: warTroopCeil148, warFactionCityCount148: warFactionCityCount148,   /* V148：兵力人口再平衡调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -14098,7 +14188,8 @@ var BOTS = [
     return { n: n, cut: cut };
   }
   /* V94：单将带兵上限校正——超过上限的现役兵退回该将所在城预备役（不吞兵），返回退回总数。
-     启动、切换城池、月度结算、进入点将台前都会跑一次，保证旧档/异常档自动收敛。 */
+     启动、切换城池、月度结算、进入点将台前都会跑一次，保证旧档/异常档自动收敛。
+     V148：退回预备役后即做单城编队50万压缩与预备役100万归田归一化。 */
   function trimOverTroops(u) {
     if (!u || !u.cards) return 0;
     var back = 0;
@@ -14113,6 +14204,7 @@ var BOTS = [
           var cty = cardCityOf(u, c.id);
           if (!cty) { ensureCity(u); cty = u.bat.city; }
           cty.pool = (cty.pool || 0) + over;
+          try { cityResNorm148(u, cty); } catch (e148t) {}   /* V148：退回后即时归一化 */
         } catch (e) {}
         back += over;
       }
@@ -14906,7 +14998,7 @@ var BOTS = [
   function unitCapMax() { return Math.max(1000, Math.round(+MIL.unitCap || 100000)); }
   /* V107：单支部队总带兵上限（默认 5 万）与均分份额——补兵按「总上限 ÷ 队内武将数」分配，
      不再按单个武将 10 万上限补满；单将仍受 unitCapMax 硬约束（取小者）。 */
-  function armyCapMax() { return Math.max(1000, Math.round(+MIL.armyCap || 50000)); }
+  function armyCapMax() { return Math.max(1000, Math.round(+MIL.armyCap || 100000)); }   /* V148：单队上限 10 万（原 5 万），armyShareOf 按比例放大 */
   function armyShareOf(n) { return Math.max(0, Math.floor(armyCapMax() / Math.max(1, n))); }
   /* V83：敌方旧口径——关卡守军 / 贼寇 / 攻城守军仍用「等级累加 + 爵位封顶」，不改既有战平衡 */
   function troopOfCardLegacy(c) {
@@ -17178,7 +17270,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + "</div>" +
+    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -18278,6 +18370,33 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* V148：兵力人口再平衡三语词条（规则说明/溢出归田/灾害加剧） */
+  (function () {
+    var ADD = {
+      zh: {
+        v148RuleT: "新规：每队编队上限 10 万（按原比例放大配兵）；单城在编兵力 ≤50 万；预备役 ≤100 万，超出自动归田增人口；人口维持 300~1000 万（≤100 万维持原配比，超 1000 万灾害加剧）。",
+        v148FieldT: "预备役溢出 {n} 人已归田 · 人口 {p}",
+        v148OverT: "人口 {p} 超 1000 万，灾害率提升至 {n}%（平衡带 300~1000 万）",
+        v148FormCapT: "本城在编兵力 {a} / 上限 {b}（超限部分已退回预备役）"
+      },
+      en: {
+        v148RuleT: "New rules: squad cap 100k (troops scaled at the original ratio); city formation ≤500k; reserves ≤1M with overflow returned to fields as population; population balanced at 3M–10M (≤1M keeps old ratios, >10M raises disasters).",
+        v148FieldT: "{n} excess reserves returned to fields · population {p}",
+        v148OverT: "Population {p} exceeds 10M; disaster rate up to {n}% (balance band 3M–10M)",
+        v148FormCapT: "City formation {a} / cap {b} (excess returned to reserves)"
+      },
+      ja: {
+        v148RuleT: "新規則：一編隊上限10万（従前比率で配兵拡大）・単城在編兵力≤50万・予備役≤100万（超過分は帰農し人口増）・人口は300~1000万で均衡（≤100万は従前比率、1000万超で災害激化）。",
+        v148FieldT: "予備役超過 {n} 名を帰農 · 人口 {p}",
+        v148OverT: "人口 {p} が1000万超、災害率 {n}% に上昇（均衡帯 300~1000万）",
+        v148FormCapT: "本城の在編兵力 {a} / 上限 {b}（超過分は予備役へ返還）"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   function warlordByKey(k) {
     for (var i = 0; i < WARLORDS.length; i++) if (WARLORDS[i].k === k) return WARLORDS[i];
     return null;
@@ -18638,17 +18757,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     w.gm = gm;
     for (var s = 0; s < steps; s++) {
       /* V139：先统计各势力现有总兵力（troops+pool+wounded），用于 100 万封顶 */
-      var facTot139 = {};
+      var facTot139 = {}, facTr148 = {};   /* V148：实际兵力(troops)单独累计，可达势力上限 */
       Object.keys(w.cities).forEach(function (cn2) {
         var cc = w.cities[cn2];
         facTot139[cc.wlk] = (facTot139[cc.wlk] || 0) + (cc.troops || 0) + (cc.pool || 0) + (cc.wounded || 0);
+        facTr148[cc.wlk] = (facTr148[cc.wlk] || 0) + (cc.troops || 0);
       });
       Object.keys(w.cities).forEach(function (cn) {
         var c = w.cities[cn];
         c.cap = warCityCap(c);
         var room139 = Math.max(0, facCapOf(c.wlk) - (facTot139[c.wlk] || 0));   /* V146：分势力总兵力上限 */
-        var grow = Math.min(room139, Math.round(c.cap * (0.03 + (c.lv || 5) * 0.004)));
-        c.troops = Math.min(c.cap, (c.troops || 0) + grow);
+        var roomTr148 = Math.max(0, facCapOf(c.wlk) - (facTr148[c.wlk] || 0));   /* V148：实际兵力按 troops 单独计，可达势力上限 */
+        var ceil148 = warTroopCeil148(w, c);
+        var grow = Math.min(roomTr148, Math.round(ceil148 * (0.03 + (c.lv || 5) * 0.004)));
+        c.troops = Math.min(ceil148, (c.troops || 0) + grow);
+        facTr148[c.wlk] = (facTr148[c.wlk] || 0) + grow;
         facTot139[c.wlk] = (facTot139[c.wlk] || 0) + grow;
         c.pool = Math.min(Math.round(c.cap * 0.5), (c.pool || 0) + Math.round(Math.min(room139, c.cap * 0.01)));
         if (c.wounded > 0) {
