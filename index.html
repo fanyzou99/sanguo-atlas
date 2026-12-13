@@ -12399,6 +12399,7 @@ var BOTS = [
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
+/* V153: 势力联合进犯更频繁 + 敌方名将出阵特技大量杀伤我军 + 攻城不克可撤至他城城外扎营 */
 /* V152: 兵弱城池更易挨打/被反向占领——攻击目标按守备脆弱度加权挑选 + 弱城陷落门槛下调（主城保护不变） */
 /* V151: 一键补兵按队伍人数分档配比(3将4:3:3 / 5将4:1.5:1.5:1.5:1.5 / 7将4:1×6) + 优先保留特种兵 + 后台军事模型可配 */
 /* V150: 一键配兵自动带特种兵(能带就带·一营一将) + 带特种兵时普通兵按份额相应降低 */
@@ -13410,6 +13411,169 @@ var BOTS = [
     if (isCap) return 1;         /* 主城保护：不打折 */
     return 1 - V152_FALL * weakFrac152(c, w);
   }
+  /* ================= V153：敌方名将特技 + 攻城撤退城外扎营 =================
+     ① nsp153Of：按武将最高属性（武/智/统）赋予特技类型与触发率，NPC 守将/援兵携带；
+     ② simulate 内触发：直接按我方当前兵力比例大量杀伤（每场最多 NSP153_MAX 次）；
+     ③ camp153：攻城不克时可撤至我方其他城池，在城外扎营——保留残部、每月 1.5% 逃亡，
+        可「入城整编」（进 roster 可编队）或「散入预备役」；该城陷落时残部溃归主城。 */
+  var NSP153_MAX = 3;           /* 每场战斗最多触发次数 */
+  var CAMP153_DECAY = 0.015;    /* 城外营地每月逃亡比例 */
+  function nsp153Of(g, lv) {
+    if (!g) return null;
+    var wu = g.wu || 0, inn = g["in"] || 0, st = g.st || 0;
+    var kind = (wu >= inn && wu >= st) ? "W" : (inn >= st ? "I" : "L");
+    var top = Math.max(wu, inn, st);
+    var p = 9 + Math.min(11, Math.round(top / 9)) + Math.min(7, Math.round((lv || 20) / 12));
+    var r = 0.09 + Math.max(0, top - 65) * 0.0018;
+    if (top >= 88) { r += 0.035; p += 6; }        /* 名将（统武智 ≥88）威力与频率双高 */
+    return { k: kind, p: Math.min(38, p), r: Math.min(0.22, r), top: top };
+  }
+  function camp153Of(u) {
+    var out = [];
+    ((u && u.bat && u.bat.owned) || []).forEach(function (cn) {
+      var c = cityObjOf(u, cn);
+      if (c && c.camp153) out.push({ cn: cn, camp: c.camp153 });
+    });
+    return out;
+  }
+  /* 把一批武将卡从城池编队/驻城名单中摘出（撤退带走） */
+  function camp153Detach(u, c, ids) {
+    if (!c || !ids || !ids.length) return;
+    (c.teams || []).forEach(function (t) {
+      TEAM_POS.forEach(function (p) {
+        if (t.slots && ids.indexOf(t.slots[p.k]) >= 0) t.slots[p.k] = null;
+      });
+    });
+    c.roster = (c.roster || []).filter(function (id) { return ids.indexOf(id) < 0; });
+    try { if (BATUI && Array.isArray(BATUI.squad)) BATUI.squad = BATUI.squad.filter(function (id) { return ids.indexOf(id) < 0; }); } catch (eD153a) {}
+    try { if (u.bat && Array.isArray(u.bat.squad)) u.bat.squad = u.bat.squad.filter(function (id) { return ids.indexOf(id) < 0; }); } catch (eD153b) {}
+  }
+  /* 营造营地卡片（军事页顶部） */
+  function camp153HTML(u) {
+    var rows = [];
+    ((u.bat && u.bat.owned) || []).forEach(function (cn) {
+      var c = cityObjOf(u, cn); if (!c || !c.camp153) return;
+      var cp = c.camp153;
+      var names = (cp.cards || []).map(function (x) { return (x.name || "?") + " " + fmt(x.sold || 0); }).join("、");
+      rows.push('<div class="sg-rankline" style="align-items:flex-start;gap:8px;border-top:1px dashed rgba(201,164,92,.22);padding-top:7px;margin-top:7px">' +
+        '<span class="i" style="background:#4a3d22;color:#f0d9a8">营</span>' +
+        '<span style="flex:1;min-width:0"><b>' + esc(cn) + " · " + gt("v153CampT") + "</b><br><small style='color:var(--ink-3)'>" +
+        gt("v153CampHintT", { f: esc(cp.from || "?"), n: fmt(cp.troops || 0), g: (cp.cards || []).length, m: cp.months || 0 }) +
+        (names ? "<br>" + esc(names) : "") + "</small></span>" +
+        '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+        '<button class="sgbtn sm primary" data-bat="v153-camp-in" data-n="' + esc(cn) + '">' + gt("v153CampInT") + "</button>" +
+        '<button class="sgbtn sm ghost" data-bat="v153-camp-disp" data-n="' + esc(cn) + '">' + gt("v153CampDispT") + "</button></span></div>");
+    });
+    if (!rows.length) return "";
+    return '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.32);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42);margin-bottom:10px">' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🏕 ' + gt("v153CampT") + "</b></div>" +
+      rows.join("") + "</div>";
+  }
+  /* 营地在目标城收编：武将进 roster，可在城内编队 */
+  function camp153In(u, cn) {
+    var c = cityObjOf(u, cn); if (!c || !c.camp153) return null;
+    var cp = c.camp153; if (!c.roster) c.roster = [];
+    var n = 0;
+    (cp.cards || []).forEach(function (x) {
+      if (c.roster.indexOf(x.cid) < 0) { c.roster.push(x.cid); n++; }
+      var cd = (u.cards || []).filter(function (k) { return k.id === x.cid; })[0];
+      if (cd && x.sold != null) cd.sold = x.sold;
+    });
+    delete c.camp153;
+    save();
+    toast(gt("v153CampInDoneT", { c: cn, n: n }), "ok", 5600);
+    try { refreshBattle(); } catch (eCI153) {}
+    return { city: cn, gens: n };
+  }
+  /* 营地散入预备役：兵力归预备役，武将留城待命（sold 清零） */
+  function camp153Disperse(u, cn) {
+    var c = cityObjOf(u, cn); if (!c || !c.camp153) return null;
+    var cp = c.camp153, tot = Math.round(cp.troops || 0);
+    if (!c.roster) c.roster = [];
+    (cp.cards || []).forEach(function (x) {
+      if (c.roster.indexOf(x.cid) < 0) c.roster.push(x.cid);
+      var cd = (u.cards || []).filter(function (k) { return k.id === x.cid; })[0];
+      if (cd) cd.sold = 0;
+    });
+    c.pool = (c.pool || 0) + tot;
+    delete c.camp153;
+    save();
+    toast(gt("v153CampDispDoneT", { c: cn, n: fmt(tot) }), "ok", 5600);
+    try { refreshBattle(); } catch (eCD153) {}
+    return { city: cn, troops: tot };
+  }
+  /* 撤退目标选择 */
+  function retreat153Pick() {
+    var u = me(); if (!u) return;
+    var owned = (u.bat && u.bat.owned) || [], cur = u.bat.cur;
+    var chips = owned.filter(function (cn) { return cn !== cur; }).map(function (cn) {
+      var c = cityObjOf(u, cn) || {}, cp = c.camp153;
+      return '<button class="sgchip" data-bat="v153-retreat-go" data-n="' + esc(cn) + '">🏯 ' + esc(cn) + (cp ? "（营地 " + fmt(cp.troops || 0) + "）" : "") + "</button>";
+    }).join("");
+    modal('<div class="sg-panel-hd"><h3><i>·</i>' + gt("v153RetreatPickT") + "</h3></div>" +
+      '<div class="sg-note" style="margin:0 0 12px;line-height:1.8">' + gt("v153RetreatPickHintT") + "</div>" +
+      '<div class="sgchips">' + (chips || "<small>—</small>") + "</div>", "wide sg-vwm");
+  }
+  function retreat153DoneHTML(res) {
+    return siegeVicCSS() + '<div class="sg-vw"><div class="sg-vw-in">' +
+      '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 16px rgba(143,214,148,.5))">🏕</div>' +
+      '<div class="sg-vw-t3">' + gt("v153RetreatDoneT", { c: esc(res.to) }) + "</div>" +
+      '<div class="sg-vw-quote">' + gt("v153RetreatDoneHintT", { n: fmt(res.keep), g: res.gens, l: fmt(res.lost), w: fmt(res.wnd), m: esc(res.from) }) + "</div>" +
+      '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-close"><span class="oi">🗺</span><span><b>' + gt("warBackT") + "</b><small>" + gt("warBackHintT") + "</small></span></button></div>" +
+      "</div></div>";
+  }
+  /* 攻城不克：残部撤至他城，城外扎营（溃退再折 25%） */
+  function retreat153Go(toCn) {
+    var S = SGS, u = me(); if (!S || !u) return null;
+    var owned = (u.bat && u.bat.owned) || [];
+    if (!toCn || owned.indexOf(toCn) < 0) { toast(gt("v153RetreatPickT"), "err", 4200); return null; }
+    var src = ensureCity(u), dst = cityObjOf(u, toCn);
+    if (!dst) { toast(gt("v153RetreatPickT"), "err", 4200); return null; }
+    var fromCn = u.bat.cur, ids = [], out = [], lost = 0, keep = 0, wnd = 0;
+    (S.A || []).forEach(function (un) {
+      var cd = (u.cards || []).filter(function (x) { return x.id === un.cid; })[0];
+      if (!cd) return;
+      var left = Math.max(0, Math.round(un.troop || 0));
+      var l = Math.round(left * 0.25), k = Math.max(0, left - l);
+      cd.sold = k;
+      lost += l; keep += k; wnd += Math.round(l * 0.45);
+      ids.push(cd.id);
+      out.push({ cid: cd.id, gid: cd.gid, name: (gById(cd.gid) || {}).name || "", sold: k });
+    });
+    if (wnd > 0) { if (!src.wounded) src.wounded = []; src.wounded.push({ rec: gMonth(u) + 2, n: wnd }); }
+    camp153Detach(u, src, ids);
+    if (!dst.camp153) dst.camp153 = { gm: gMonth(u), months: 0, from: fromCn, src: S.cn, troops: 0, cards: [] };
+    dst.camp153.troops = (dst.camp153.troops || 0) + keep;
+    dst.camp153.cards = (dst.camp153.cards || []).concat(out);
+    dst.camp153.from = fromCn;
+    dst.camp153.src = S.cn;
+    var res = { to: toCn, keep: keep, lost: lost, wnd: wnd, gens: out.length, from: fromCn };
+    S.retreat153 = res;
+    warNews(u, gt("v153RetreatDoneT", { c: toCn }) + " · " + gt("v153RetreatDoneHintT", { n: fmt(keep), g: out.length, l: fmt(lost), w: fmt(wnd), m: fromCn }), "warn");
+    save();
+    modal(retreat153DoneHTML(res), "wide sg-vwm");
+    return res;
+  }
+  /* 营地月度：粮秣不继少量逃亡，兵力与卡同步衰减 */
+  function camp153Monthly(u) {
+    ((u.bat && u.bat.owned) || []).forEach(function (cn) {
+      var c = cityObjOf(u, cn); if (!c || !c.camp153) return;
+      var cp = c.camp153;
+      var decay = Math.round((cp.troops || 0) * CAMP153_DECAY);
+      cp.months = (cp.months || 0) + 1;
+      if (decay > 0) {
+        cp.troops = Math.max(0, (cp.troops || 0) - decay);
+        (cp.cards || []).forEach(function (x) {
+          var d = Math.max(0, Math.round((x.sold || 0) * CAMP153_DECAY));
+          x.sold = Math.max(0, (x.sold || 0) - d);
+          var cd = (u.cards || []).filter(function (k) { return k.id === x.cid; })[0];
+          if (cd) cd.sold = x.sold;
+        });
+        if (Math.random() < 0.4) warNews(u, gt("v153CampDecayT", { c: cn, n: fmt(decay) }), "warn");
+      }
+      if ((cp.troops || 0) <= 0) delete c.camp153;
+    });
+  }
   /* 全城池归一化：编队压缩 -> 预备役归田，返回 {form, field} */
   function cityResNorm148(u, c) {
     var t = normCityTeams149(u, c);   /* V149：编队按新口径重分配，多出退回 pool */
@@ -14182,6 +14346,8 @@ var BOTS = [
       autoAttachElite150: autoAttachElite150,   /* V150：一键配兵自动带特种兵调试句柄 */
       armySlotPos151: armySlotPos151, teamRatioArr151: teamRatioArr151, normRatio151: normRatio151, TEAM_RATIO_DEFAULT151: function () { return TEAM_RATIO_DEFAULT151; },   /* V151：分档配比调试句柄 */
       weakFrac152: weakFrac152, weakWeight152: weakWeight152, pickWeak152: pickWeak152, fallDefMul152: fallDefMul152,
+      nsp153Of: nsp153Of, camp153Of: camp153Of, camp153In: camp153In, camp153Disperse: camp153Disperse, retreat153Go: retreat153Go, camp153Monthly: camp153Monthly,
+      NSP153_MAX: function () { return NSP153_MAX; }, CAMP153_DECAY: function () { return CAMP153_DECAY; },   /* V153：名将特技/城外营地调试句柄 */
       V152_BIAS: function () { return V152_BIAS; }, V152_FALL: function () { return V152_FALL; },   /* V152：弱城挨打/易手调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
@@ -15422,6 +15588,7 @@ var BOTS = [
   }
   function simulate(A, B, opt) {
     var log = [], round = 0;
+    var nsp153Used = 0;   /* V153：本场战斗已触发的敌方名将特技次数（每场最多 NSP153_MAX） */
     /* V32：中军被击溃即全军败退 */
     var centerIx = (opt && opt.centerIx != null) ? opt.centerIx : -1, centerDown = false;
     /* V69：编制层级——按双方投入兵力规模确定最小管控单位，并按带兵量授军官职名 */
@@ -15447,6 +15614,30 @@ var BOTS = [
         }
         var foes = (u.side === "A" ? B : A).filter(function (v) { return v.alive; });
         if (!foes.length) break;
+        /* ===== V153：敌方名将特技——阵前发难，大量消耗我军兵力 ===== */
+        if (u.side === "B" && u.nsp153 && nsp153Used < NSP153_MAX && Math.random() * 100 < u.nsp153.p) {
+          var nf153 = foes.filter(function (v153) { return v153.alive && (v153.troop || 0) > 0; });
+          if (nf153.length) {
+            nsp153Used++;
+            var nTgt153 = nf153.slice().sort(function (a153, b153) { return (b153.troop || 0) - (a153.troop || 0); })[0];
+            var nRaw153 = Math.round((nTgt153.troop || 0) * u.nsp153.r * (0.9 + Math.random() * 0.35));
+            nRaw153 = Math.max(200, Math.min(Math.ceil((nTgt153.troop || 1) * 0.45), nRaw153));
+            var nHit153 = nTgt153.elite ? el68ApplyHit(nTgt153, nRaw153, true, false, nTgt153._mu || 1) : uhQuant(nRaw153, nTgt153._mu || 1);
+            if (!nTgt153.elite) nTgt153.troop = Math.max(0, (nTgt153.troop || 0) - nHit153);
+            var nSk153 = gt("v153Nsp" + u.nsp153.k);
+            var nLine153 = { r: round, s: "B", n: u.name, t: nTgt153.name, d: nHit153, sk: nSk153, si: u.ix, ti: nTgt153.ix,
+              rem: Math.max(0, nTgt153.troop), nsp: 1, spk: nSk153,
+              sd: gt("v153NspT", { s: nSk153, n: u.name, t: nTgt153.name, d: fmt(nHit153) }) };
+            if (nTgt153.morale != null) {
+              nTgt153.morale = Math.max(0, nTgt153.morale - Math.max(3, Math.round(6 + u.nsp153.r * 60)));
+              nLine153.mo = nTgt153.morale;
+            }
+            if ((nTgt153.troop || 0) <= 0) { nTgt153.troop = 0; nTgt153.alive = false; nLine153.dead = nTgt153.name; }
+            log.push(nLine153);
+            if (centerIx >= 0 && nTgt153.side === "A" && nTgt153.ix === centerIx && !nTgt153.alive) { centerDown = true; break; }
+            continue;
+          }
+        }
         /* V141: 火力按目标当前兵力加权分配——承受伤害期望与兵力占比成正比，损失结构与原兵力结构成正比 */
         var _wsum141 = 0; foes.forEach(function (v141) { _wsum141 += Math.max(1, v141.troop); });
         var _pick141 = Math.random() * _wsum141, tgt = foes[foes.length - 1];
@@ -17447,7 +17638,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -17733,8 +17924,8 @@ var BOTS = [
     var owned = u.bat.owned || [];
     if (owned.length < 1) return null;
     if (owned.length < 2 && gm < 6) return null;          /* 新手保护 */
-    if (st && gm - (st.lastGm || 0) < 2) return null;      /* 冷却 2 个月 */
-    if (Math.random() > 0.28) { if (st) st.lastGm = gm; return null; }
+    if (st && gm - (st.lastGm || 0) < 1) return null;      /* V153：冷却 2→1 个月 */
+    if (Math.random() > 0.46) { if (st) st.lastGm = gm; return null; }   /* V153：联军进犯概率 28%→46% */
     var w = warState(u), lords = {};
     Object.keys(w.cities).forEach(function (cn) {
       var ec = w.cities[cn];
@@ -17746,7 +17937,8 @@ var BOTS = [
     var ks = Object.keys(lords).filter(function (k) { return lords[k].cities.length; });
     if (!ks.length) return null;
     ks.sort(function () { return Math.random() - 0.5; });
-    var members = ks.slice(0, (Math.random() < 0.45 && ks.length > 1) ? 2 : 1);
+    var v153n = (ks.length > 2 && Math.random() < 0.32) ? 3 : ((ks.length > 1 && Math.random() < 0.62) ? 2 : 1);   /* V153：三家联军更常见 */
+    var members = ks.slice(0, v153n);
     var target = pickWeak152(owned, null, null, function (cn) { return cityObjOf(u, cn); });   /* V152：我方兵力空虚的城更易被联军盯上；主城可被进犯但永不可陷落（陷落保护在 coalResolve） */
     var force = 0, picked = [];
     members.forEach(function (k) {
@@ -17797,6 +17989,29 @@ var BOTS = [
     var win = defP >= atkP;
     var names = st.members.map(function (m) { return m.lord; }).join("、");
     var res = c.res || u.res, r = { win: win, target: cn, members: names, foe: st.troops, def: Math.round(defP) };
+    /* V153：联军名将出阵特技——守城战亦会大量杀伤守军（阵前突击/火攻）
+       播报延后到结算之后，避免中途触发 UI 刷新打断折损结算 */
+    var nspMsg153 = "";
+    if (Math.random() < 0.55) {
+      var nspPool153 = [];
+      (st.members || []).forEach(function (mm153) {
+        (HIST_ROSTERS[mm153.k] || []).forEach(function (nm153) { if (nspPool153.indexOf(nm153) < 0) nspPool153.push(nm153); });
+      });
+      if (!nspPool153.length) nspPool153 = (st.members || []).map(function (mm153b) { return mm153b.lord; });
+      var by153 = nspPool153[Math.floor(Math.random() * nspPool153.length)] || "敌将";
+      var cutC153 = 0.05 + Math.random() * 0.07, totC153 = 0;
+      ((c.teams) || []).forEach(function (tm153) {
+        TEAM_POS.forEach(function (p153) {
+          var cidC153 = tm153.slots && tm153.slots[p153.k]; if (!cidC153) return;
+          var cdC153 = (u.cards || []).filter(function (x153) { return x153.id === cidC153; })[0];
+          if (!cdC153) return;
+          var baseC153 = cdC153.sold == null ? troopOfCard(cdC153, gById(cdC153.gid) || {}) : cdC153.sold;
+          var cutN153 = Math.round(baseC153 * cutC153);
+          cdC153.sold = Math.max(0, Math.round(baseC153 - cutN153)); totC153 += cutN153;
+        });
+      });
+      if (totC153 > 0) nspMsg153 = gt("v153NspT", { s: gt("v153NspW"), n: by153, t: cn, d: fmt(totC153) });
+    }
     c.pool = Math.max(0, (c.pool || 0) - militia);       /* 民兵参战消耗 */
     if (win) {
       var foeLoss = Math.round((st.troops || 0) * (0.4 + Math.random() * 0.2));
@@ -17840,6 +18055,7 @@ var BOTS = [
       warNews(u, "🔥 " + msgL, "err");
       try { toast(msgL, "err", 8000); } catch (eC134l) {}
     }
+    if (nspMsg153) warNews(u, nspMsg153, "warn");   /* V153：特技战报延后播报 */
     return r;
   }
     /* ================= V136：积分商店可视化——修复 gt 查错词典显示键名(xchoutok)、兑换成功图片弹窗、市集背景 ================= */
@@ -18561,6 +18777,22 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v150RuleT: "一键配兵默认按 5 将编成：4 名副将各 1.5 万、其余归主将；能带特种兵就带（每将一营），带特种兵时普通兵相应减少，总带兵不超上限。",
         v151RatioT: "V151 一键补兵配比：3 将 4:3:3、5 将 4:1.5:1.5:1.5:1.5、7 将 4:1:1:1:1:1:1，优先保留特种兵（后台军事模型可调）",
         v152WeakT: "兵弱城池更易挨打：兵力低于本势力份额的城池更易被其他势力选为攻击目标，守备空虚时更易被攻陷易手（主城不受影响）。",
+        v153RuleT: "V153：其他势力联合进犯更频繁（联盟最多三家、冷却缩短）；敌方名将出阵会施展特技大量杀伤我军；攻城不克时可撤退至我方其他城池，在城外扎营（每月少量逃亡，可随时入城整编）。",
+        v153NspW: "万军辟易", v153NspI: "火计焚阵", v153NspL: "铁骑冲阵",
+        v153NspT: "【{s}】{n} 施展特技 · 我军「{t}」折兵 {d}",
+        v153CampT: "城外营地",
+        v153CampHintT: "自「{f}」撤退 · 兵力 {n} · {g} 将 · 已驻扎 {m} 月（每月逃亡约 1.5%）",
+        v153CampInT: "入城整编", v153CampDispT: "散入预备役",
+        v153CampInDoneT: "🏕「{c}」营地 {n} 将已入城整编",
+        v153CampDispDoneT: "🏕「{c}」营地 {n} 兵已散入预备役",
+        v153CampDecayT: "「{c}」城外营地粮秣不继，逃亡 {n} 兵",
+        v153CampLostT: "「{c}」陷落，城外营地残部溃归「{m}」",
+        v153RetreatT: "撤退至他城（城外扎营）",
+        v153RetreatHintT: "保存残部退往我方其他城池，在城外扎营休整（溃退再折 25%）",
+        v153RetreatPickT: "选择撤退目的地",
+        v153RetreatPickHintT: "残部将在目标城外扎营，不占城内编制；之后可在军事页点「入城整编」转入城内。",
+        v153RetreatDoneT: "已撤至「{c}」城外扎营",
+        v153RetreatDoneHintT: "残部 {n} 兵 · {g} 将 · 溃退折兵 {l}（伤兵 {w} 已送「{m}」疗养）",
         v150EliteT: "自动带特种兵 {n} 将 · 共 {m} 人（普通兵已相应减少）"
       },
       en: {
@@ -18573,7 +18805,23 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v150RuleT: "Quick-assign defaults to a 5-general team: 4 deputies at 15k each, the rest to the commander; elites are auto-attached when available (one corps per general), and regular troops are reduced accordingly so the total stays within the cap.",
         v151RatioT: "V151 quick-assign ratios: 3 generals 4:3:3, 5 generals 4:1.5:1.5:1.5:1.5, 7 generals 4:1:1:1:1:1:1; elites kept first (configurable in admin military model)",
         v152WeakT: "Weak cities are easier to attack: cities with troops below their faction share are more likely to be targeted and to fall into enemy hands when undefended (capitals are exempt).",
-        v150EliteT: "Elites auto-attached: {n} generals · {m} troops (regulars reduced)"
+        v153RuleT: "V153: Coalitions attack you more often (up to three lords, shorter cooldown); enemy aces unleash special skills that maul your troops; when a siege fails you may fall back to another of your cities and camp outside its walls (slow desertion, absorb anytime).",
+        v153NspW: "Ten Thousand Vanquished", v153NspI: "Firestorm Array", v153NspL: "Iron Cavalry Charge",
+        v153NspT: "[{s}] {n} unleashes a special skill \u2014 our {t} loses {d} troops",
+        v153CampT: "Camp Outside the Walls",
+        v153CampHintT: "Retreated from {f} \u00b7 {n} troops \u00b7 {g} generals \u00b7 camped {m} months (~1.5% desertion/month)",
+        v153CampInT: "Absorb into city", v153CampDispT: "Return to reserves",
+        v153CampInDoneT: "\ud83c\udfd5 {n} generals from the {c} camp absorbed into the city",
+        v153CampDispDoneT: "\ud83c\udfd5 {n} troops from the {c} camp returned to reserves",
+        v153CampDecayT: "The camp outside {c} runs short of supplies \u2014 {n} troops deserted",
+        v153CampLostT: "{c} has fallen; camp remnants fell back to {m}",
+        v153RetreatT: "Retreat to another city (camp outside)",
+        v153RetreatHintT: "Save the remnants by falling back to another of your cities and camping outside (extra 25% rout losses)",
+        v153RetreatPickT: "Choose retreat destination",
+        v153RetreatPickHintT: "The remnants camp outside the target city without joining its formation; absorb them later from the Military tab.",
+        v153RetreatDoneT: "Camped outside {c}",
+        v153RetreatDoneHintT: "Remnants {n} troops \u00b7 {g} generals \u00b7 {l} lost in the rout ({w} wounded sent to {m})",
+        v150EliteT: "Elites auto-attached: {n} generals \u00b7 {m} troops (regulars reduced)"
       },
       ja: {
         v148RuleT: "新規則：一編隊上限10万（従前比率で配兵拡大）・単城在編兵力≤50万・予備役≤100万（超過分は帰農し人口増）・人口は300~1000万で均衡（≤100万は従前比率、1000万超で災害激化）。",
@@ -18585,7 +18833,23 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v150RuleT: "一括配兵は5将編成が既定：副将4名は各1.5万、残りは主将へ；特殊兵は帯兵可能な場合自動装着（1将1営）、特殊兵を帯びると通常兵は相応に減少し、総兵力は上限内。",
         v151RatioT: "V151 一括配兵比率：3将 4:3:3、5将 4:1.5:1.5:1.5:1.5、7将 4:1:1:1:1:1:1、特殊兵を優先確保（管理画面の軍事モデルで調整可）",
         v152WeakT: "兵の少ない城は攻められやすい：勢力割合を下回る城は攻撃目標に選ばれやすく、守備が薄いと陥落して敵に渡りやすい（主城は対象外）。",
-        v150EliteT: "特殊兵自動装着：{n} 将 · 計 {m} 名（通常兵は相応に減少）"
+        v153RuleT: "V153：他勢力の連合侵攻が増加（最大三勢力・冷却短縮）。敵の名将は特技で我が軍を大量に損耗させる。攻城に失敗した場合は自勢力の他の城へ撤退し、城外に野営できる（毎月少数が逃亡、いつでも入城編成可能）。",
+        v153NspW: "万軍辟易", v153NspI: "火計焚陣", v153NspL: "鉄騎突陣",
+        v153NspT: "【{s}】{n} が特技を発動 \u2014 我が軍「{t}」は {d} 兵を失った",
+        v153CampT: "城外の陣営",
+        v153CampHintT: "「{f}」から撤退 \u00b7 兵力 {n} \u00b7 {g} 将 \u00b7 駐留 {m} か月（毎月約1.5%逃亡）",
+        v153CampInT: "入城編成", v153CampDispT: "予備役へ",
+        v153CampInDoneT: "\ud83c\udfd5「{c}」の陣営から {n} 将を入城編成",
+        v153CampDispDoneT: "\ud83c\udfd5「{c}」の陣営 {n} 兵を予備役へ",
+        v153CampDecayT: "「{c}」城外の陣営は兵糧不足、{n} 兵が逃亡",
+        v153CampLostT: "「{c}」陥落、城外陣営の残兵は「{m}」へ潰走",
+        v153RetreatT: "他城へ撤退（城外野営）",
+        v153RetreatHintT: "残兵を温存して自勢力の他の城へ退き、城外で野営（潰走で更に25%損失）",
+        v153RetreatPickT: "撤退先を選択",
+        v153RetreatPickHintT: "残兵は目標城の城外に野営し、城内編成を占めません。軍事ページから「入城編成」で城内へ移せます。",
+        v153RetreatDoneT: "「{c}」城外に野営",
+        v153RetreatDoneHintT: "残兵 {n} 兵 \u00b7 {g} 将 \u00b7 潰走損失 {l}（傷兵 {w} は「{m}」へ）",
+        v150EliteT: "特殊兵自動装着：{n} 将 \u00b7 計 {m} 名（通常兵は相応に減少）"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -18822,7 +19086,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var outcome = { atks: atks, def: defK, fall: false, annex: null, raid: null, playerFall: null };
     /* —— 玩家非主城可被 NPC 攻陷（武将逃回） —— */
     var owned = (u.bat.owned || []).filter(function (cn) { return cn !== mainCityOf(u); });
-    if (owned.length && Math.random() < 0.3) {
+    if (owned.length && Math.random() < 0.42) {   /* V153：NPC 反攻我方城概率 30%→42% */
       var pcn = pickWeak152(owned, null, null, function (cn) { return cityObjOf(u, cn); });   /* V152：我方兵力空虚的城更容易被 NPC 反攻夺回 */
       var pc = cityObjOf(u, pcn);
       var pPow = 0; try { pPow = warSquadPower(u).power || 9000; } catch (eP147) {}
@@ -18866,7 +19130,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       warNews(u, gt("an147RetreatT", { a: aNames, t: target, n: fmt(loss) }), "warn");
     }
     /* —— 第三方偷袭：A 攻 B 时 D 趁 A 主力外出袭其城（均衡制衡） —— */
-    if (Math.random() < 0.45) {
+    if (Math.random() < 0.55) {   /* V153：偷袭频率提升 */
       var others = ks.filter(function (k) { return atks.indexOf(k) < 0 && k !== defK && !A.fallen[k]; });
       if (others.length) {
         var dK = others[Math.floor(Math.random() * others.length)];
@@ -18901,7 +19165,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function annexTick147(u, w, gm) {
     var d = gameDate(gm);
     if (!iwWindow143(d)) return null;
-    if (Math.random() > 0.5) return null;
+    if (Math.random() > 0.38) return null;   /* V153：战役触发率 50%→62% */
     try { return bigBattle147(u, w, gm); } catch (eAn147) { return null; }
   }
   /* V143：玩家城池陷落——武将携伤兵退保主城，城归攻方军阀 */
@@ -18938,6 +19202,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ec.pool = Math.round(ec.pool * 0.35);
       w.cities[cn] = ec;
     } else { delete w.cities[cn]; }
+    if (c.camp153) {   /* V153：城外营地随城陷落，武将残部溃归主城 */
+      var cpF153 = c.camp153; c.camp153 = null;
+      (cpF153.cards || []).forEach(function (x153f) {
+        if ((mc.roster || []).indexOf(x153f.cid) < 0) mc.roster.push(x153f.cid);
+        var cdx153 = (u.cards || []).filter(function (k153) { return k153.id === x153f.cid; })[0];
+        if (cdx153 && x153f.sold != null) cdx153.sold = x153f.sold;
+      });
+      warNews(u, gt("v153CampLostT", { c: cn, m: main }), "warn");
+    }
     try { houseReconcile(u); } catch (eH143) {}
     warNews(u, gt("coalFallT", { t: cn, m: main }), "err");
     warNews(u, gt("coalFleeT", { n: fled, w: fmt(wN), p: fmt(escort), m: main }), "warn");
@@ -18983,6 +19256,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       try { interWarMonthly(u, w, (from === gm) ? gm : from + s + 1); } catch (eIW143) {}
       /* V147：大战役/均衡兼并引擎（3 年周期，逐城蚕食 → 灭国播报） */
       try { annexTick147(u, w, (from === gm) ? gm : from + s + 1); } catch (eAn147Hook) {}
+      try { camp153Monthly(u); } catch (eC153Hook) {}   /* V153：城外营地月度逃亡 */
     }
     return housePay(u, steps);
   }
@@ -19081,6 +19355,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       un.name = d.g.name;
       un.gid = d.g.id;
       un.cityGuard = true;
+      un.nsp153 = nsp153Of(d.g, d.lv);   /* V153：守城名将特技 */
       return un;
     }).filter(Boolean);
   }
@@ -19979,6 +20254,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function siegeDefeatHTML() {
     var S = SGS; if (!S) return "";
     var ec = S.ec || {};
+    var uD153 = me(), canRet153 = !!(uD153 && (uD153.bat.owned || []).length > 1);   /* V153：多城才可撤退扎营 */
     return siegeVicCSS() +
       '<div class="sg-vw"><div class="sg-vw-in">' +
       '<div class="sg-vw-icon" style="filter:drop-shadow(0 0 18px rgba(224,85,74,.6))">🛡</div>' +
@@ -19990,7 +20266,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       "<div><small>" + gt("warRoundT", { n: S.res.rounds || 1 }) + "</small><b>" + gt("warRetreatT") + "</b></div>" +
       "</div>" +
       '<div class="sg-vw-loot">' + gt("warFailHintT") + "</div>" +
-      '<div class="sg-vw-opts"><button class="sg-opt" data-bat="wv-close"><span class="oi">🗺</span><span><b>' + gt("warBackT") + "</b><small>" + gt("warBackHintT") + "</small></span></button></div>" +
+      '<div class="sg-vw-opts">' +
+      (canRet153 ? '<button class="sg-opt ok" data-bat="v153-retreat"><span class="oi">🏕</span><span><b>' + gt("v153RetreatT") + "</b><small>" + gt("v153RetreatHintT") + "</small></span></button>" : "") +
+      '<button class="sg-opt" data-bat="wv-close"><span class="oi">🗺</span><span><b>' + gt("warBackT") + "</b><small>" + gt("warBackHintT") + "</small></span></button></div>" +
       "</div></div>";
   }
   /* ================= V145：攻城援兵判定 =================
@@ -20058,6 +20336,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       un.troop = tp; un.troopMax = tp;
       un.name = g.name; un.gid = g.id;
       un.morale = 88; un.moraleMax = 100;
+      un.nsp153 = nsp153Of(g, Math.max(6, Math.round((ec.lv || 5) * 3.6)));   /* V153：援兵名将特技 */
       return un;
     }).filter(Boolean);
     R.gnames = cands.map(function (g) { return g.name; }).join("、");
@@ -23886,6 +24165,10 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wv-surrender": wvSurrender(t.getAttribute("data-k")); return;
       case "wv-reinf": wvReinf145(t.getAttribute("data-k")); return;   /* V145：援兵迎战/撤军 */
       case "wv-close": SGS = null; closeModal(); BATUI.tab = "home"; refreshBattle(); return;
+      case "v153-retreat": retreat153Pick(); return;   /* V153：攻城不克撤退选城 */
+      case "v153-retreat-go": retreat153Go(t.getAttribute("data-n")); return;
+      case "v153-camp-in": camp153In(u, t.getAttribute("data-n")); return;
+      case "v153-camp-disp": camp153Disperse(u, t.getAttribute("data-n")); return;
       case "war-filter": BATUI.warFilter = t.getAttribute("data-k") || "all"; refreshBattle(); return;
       case "war-houses": BATUI.palTab = "houses"; palaceOpen(); return;
       /* V120：府邸迁徙提示横幅关闭 */
