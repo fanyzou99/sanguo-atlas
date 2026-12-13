@@ -12399,6 +12399,7 @@ var BOTS = [
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
+/* V151: 一键补兵按队伍人数分档配比(3将4:3:3 / 5将4:1.5:1.5:1.5:1.5 / 7将4:1×6) + 优先保留特种兵 + 后台军事模型可配 */
 /* V150: 一键配兵自动带特种兵(能带就带·一营一将) + 带特种兵时普通兵按份额相应降低 */
 /* V149: 编队兵力重分配(副将默认1.5万/其余给主将/单队≤10万/多出退备兵) + 敌城实际兵力补足至分势力份额 */
 /* V148: 兵力人口再平衡——单队编队上限10万(按原比例放大配兵) + 单城编队≤50万 + 预备役≤100万(溢出归田增人口) + 人口300~1000万平衡(≤100万维持配比/超1000万灾害加剧) + 势力实际兵力可达分势力上限 */
@@ -13597,8 +13598,19 @@ var BOTS = [
     e68BatchStd: 1000, e68BatchMid: 1000, e68BatchTop: 100, e68RatioStd: 15, e68RatioMid: 40, e68RatioTop: 100, e68PowStd: 100, e68PowMid: 300, e68PowTop: 1000, e68MStd: 1, e68MMid: 2, e68MTop: 3, e68LossDenom: 1000, e68IntImmune: 90, e68ExchHi: 80, e68ExchLo: 60, e68LeadSt: 80, e68LeadWu: 80, e68Cap: 3000, e68WoundPct: 60,
     uhWu: 5, uhShi: 10, uhDui: 50, uhTun: 100, uhQu: 500, uhBu: 1000, uhYing: 5000, uhJun: 10000,
     uhScaleMid: 1000, uhScaleBig: 10000, uhMinS: 5, uhMinM: 10, uhMinB: 50,
-    uhTitles: "伍长,什长,队率,屯长,军候,军司马,校尉,将军" };
+    uhTitles: "伍长,什长,队率,屯长,军候,军司马,校尉,将军",
+    team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1" };   /* V151：武将编队自动配比（3/5/7 将，份额冒号分隔） */
   function milNum(v, d, lo, hi) { var x = Number(v); if (v == null || v === "" || !isFinite(x)) x = d; return Math.max(lo, Math.min(hi, x)); }
+  /* V151：武将编队自动配比字符串校验——形如 "4:1.5:1.5:1.5:1.5"，2~7 段非负份额、和为正，否则回落默认 */
+  function normRatio151(v, d) {
+    if (typeof v !== "string" || !v.trim()) return d;
+    var s = v.trim(), parts = s.split(/[：:]/).map(function (x) { return parseFloat(x); });
+    if (parts.length < 2 || parts.length > 7) return d;
+    if (parts.some(function (x) { return !isFinite(x) || x < 0; })) return d;
+    var sum = parts.reduce(function (a, b) { return a + b; }, 0);
+    if (sum <= 0) return d;
+    return parts.map(function (x) { return +(x.toFixed(3)); }).join(":");
+  }
   function milNorm(o) {
     o = o || {}; var d = MIL_DEF;
     return {
@@ -13655,7 +13667,9 @@ var BOTS = [
       uhMinS: Math.round(milNum(o.uhMinS, d.uhMinS, 1, 1000)),
       uhMinM: Math.round(milNum(o.uhMinM, d.uhMinM, 1, 1000)),
       uhMinB: Math.round(milNum(o.uhMinB, d.uhMinB, 1, 10000)),
-      uhTitles: (typeof o.uhTitles === "string" && o.uhTitles.trim()) ? o.uhTitles.slice(0, 120) : d.uhTitles
+      uhTitles: (typeof o.uhTitles === "string" && o.uhTitles.trim()) ? o.uhTitles.slice(0, 120) : d.uhTitles,
+      /* V151：武将编队自动配比（按人数分档，字符串份额） */
+      team3: normRatio151(o.team3, d.team3), team5: normRatio151(o.team5, d.team5), team7: normRatio151(o.team7, d.team7)
     };
   }
   var MIL = milNorm(null);
@@ -14129,6 +14143,7 @@ var BOTS = [
       depShare149: depShare149, armySlotTarget149: armySlotTarget149, normTeam149: normTeam149, normCityTeams149: normCityTeams149,
       allTeamNorm149: allTeamNorm149, warRealFill149: warRealFill149, V149_REAL_FILL: function () { return V149_REAL_FILL; },   /* V149：编队重分配/敌城兵力补足调试句柄 */
       autoAttachElite150: autoAttachElite150,   /* V150：一键配兵自动带特种兵调试句柄 */
+      armySlotPos151: armySlotPos151, teamRatioArr151: teamRatioArr151, normRatio151: normRatio151, TEAM_RATIO_DEFAULT151: function () { return TEAM_RATIO_DEFAULT151; },   /* V151：分档配比调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -15037,15 +15052,33 @@ var BOTS = [
     if (isDeputy) return Math.min(dep, cap);
     return Math.max(0, cap - dep * nDep);
   }
+  /* ============ V151：武将编队自动配比（按队伍人数分档，优先保留特种兵） ============
+     3 将 4:3:3（主4/副3/副3）；5 将 4:1.5:1.5:1.5:1.5；7 将 4:1:1:1:1:1:1。
+     份额字符串存于 MIL.team3/team5/team7（后台军事模型「武将编队自动配比」可配），按总和归一化到单队上限 armyCap。
+     一键补兵先由 V150 autoAttachElite150 挂特种兵，普通兵目标=armySlotPos151−特种兵携行，故特种兵优先保留。 */
+  var TEAM_RATIO_DEFAULT151 = { 3: [4, 3, 3], 5: [4, 1.5, 1.5, 1.5, 1.5], 7: [4, 1, 1, 1, 1, 1, 1] };
+  function teamRatioArr151(n) {
+    var s = (n <= 3) ? MIL.team3 : (n >= 7) ? MIL.team7 : MIL.team5;
+    var parts = String(s || "").split(/[：:]/).map(function (x) { return parseFloat(x); }).filter(function (x) { return isFinite(x) && x >= 0; });
+    if (!parts.length) parts = (n <= 3 ? TEAM_RATIO_DEFAULT151[3] : n >= 7 ? TEAM_RATIO_DEFAULT151[7] : TEAM_RATIO_DEFAULT151[5]).slice();
+    return parts;
+  }
+  function armySlotPos151(n, idx) {
+    var cap = armyCapMax(), parts = teamRatioArr151(n), sum = 0, i;
+    for (i = 0; i < parts.length; i++) sum += parts[i];
+    if (sum <= 0) return armyShareOf(n);
+    var w = parts[Math.min(Math.max(0, idx | 0), parts.length - 1)];
+    return Math.max(0, Math.floor(cap * w / sum));
+  }
   /* 按新口径归一化单个编队：副将压到 depShare、主将拿剩余，超出各自上限的退回 pool；返回退回总量。 */
   function normTeam149(u, c, team) {
     if (!team || !team.slots) return 0;
     var ids = TEAM_POS.map(function (p) { return team.slots[p.k]; }).filter(Boolean);
     var n = ids.length; if (!n) return 0;
     var mainId = team.slots[TEAM_POS[0].k] || ids[0], back = 0;
-    ids.forEach(function (cid) {
+    ids.forEach(function (cid, ri) {
       var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0]; if (!cd) return;
-      var isDep = (cid !== mainId), tgt = armySlotTarget149(isDep, n);
+      var tgt = armySlotPos151(n, ri);   /* V151：按人数档位配比（idx=0 主将，其余副将） */
       var cap = troopCapEff(cd, gById(cd.gid) || {});   /* 个体硬顶（爵位/unitCap） */
       var elN150 = Math.max(0, (unitAttachElite(u, cd, c) || {}).n || 0);   /* V150：带特种兵时普通兵相应降低 */
       var lim = Math.max(0, Math.min(tgt, cap) - elN150);
@@ -15094,11 +15127,11 @@ var BOTS = [
     /* V150：带特种兵时把已超过「份额 − 特种兵」的普通兵退回预备役，保证满编队伍挂特种兵后普通兵真正降低 */
     var back = 0, mainId = team ? (team.slots[TEAM_POS[0].k] || (cards[0] && cards[0].id)) : (cards[0] && cards[0].id);
     var nT = cards.length;
-    cards.forEach(function (cd) {
+    cards.forEach(function (cd, ci) {   /* V151：带位置，按人数档位配比 */
       if (!cd) return;
       var el = (unitCombatOf(u, cd, c) || {}).el || 0; if (el <= 0) return;
       var gg = gById(cd.gid) || {}, capE = troopCapEff(cd, gg, c);
-      var share = team ? armySlotTarget149(cd.id !== mainId, nT) : capE;   /* 无队伍（出战阵容）时按个体上限 */
+      var share = team ? armySlotPos151(nT, ci) : capE;   /* V151：按人数档位配比（无队伍出战阵容仍按个体上限） */
       var lim = Math.max(0, Math.min(capE, share) - el), sold = Math.max(0, cd.sold || 0);
       if (sold > lim) { back += sold - lim; cd.sold = lim; }
     });
@@ -17375,7 +17408,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -18487,6 +18520,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v149ShareT: "副将各1.5万·其余归主将",
         v149RuleT: "V149 编队口径：副将默认 1.5 万，其余兵力归主将，单队不超过 10 万，超编兵力自动退回预备役",
         v150RuleT: "一键配兵默认按 5 将编成：4 名副将各 1.5 万、其余归主将；能带特种兵就带（每将一营），带特种兵时普通兵相应减少，总带兵不超上限。",
+        v151RatioT: "V151 一键补兵配比：3 将 4:3:3、5 将 4:1.5:1.5:1.5:1.5、7 将 4:1:1:1:1:1:1，优先保留特种兵（后台军事模型可调）",
         v150EliteT: "自动带特种兵 {n} 将 · 共 {m} 人（普通兵已相应减少）"
       },
       en: {
@@ -18497,6 +18531,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v149ShareT: "Deputies 15k each, rest to commander",
         v149RuleT: "V149 team rule: each deputy defaults to 15k, the rest goes to the commander, max 100k per team; excess returns to reserve",
         v150RuleT: "Quick-assign defaults to a 5-general team: 4 deputies at 15k each, the rest to the commander; elites are auto-attached when available (one corps per general), and regular troops are reduced accordingly so the total stays within the cap.",
+        v151RatioT: "V151 quick-assign ratios: 3 generals 4:3:3, 5 generals 4:1.5:1.5:1.5:1.5, 7 generals 4:1:1:1:1:1:1; elites kept first (configurable in admin military model)",
         v150EliteT: "Elites auto-attached: {n} generals · {m} troops (regulars reduced)"
       },
       ja: {
@@ -18507,6 +18542,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v149ShareT: "副将は各1.5万・残りは主将へ",
         v149RuleT: "V149 編隊ルール：副将は各1.5万、残りは主将へ、1隊10万以下、超過分は予備役へ戻る",
         v150RuleT: "一括配兵は5将編成が既定：副将4名は各1.5万、残りは主将へ；特殊兵は帯兵可能な場合自動装着（1将1営）、特殊兵を帯びると通常兵は相応に減少し、総兵力は上限内。",
+        v151RatioT: "V151 一括配兵比率：3将 4:3:3、5将 4:1.5:1.5:1.5:1.5、7将 4:1:1:1:1:1:1、特殊兵を優先確保（管理画面の軍事モデルで調整可）",
         v150EliteT: "特殊兵自動装着：{n} 将 · 計 {m} 名（通常兵は相応に減少）"
       }
     };
@@ -24005,7 +24041,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         if (ti6 != null && ti6 !== "") {   /* V149：单将补满按新口径——副将默认1.5万、主将拿剩余 */
           var tm6 = (ensureCity(u).teams || [])[+ti6];
           var n6 = tm6 ? TEAM_POS.filter(function (p) { return tm6.slots[p.k]; }).length : 0;
-          if (n6 > 0) { var main6 = tm6.slots[TEAM_POS[0].k]; cap6 = Math.min(cap6, armySlotTarget149(cid6 !== main6, n6)); }
+          if (n6 > 0) { var idx6 = TEAM_POS.map(function (p) { return p.k; }).indexOf(pos6); if (idx6 < 0) idx6 = 0; cap6 = Math.min(cap6, armySlotPos151(n6, idx6)); }   /* V151：按队伍人数档位配比 */
         }
         cap6 = Math.max(0, cap6 - unitCombatOf(u, c6).el);   /* V115：常规兵配额=上限−特种兵携行（总带兵不超上限） */
         var cur6 = (c6.sold == null ? cap6 : Math.min(c6.sold, cap6));
@@ -24058,10 +24094,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         if (!cardsC.length) return;
         /* V149：一键补兵——副将默认1.5万、其余给主将、单队≤10万，正常兵池优先免费，不足再新募 */
         var atElC = autoAttachElite150(u, ensureCity(u), cardsC, tC);   /* V150：一键配兵自动带特种兵（能带就带，满编队超额普通兵退pool） */
+        normTeam149(u, ensureCity(u), tC);   /* V151：一键补兵先按人数档位配比压减全队超编普通兵(退pool)，再按配比补入，做到「按配比自动调节」 */
         var adds = [], nC = cardsC.length, mainC = tC.slots[TEAM_POS[0].k];
-        cardsC.forEach(function (cc) {
+        cardsC.forEach(function (cc, ciC) {
           var gg = gById(cc.gid); if (!gg) return;
-          var slotTgt = armySlotTarget149(cc.id !== mainC, nC);
+          var slotTgt = armySlotPos151(nC, ciC);   /* V151：按人数档位配比 */
           var cap2 = Math.max(0, Math.min(troopCapEff(cc, gg), slotTgt) - unitCombatOf(u, cc).el), cur2 = (cc.sold == null ? cap2 : Math.min(cc.sold, cap2));   /* V115：扣特种兵携行 */
           var ad = cap2 - cur2; if (ad <= 0) return;
           adds.push([cc, cap2, cur2, ad]);
@@ -24081,7 +24118,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
           a3[0].sold = a3[2] + take;
         });
         save(); closeModal();
-        toast(gt("recAllOk") + "（" + adds.length + " 将 · " + (gt("v149ShareT") || gt("recShareT", { n: fmt(depShare149()) })) + (atElC.attached ? " · " + gt("v150EliteT", { n: fmt(atElC.attached), m: fmt(atElC.n) }) : "") + " · " + T("gsRecOk", { n: fmt(gotC) }) + " · " + gt("recFreeT") + " " + fmt(Math.min(rcC.freeN, gotC)) + (fullC && rcC.newN ? " · " + gt("recNewT", { n: fmt(rcC.newN), a: fmt(rcC.needR), b: fmt(rcC.needC) }) : "") + "）", "ok", 5200);
+        toast(gt("recAllOk") + "（" + adds.length + " 将 · " + gt("v151RatioT") + (atElC.attached ? " · " + gt("v150EliteT", { n: fmt(atElC.attached), m: fmt(atElC.n) }) : "") + " · " + T("gsRecOk", { n: fmt(gotC) }) + " · " + gt("recFreeT") + " " + fmt(Math.min(rcC.freeN, gotC)) + (fullC && rcC.newN ? " · " + gt("recNewT", { n: fmt(rcC.newN), a: fmt(rcC.needR), b: fmt(rcC.needC) }) : "") + "）", "ok", 5200);
         refreshBattle(); return;
       }
       /* V37：出战阵容一键补兵（主线关卡 / 演武） */
