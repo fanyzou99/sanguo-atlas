@@ -12400,6 +12400,7 @@ var BOTS = [
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
 /* V154: 诸侯专挑弱势力之城偷袭 + 投入约三倍兵力才进犯（倍率后台 military.atkMult 可配） */
+/* V156: 我方势力名可自定义（u.selfNm，留空回落「我方」）——势力统计页/战争页势力分组 ✏ 命名 */
 /* V153: 势力联合进犯更频繁 + 敌方名将出阵特技大量杀伤我军 + 攻城不克可撤至他城城外扎营 */
 /* V152: 兵弱城池更易挨打/被反向占领——攻击目标按守备脆弱度加权挑选 + 弱城陷落门槛下调（主城保护不变） */
 /* V151: 一键补兵按队伍人数分档配比(3将4:3:3 / 5将4:1.5:1.5:1.5:1.5 / 7将4:1×6) + 优先保留特种兵 + 后台军事模型可配 */
@@ -14490,6 +14491,7 @@ var BOTS = [
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
       iwWindow143: iwWindow143, interWarMonthly: interWarMonthly, warlordOfDyn: warlordOfDyn, warlordByKey: warlordByKey, mainCityOf: mainCityOf, cityFall143: cityFall143, iwCapitalOf143: iwCapitalOf143,   /* V143：城池陷落/联军内战调试 */
       statsData144: statsData144,   /* V144：势力统计（#/stats） */
+      selfName156: selfName156, selfNameOpen156: selfNameOpen156, selfNameSave156: selfNameSave156,   /* V156：我方势力名 */
       reinfRoll145: reinfRoll145, reinfSrcCities145: reinfSrcCities145, wvReinf145: wvReinf145, dispMax145: dispMax145, siegeSettle: siegeSettle, siegeCapture: siegeCapture,   /* V145：攻城援兵判定 / 调兵上限句柄（函数声明提升） */
       facCapOf: facCapOf, facCaps146: function () { return FAC_TROOP_CAPS; }, facCityMult146: function () { return FAC_CITY_MULT; }, warCityCap: warCityCap, eqPoolOf: eqPoolOf, eqNamePools146: function () { return EQ_NAME_POOLS; }, mtNames146: function () { return MT_NAMES; }, mkEquip: mkEquip,   /* V146：分势力兵力上限 / 具名装备调试 */
       an147Init: an147Init, facSummary147: facSummary147, an147Facs: an147Facs, annexConquer147: annexConquer147, bigBattle147: bigBattle147, annexTick147: annexTick147, iwCycle147: function () { return IW_CYCLE; }, annexMinFacs147: function () { return ANNEX_MIN_FACS; }, an147State: function (uu) { var _w = warState(uu); return _w.an147 || null; },   /* V147：兼并引擎调试句柄 */
@@ -19639,7 +19641,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var total = 1 + Object.keys(w.cities).length;
     var mine = warSquadPower(u).power || 1;
     var groups = [];
-    groups.push({ key: "self", lord: gt("warSelfT"), color: "#c9a45c", title: gt("warHomeT"), rows: owned });
+    groups.push({ key: "self", lord: selfName156(u), color: "#c9a45c", title: gt("warHomeT"), rows: owned });   /* V156：我方势力名 */
     /* V143：城池可能易主——分组按实际归属（w.cities[].wlk），不再按静态城表 */
     var fac143 = {};
     Object.keys(w.cities).forEach(function (cn2) {
@@ -19670,7 +19672,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       var foeTotal = 0;
       if (g.key !== "self") g.rows.forEach(function (cn) { var cc139 = w.cities[cn] || {}; foeTotal += (cc139.troops || 0) + (cc139.pool || 0); });   /* V139：含预备役 */
       return '<div class="sg-wgrp"><div class="sg-wghd"><span class="dt" style="background:' + g.color + '"></span>' +
-        "<b>" + esc(g.lord) + "</b>" + (g.title ? '<em>' + esc(g.title) + "</em>" : "") +
+        "<b>" + esc(g.lord) + "</b>" + (g.key === "self" ? ' <button class="sgbtn sm ghost" data-bat="self-name" title="' + esc(gt("selfNmT")) + '" style="padding:0 5px;font-size:10px;line-height:1.5;vertical-align:middle">✏</button>' : "") + (g.title ? '<em>' + esc(g.title) + "</em>" : "") +
         '<span class="sp"></span><small>' + (g.key === "self" ? g.rows.length + " / " + total : fmt(foeTotal) + ' / ' + fmt(facCapOf(g.key))) + "</small></div>" +   /* V146：分势力上限 */
         rows + "</div>";
     }).join("");
@@ -19725,6 +19727,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         stCityT: "城池", stOwnT: "归属", stLvT: "等级", stPopT: "人口(万)", stMilT: "兵役(万)", stArmyT: "兵额(万)", stUseT: "上限占用",
         stGrandT: "天下合计", stFacNT: "参战势力", stMaxT: "兵力最强", stNoteT: "口径说明",
         stNoteT1: "总兵力 ＝ 城驻军 ＋ 预备役 ＋ 伤兵；势力总兵力上限 100 万。人口为汉末郡国估算户口（静态）；兵役人口 ＝ 人口 × 15%；可动员兵额 ＝ 兵役人口 × 32%；城池动员上限随城池等级与人口增长。我军城驻军 ＝ 驻守/编队武将所携士兵之和，随战争实时增减。",
+        selfNmT: "势力命名", selfNmSaveT: "保存名称", selfNmHintT: "自定义「我方」在势力统计与天下城池里的显示名（最多 16 字），留空或点「恢复默认」即回到「我方」。",
+        selfNmOk: "势力名已更新为「{n}」", selfNmResetT: "恢复默认", selfNmResetDoneT: "已恢复默认势力名「我方」",
         stLoginT: "请先登录后查看势力统计"
       },
       en: {
@@ -19734,6 +19738,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         stCityT: "City", stOwnT: "Owner", stLvT: "Lv", stPopT: "Pop (10k)", stMilT: "Conscripts (10k)", stArmyT: "Army (10k)", stUseT: "Cap used",
         stGrandT: "Realm total", stFacNT: "Factions", stMaxT: "Strongest", stNoteT: "Methodology",
         stNoteT1: "Total troops = garrison + reserve + wounded; a faction is capped at 1M. Population is a static late-Han estimate; conscripts = pop \u00d7 15%; standing army = conscripts \u00d7 32%; a city\u2019s mobilization cap grows with its level and population. Our garrison = soldiers carried by stationed / teamed generals, live with the war.",
+        selfNmT: "Faction Name", selfNmSaveT: "Save name", selfNmHintT: "Rename \"Our side\" in faction stats and the city list (max 16 chars). Leave empty or click Reset to restore the default.",
+        selfNmOk: "Faction renamed to \"{n}\"", selfNmResetT: "Reset to default", selfNmResetDoneT: "Default faction name restored",
         stLoginT: "Log in to view faction stats"
       },
       ja: {
@@ -19743,6 +19749,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         stCityT: "城", stOwnT: "所属", stLvT: "等級", stPopT: "人口(万)", stMilT: "兵役(万)", stArmyT: "兵額(万)", stUseT: "上限使用率",
         stGrandT: "天下合計", stFacNT: "参戦勢力", stMaxT: "最大勢力", stNoteT: "集計基準",
         stNoteT1: "総兵力 ＝ 駐屯軍 ＋ 予備兵 ＋ 傷兵。勢力総兵力の上限は 100 万。人口は後漢末の郡国推計（静的）。兵役人口 ＝ 人口 × 15%、動員可能兵額 ＝ 兵役人口 × 32%。城の動員上限は等級と人口に応じて増加。我が軍の駐屯軍 ＝ 駐留・編成武将が率いる兵の合計で、戦争に応じて変動する。",
+        selfNmT: "勢力名", selfNmSaveT: "保存する", selfNmHintT: "勢力統計と天下の城一覧に表示される「我方」の名前を変更できます（最大16文字）。空欄またはリセットで既定に戻ります。",
+        selfNmOk: "勢力名を「{n}」に変更しました", selfNmResetT: "既定に戻す", selfNmResetDoneT: "既定の勢力名に戻しました",
         stLoginT: "勢力統計を見るにはログインしてください"
       }
     };
@@ -19769,7 +19777,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     });
     var capOf = function (cn, lv, wlk) { try { return warCityCap({ cn: cn, lv: lv, wlk: wlk }); } catch (eC) { return 0; } };
     var facs = {};
-    var self = facs.self = { key: "self", lord: gt("warSelfT"), color: "#c9a45c", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 };
+    var self = facs.self = { key: "self", lord: selfName156(u), color: "#c9a45c", cities: [], troops: 0, pool: 0, wounded: 0, cap: 0, pop: 0 };   /* V156：我方势力名可自定义 */
     owned.forEach(function (nm) {
       var c = cityObjOf(u, nm) || {}, m = cityMetaOf(nm), lv = warLvNum(m);
       var gar = stMap[nm] || 0; delete stMap[nm];
@@ -19812,6 +19820,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:16px;color:#e8c988;letter-spacing:.06em">' + gt("stTitleT") + "</b>" +
       '<small style="color:var(--ink-3,#8b93a3)">' + gt("stSubT") + "</small>" +
       '<small style="margin-left:auto;color:#c9a45c">' + now.y + " / " + now.mo + " · " + gt("cycWeekT", { n: cycNo155(u) }) + "</small>" +
+      '<button class="sgbtn sm ghost" data-bat="self-name" style="margin-left:8px">✏ ' + gt("selfNmT") + '</button>' +
       '<button class="sgbtn sm ghost" data-bat="cyc-open" style="margin-left:8px">' + gt("cycBtnT") + '</button></div>' +
       '<div class="sgst-cards">' +
       stCard144(gt("stGrandT"), fmt(D.grand.total)) +
@@ -19821,7 +19830,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       "</div>";
     var head1 = '<tr><th class="l">' + gt("stFacT") + '</th><th>' + gt("stCityNT") + '</th><th>' + gt("stGarT") + '</th><th>' + gt("stPoolT") + '</th><th>' + gt("stWoundT") + '</th><th>' + gt("stTotalT") + '</th><th style="min-width:92px">' + gt("stCapT") + '</th></tr>';
     var body1 = D.rows.map(function (F) {
-      return '<tr' + (F.key === "self" ? ' class="self"' : "") + '><td class="l"><span class="dt" style="background:' + F.color + '"></span>' + esc(F.lord) + "</td>" +
+      return '<tr' + (F.key === "self" ? ' class="self"' : "") + '><td class="l"><span class="dt" style="background:' + F.color + '"></span>' + esc(F.lord) + (F.key === "self" ? ' <button class="sgbtn sm ghost" data-bat="self-name" title="' + esc(gt("selfNmT")) + '" style="padding:1px 6px;font-size:11px;line-height:1.4;vertical-align:middle">✏</button>' : "") + "</td>" +
         "<td>" + F.cities.length + "</td><td>" + fmt(F.troops) + "</td><td>" + fmt(F.pool) + "</td><td>" + fmt(F.wounded) + "</td>" +
         "<td><b>" + fmt(F.total) + "</b></td>" +
         '<td><div class="bar"><i style="width:' + F.cpct + '%"></i></div><small>' + F.cpct + "%</small></td></tr>";
@@ -19860,6 +19869,42 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ".sgst-tb small{display:block;font-size:9px;color:var(--ink-3,#8b93a3)}" +
       ".sgst-scroll{overflow-x:auto}.sgst-note{font-size:11px;color:var(--ink-3,#8b93a3);line-height:1.7}" +
       "</style>";
+  }
+  /* ================= V156：我方势力名自定义（类比「队伍命名」） =================
+     u.selfNm 存玩家自定义的势力显示名；为空时回落三语词条 warSelfT（我方 / Our side / 我方）。
+     入口：势力统计页「✏ 势力命名」、势力表我方行 ✏、战争页我方分组标题 ✏。 */
+  var V156_TAG = "V156_SELFNM";
+  function selfName156(u) {
+    var nm = (u && u.selfNm != null) ? String(u.selfNm).replace(/\s+/g, " ").trim() : "";
+    return nm ? nm.slice(0, 16) : gt("warSelfT");
+  }
+  function selfNameRerender156() {
+    try {
+      var h = location.hash || "";
+      if (/^#\/stats/.test(h) && window.SGSocial && window.SGSocial.handleRoute) { window.SGSocial.handleRoute(); return; }
+      if (/^#\/battle/.test(h)) { refreshBattle(); return; }
+      if (window.SGSocial && window.SGSocial.handleRoute) window.SGSocial.handleRoute();
+    } catch (eR156) {}
+  }
+  function selfNameOpen156() {
+    var u = me(); if (!u) return;
+    modal("<h3>\u270f " + gt("selfNmT") + "</h3>" +
+      '<div style="display:flex;gap:8px;align-items:center">' +
+      '<input id="sgSelfNm156" maxlength="16" value="' + esc(u.selfNm || "") + '" placeholder="' + esc(gt("warSelfT")) +
+      '" style="flex:1;padding:7px 10px;border:1px solid var(--line-2,#333a46);border-radius:8px;background:rgba(0,0,0,.2);color:var(--ink-1);font-family:inherit">' +
+      '<button class="sgbtn primary" data-bat="self-name-go">' + gt("selfNmSaveT") + "</button></div>" +
+      '<div class="sg-note" style="margin-top:9px;font-size:11px;line-height:1.65">' + gt("selfNmHintT") + "</div>" +
+      '<div style="text-align:center;margin-top:10px"><button class="sgbtn sm ghost" data-bat="self-name-reset">' + gt("selfNmResetT") + "</button></div>");
+  }
+  function selfNameSave156(v) {
+    var u = me(); if (!u) return;
+    var nm = String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, 16);
+    if (nm) u.selfNm = nm; else delete u.selfNm;
+    save();
+    try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (eS156) {}
+    closeModal();
+    toast(nm ? gt("selfNmOk", { n: nm }) : gt("selfNmResetDoneT"), "ok");
+    selfNameRerender156();
   }
   /* ---------- 攻城：战前详情 ---------- */
   function siegeOpen(cn) {
@@ -24373,6 +24418,13 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wv-surrender": wvSurrender(t.getAttribute("data-k")); return;
       case "wv-reinf": wvReinf145(t.getAttribute("data-k")); return;   /* V145：援兵迎战/撤军 */
       case "wv-close": SGS = null; closeModal(); BATUI.tab = "home"; refreshBattle(); return;
+      case "self-name": selfNameOpen156(); return;   /* V156：我方势力命名弹窗 */
+      case "self-name-go": {
+        var elNm156 = document.getElementById("sgSelfNm156");
+        selfNameSave156(elNm156 ? elNm156.value : "");
+        return;
+      }
+      case "self-name-reset": selfNameSave156(""); return;
       case "cyc-open": cycOpen155(); return;   /* V155：新周目确认弹窗 */
       case "cyc-go": {
         closeModal();
