@@ -12399,6 +12399,7 @@ var BOTS = [
 /* V140: 积分商店布局优化——卡片文字不换行/副文案去冗余，兑换成功弹窗放大 xwide 且图片完整显示 */
 /* V146: 势力兵力分档上限（袁绍 500 万，其余递增）+ 大势力城池扩容系数与升级提速（Lv24/5 月一升）+ 具名装备（坐骑按品级重排：赤兔/绝影/的卢/爪黄飞电；名铠名盔入池） */
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
+/* V150: 一键配兵自动带特种兵(能带就带·一营一将) + 带特种兵时普通兵按份额相应降低 */
 /* V149: 编队兵力重分配(副将默认1.5万/其余给主将/单队≤10万/多出退备兵) + 敌城实际兵力补足至分势力份额 */
 /* V148: 兵力人口再平衡——单队编队上限10万(按原比例放大配兵) + 单城编队≤50万 + 预备役≤100万(溢出归田增人口) + 人口300~1000万平衡(≤100万维持配比/超1000万灾害加剧) + 势力实际兵力可达分势力上限 */
       var lead = eliteLeaderOf(u, s);
@@ -14127,6 +14128,7 @@ var BOTS = [
       warTroopCeil148: warTroopCeil148, warFactionCityCount148: warFactionCityCount148,   /* V148：兵力人口再平衡调试句柄 */
       depShare149: depShare149, armySlotTarget149: armySlotTarget149, normTeam149: normTeam149, normCityTeams149: normCityTeams149,
       allTeamNorm149: allTeamNorm149, warRealFill149: warRealFill149, V149_REAL_FILL: function () { return V149_REAL_FILL; },   /* V149：编队重分配/敌城兵力补足调试句柄 */
+      autoAttachElite150: autoAttachElite150,   /* V150：一键配兵自动带特种兵调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
     };
   } catch (e) {}
@@ -15045,7 +15047,8 @@ var BOTS = [
       var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0]; if (!cd) return;
       var isDep = (cid !== mainId), tgt = armySlotTarget149(isDep, n);
       var cap = troopCapEff(cd, gById(cd.gid) || {});   /* 个体硬顶（爵位/unitCap） */
-      var lim = Math.max(0, Math.min(tgt, cap));
+      var elN150 = Math.max(0, (unitAttachElite(u, cd, c) || {}).n || 0);   /* V150：带特种兵时普通兵相应降低 */
+      var lim = Math.max(0, Math.min(tgt, cap) - elN150);
       var sold = Math.max(0, cd.sold || 0);
       if (sold > lim) { back += sold - lim; cd.sold = lim; }
     });
@@ -15057,6 +15060,50 @@ var BOTS = [
   }
   function allTeamNorm149(u) {
     var back = 0; popAllCities(u).forEach(function (c) { back += normCityTeams149(u, c); }); return back;
+  }
+  /* ============ V150：一键配兵自动带特种兵（能带就带） ============
+     一键补兵时为「尚未挂有效特种兵营」的武将自动分配一个可用营：有兵、非训练中、一营一将；
+     按营兵力从多到少分配，优先满足靠前的武将。已手动挂了有效营（有兵且非训练）的武将保持不动。
+     仅写 cd.el68/cd.el68n 编队配置，不消耗营兵（出战时才由 eliteAttachSquad 从营中扣减），幂等。
+     带特种兵后，普通兵配额由 V115 的「min(troopCapEff, slotTgt) - unitCombatOf().el」自动扣减，
+     故总带兵（普通+特种）仍不超份额（副将1.5万/主将4万）与个体带兵上限。 */
+  function autoAttachElite150(u, c, cards, team) {
+    if (!u || !c || !cards || !cards.length) return { attached: 0, n: 0, back: 0 };
+    var slots = eliteSlots(c), taken = {}, avail = [];
+    cards.forEach(function (cd) {
+      if (!cd || cd.el68 == null || cd.el68 < 0) return;
+      var s = slots[cd.el68];
+      if (s && (s.n || 0) > 0 && !s.tr) taken[cd.el68] = 1;
+    });
+    slots.forEach(function (s, si) {
+      if (taken[si] || !s || !(s.n > 0) || s.tr) return;
+      avail.push({ si: si, n: s.n || 0 });
+    });
+    avail.sort(function (a, b) { return b.n - a.n; });
+    var ai = 0, attached = 0, totN = 0;
+    cards.forEach(function (cd) {
+      if (!cd) return;
+      var cur = (cd.el68 == null || cd.el68 < 0) ? -1 : cd.el68;
+      var s0 = cur >= 0 ? slots[cur] : null;
+      if (s0 && (s0.n || 0) > 0 && !s0.tr) return;
+      if (ai >= avail.length) return;
+      var pick = avail[ai++], sp = slots[pick.si];
+      var carry = Math.max(0, Math.min(pick.n, ELITE_CARRY_MAX));
+      cd.el68 = pick.si; cd.el68n = carry; attached++; totN += carry;
+    });
+    /* V150：带特种兵时把已超过「份额 − 特种兵」的普通兵退回预备役，保证满编队伍挂特种兵后普通兵真正降低 */
+    var back = 0, mainId = team ? (team.slots[TEAM_POS[0].k] || (cards[0] && cards[0].id)) : (cards[0] && cards[0].id);
+    var nT = cards.length;
+    cards.forEach(function (cd) {
+      if (!cd) return;
+      var el = (unitCombatOf(u, cd, c) || {}).el || 0; if (el <= 0) return;
+      var gg = gById(cd.gid) || {}, capE = troopCapEff(cd, gg, c);
+      var share = team ? armySlotTarget149(cd.id !== mainId, nT) : capE;   /* 无队伍（出战阵容）时按个体上限 */
+      var lim = Math.max(0, Math.min(capE, share) - el), sold = Math.max(0, cd.sold || 0);
+      if (sold > lim) { back += sold - lim; cd.sold = lim; }
+    });
+    if (back > 0) c.pool = (c.pool || 0) + back;
+    return { attached: attached, n: totN, back: back };
   }
   /* V83：敌方旧口径——关卡守军 / 贼寇 / 攻城守军仍用「等级累加 + 爵位封顶」，不改既有战平衡 */
   function troopOfCardLegacy(c) {
@@ -17328,7 +17375,7 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
@@ -18438,7 +18485,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v148OverT: "人口 {p} 超 1000 万，灾害率提升至 {n}%（平衡带 300~1000 万）",
         v148FormCapT: "本城在编兵力 {a} / 上限 {b}（超限部分已退回预备役）",
         v149ShareT: "副将各1.5万·其余归主将",
-        v149RuleT: "V149 编队口径：副将默认 1.5 万，其余兵力归主将，单队不超过 10 万，超编兵力自动退回预备役"
+        v149RuleT: "V149 编队口径：副将默认 1.5 万，其余兵力归主将，单队不超过 10 万，超编兵力自动退回预备役",
+        v150RuleT: "一键配兵默认按 5 将编成：4 名副将各 1.5 万、其余归主将；能带特种兵就带（每将一营），带特种兵时普通兵相应减少，总带兵不超上限。",
+        v150EliteT: "自动带特种兵 {n} 将 · 共 {m} 人（普通兵已相应减少）"
       },
       en: {
         v148RuleT: "New rules: squad cap 100k (troops scaled at the original ratio); city formation ≤500k; reserves ≤1M with overflow returned to fields as population; population balanced at 3M–10M (≤1M keeps old ratios, >10M raises disasters).",
@@ -18446,7 +18495,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v148OverT: "Population {p} exceeds 10M; disaster rate up to {n}% (balance band 3M–10M)",
         v148FormCapT: "City formation {a} / cap {b} (excess returned to reserves)",
         v149ShareT: "Deputies 15k each, rest to commander",
-        v149RuleT: "V149 team rule: each deputy defaults to 15k, the rest goes to the commander, max 100k per team; excess returns to reserve"
+        v149RuleT: "V149 team rule: each deputy defaults to 15k, the rest goes to the commander, max 100k per team; excess returns to reserve",
+        v150RuleT: "Quick-assign defaults to a 5-general team: 4 deputies at 15k each, the rest to the commander; elites are auto-attached when available (one corps per general), and regular troops are reduced accordingly so the total stays within the cap.",
+        v150EliteT: "Elites auto-attached: {n} generals · {m} troops (regulars reduced)"
       },
       ja: {
         v148RuleT: "新規則：一編隊上限10万（従前比率で配兵拡大）・単城在編兵力≤50万・予備役≤100万（超過分は帰農し人口増）・人口は300~1000万で均衡（≤100万は従前比率、1000万超で災害激化）。",
@@ -18454,7 +18505,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v148OverT: "人口 {p} が1000万超、災害率 {n}% に上昇（均衡帯 300~1000万）",
         v148FormCapT: "本城の在編兵力 {a} / 上限 {b}（超過分は予備役へ返還）",
         v149ShareT: "副将は各1.5万・残りは主将へ",
-        v149RuleT: "V149 編隊ルール：副将は各1.5万、残りは主将へ、1隊10万以下、超過分は予備役へ戻る"
+        v149RuleT: "V149 編隊ルール：副将は各1.5万、残りは主将へ、1隊10万以下、超過分は予備役へ戻る",
+        v150RuleT: "一括配兵は5将編成が既定：副将4名は各1.5万、残りは主将へ；特殊兵は帯兵可能な場合自動装着（1将1営）、特殊兵を帯びると通常兵は相応に減少し、総兵力は上限内。",
+        v150EliteT: "特殊兵自動装着：{n} 将 · 計 {m} 名（通常兵は相応に減少）"
       }
     };
     Object.keys(ADD).forEach(function (lg) {
@@ -23947,6 +24000,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var c6 = (u.cards || []).filter(function (x) { return x.id === cid6; })[0]; if (!c6) return;
         var g6 = gById(c6.gid); if (!g6) return;
         var ti6 = t.getAttribute("data-t"), pos6 = t.getAttribute("data-p");
+        autoAttachElite150(u, ensureCity(u), [c6]);   /* V150：单将补满先自动挂可用特种兵营 */
         var cap6 = troopCapEff(c6, g6);
         if (ti6 != null && ti6 !== "") {   /* V149：单将补满按新口径——副将默认1.5万、主将拿剩余 */
           var tm6 = (ensureCity(u).teams || [])[+ti6];
@@ -24003,6 +24057,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var cardsC = TEAM_POS.map(function (p) { var idc = tC.slots[p.k]; return idc ? (u.cards || []).filter(function (x) { return x.id === idc; })[0] : null; }).filter(Boolean);
         if (!cardsC.length) return;
         /* V149：一键补兵——副将默认1.5万、其余给主将、单队≤10万，正常兵池优先免费，不足再新募 */
+        var atElC = autoAttachElite150(u, ensureCity(u), cardsC, tC);   /* V150：一键配兵自动带特种兵（能带就带，满编队超额普通兵退pool） */
         var adds = [], nC = cardsC.length, mainC = tC.slots[TEAM_POS[0].k];
         cardsC.forEach(function (cc) {
           var gg = gById(cc.gid); if (!gg) return;
@@ -24026,7 +24081,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
           a3[0].sold = a3[2] + take;
         });
         save(); closeModal();
-        toast(gt("recAllOk") + "（" + adds.length + " 将 · " + (gt("v149ShareT") || gt("recShareT", { n: fmt(depShare149()) })) + " · " + T("gsRecOk", { n: fmt(gotC) }) + " · " + gt("recFreeT") + " " + fmt(Math.min(rcC.freeN, gotC)) + (fullC && rcC.newN ? " · " + gt("recNewT", { n: fmt(rcC.newN), a: fmt(rcC.needR), b: fmt(rcC.needC) }) : "") + "）", "ok", 5200);
+        toast(gt("recAllOk") + "（" + adds.length + " 将 · " + (gt("v149ShareT") || gt("recShareT", { n: fmt(depShare149()) })) + (atElC.attached ? " · " + gt("v150EliteT", { n: fmt(atElC.attached), m: fmt(atElC.n) }) : "") + " · " + T("gsRecOk", { n: fmt(gotC) }) + " · " + gt("recFreeT") + " " + fmt(Math.min(rcC.freeN, gotC)) + (fullC && rcC.newN ? " · " + gt("recNewT", { n: fmt(rcC.newN), a: fmt(rcC.needR), b: fmt(rcC.needC) }) : "") + "）", "ok", 5200);
         refreshBattle(); return;
       }
       /* V37：出战阵容一键补兵（主线关卡 / 演武） */
@@ -24034,10 +24089,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         ensureCity(u);
         var cardsQ = (BATUI.squad || []).map(function (idq) { return (u.cards || []).filter(function (x) { return x.id === idq; })[0]; }).filter(Boolean);
         if (!cardsQ.length) return;
+        autoAttachElite150(u, ensureCity(u), cardsQ);   /* V150：出战阵容一键补兵也自动带特种兵 */
         var addsQ = [];
         cardsQ.forEach(function (cq) {
           var gq = gById(cq.gid); if (!gq) return;
-          var capq = troopCapEff(cq, gq), curq = (cq.sold == null ? capq : Math.min(cq.sold, capq));
+          var capq = Math.max(0, troopCapEff(cq, gq) - (unitCombatOf(u, cq, ensureCity(u)).el || 0)), curq = (cq.sold == null ? capq : Math.min(cq.sold, capq));   /* V150：带特种兵降普通兵，与编队一键补兵同口径 */
           var adq = capq - curq; if (adq <= 0) return;
           addsQ.push([cq, capq, curq, adq]);
         });
