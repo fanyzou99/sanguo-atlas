@@ -13986,29 +13986,51 @@ var BOTS = [
     });
     return sold;
   }
-  /* 募兵限额：人口 × popPct%，再受单城总募兵上限约束；返回 { pop, lim, tot } */
+  /* ================= V157：兵民联动（人口 ↔ 兵员） =================
+     ① 征兵＝把「民籍人口」划入「兵籍人口」（1 兵 = 1 丁，记在 c.popAdd 的负值）：
+        招兵后城市人口（民籍）立即减少，户数 / 田赋 / 人口红利随之下降；
+     ② 卸甲归田 / 预备役超 100 万归田＝兵籍划回民籍（c.popAdd 加回），人口回升；
+     ③ 兵额（可征兵数）＝「户籍总人口（民籍 + 兵籍）× 兵役率」——
+        所以只有人口模型增长才能扩兵额；人口少的城（新占城/周目重启）兵源不足，招不满；
+     ④ 征兵同时受「民籍人口」硬钳制，绝不会把城市人口招成负数。 */
+  function milHead157(u, cObj) {   /* 兵籍人口：预备役 + 在编武将常规兵 + 特种兵营 + 伤兵 */
+    var c = cObj || ensureCity(u);
+    return Math.max(0, cityTroopTotal(u, c) + cityWoundN(c));
+  }
+  function popSplit157(u, cObj) {   /* 民籍 / 兵籍 / 户籍总人口 */
+    var c = cObj || ensureCity(u);
+    var civ = Math.max(0, cityPop(u, c)), mil = milHead157(u, c);
+    return { civ: civ, mil: mil, soul: civ + mil };
+  }
+  /* 募兵限额：户籍总人口 × popPct%，再受单城总募兵上限约束；返回 { pop(民籍), soul(总), mil(兵籍), lim, tot } */
   function cityRecLimitInfo(u, cObj) {
     var c = cObj || ensureCity(u);
-    /* V95：募兵基数用「实际人口」（自然 + 卸甲归田），与主页人口显示同源 */
-    var pop = Math.max(0, cityPop(u, c));
-    var lim = Math.min(Math.floor(pop * (MIL.popPct || 10) / 100), MIL.cityCap || 1000000);
-    return { pop: pop, lim: lim, tot: cityTroopTotal(u, c) };
+    /* V95：募兵基数用「实际人口」（自然 + 卸甲归田），与主页人口显示同源
+       V157：基数改为「户籍总人口」＝民籍 + 兵籍——否则每招一人兵额就少一分，越招越招不动 */
+    var sp = popSplit157(u, c);
+    var tot = cityTroopTotal(u, c);
+    var lim = Math.min(Math.floor(sp.soul * (MIL.popPct || 10) / 100), MIL.cityCap || 1000000);
+    return { pop: sp.civ, soul: sp.soul, mil: sp.mil, lim: lim, tot: tot };
   }
-  /* 招募处募兵：按限额与资源募入预备役；超额部分截断并提示 */
+  /* 招募处募兵：按限额、兵源（民籍人口）与资源募入预备役；超额部分截断并提示 */
   function recruitSoldiers(u, n) {
     var c = ensureCity(u); n = Math.floor(+n || 0);
     if (!n || n <= 0) return { err: gt("milBadT") };
     var info = cityRecLimitInfo(u, c);
     var room = info.lim - info.tot;
     if (room <= 0) return { err: gt("milCapHitT", { m: fmt(info.lim) }), full: 1 };
-    var take = Math.min(n, room);
+    /* V157：兵源上限＝民籍人口——招兵 1:1 消耗人口，人口不够就只能招到人口为止 */
+    var take = Math.min(n, room, info.pop);
+    if (take <= 0) return { err: gt("milNoCivT", { m: fmt(info.pop) }), noCiv: 1 };
     var cost = milRecCost(u, take);                       /* V82：粮 / 钱 / 铜 / 铁 */
     var lack = Object.keys(cost).filter(function (k) { return (u.res[k] || 0) < cost[k]; });
     if (lack.length) return { err: gt("gsResLack"), lack: lack };
     Object.keys(cost).forEach(function (k) { u.res[k] -= cost[k]; });
     c.pool = (c.pool || 0) + take;
+    c.popAdd = (c.popAdd || 0) - take;     /* V157：民籍 → 兵籍，招兵后人口减少 */
     var field148 = poolToField148(u, c);   /* V148：预备役超 100 万溢出归田 */
-    return { ok: 1, n: take, cut: n - take, lim: info.lim, cost: cost, field: field148 };
+    return { ok: 1, n: take, cut: n - take, lim: info.lim, cost: cost, field: field148,
+      pop: Math.max(0, cityPop(u, c)), mil: milHead157(u, c) };
   }
   /* V82：募兵单价（粮/钱/铜/铁），吃度支官折扣与国策 rec 系数 */
   function milRecUnit(u) {
@@ -14022,7 +14044,8 @@ var BOTS = [
   }
   function milMaxAfford(u) {
     var c = ensureCity(u), info = cityRecLimitInfo(u, c);
-    var room = Math.max(0, info.lim - info.tot);
+    /* V157：兵额余量之外再受兵源（民籍人口）约束 */
+    var room = Math.min(Math.max(0, info.lim - info.tot), Math.max(0, info.pop));
     var per = milRecUnit(u), best = room;
     Object.keys(per).forEach(function (k) { if (per[k] > 0) best = Math.min(best, Math.floor((u.res[k] || 0) / per[k])); });
     return Math.max(0, best);
@@ -14093,6 +14116,8 @@ var BOTS = [
     keep.jxGm = null;                                 /* 旬结算锚点：首跑重新对齐，不补结旧周目 */
     keep.pool = 0;
     keep.wounded = [];
+    keep.popAdd = 0;                                  /* V157：民籍/兵籍账本清零（旧周目的征兵账不带到新周目） */
+    keep.popLoss = 0;
     keep.osup = 0;
     keep.morale = 60;
     keep.camp153 = null;                              /* V153 城外营地清空 */
@@ -14499,6 +14524,7 @@ var BOTS = [
       v148GrowMul148: v148GrowMul148, cityFormTroops148: cityFormTroops148, poolToField148: poolToField148,
       trimForm148: trimForm148, cityResNorm148: cityResNorm148, allCityResNorm148: allCityResNorm148,
       warTroopCeil148: warTroopCeil148, warFactionCityCount148: warFactionCityCount148,   /* V148：兵力人口再平衡调试句柄 */
+      milHead157: milHead157, popSplit157: popSplit157, cityRecLimitInfo: cityRecLimitInfo, recruitSoldiers: recruitSoldiers, milGet: milGet,   /* V157：兵民联动（人口↔兵员）调试句柄 */
       depShare149: depShare149, armySlotTarget149: armySlotTarget149, normTeam149: normTeam149, normCityTeams149: normCityTeams149,
       allTeamNorm149: allTeamNorm149, warRealFill149: warRealFill149, V149_REAL_FILL: function () { return V149_REAL_FILL; },   /* V149：编队重分配/敌城兵力补足调试句柄 */
       autoAttachElite150: autoAttachElite150,   /* V150：一键配兵自动带特种兵调试句柄 */
@@ -16177,12 +16203,15 @@ var BOTS = [
       resPill(u, "coin", "border-color:#c9a45c66;color:#e8c988") +
       /* V121：人口/户数浓缩为一行简要信息，hover 显示全量（上限/归田/余量/户均/产出） */
       (function () {
-        var hhN = households(u), paN = Math.max(0, c.popAdd || 0), popN = cityPop(u), capN = cityPopCap(u);
-        var natN = Math.max(0, popN - paN), roomN = Math.max(0, capN - natN);
+        var hhN = households(u), paN = c.popAdd || 0, popN = cityPop(u), capN = cityPopCap(u);
+        var sp157 = popSplit157(u, c);   /* V157：民籍/兵籍/总人口 */
+        var natN = Math.min(cityPopNatural(u, c), capN), roomN = Math.max(0, capN - natN);
         return '<span class="respill" tabindex="0" style="border:1px solid #7fd08a66;border-radius:999px;padding:4px 11px;color:#7fd08a">👥 ' + gt("popT") + " " + fmt(popN) + " · 🏠 " + gt("houseT") + " " + fmt(hhN) + " · " + gt("popBonusT", { n: popBonusPct(u) }) +
           '<div class="reshov"><div class="reshov-lab">👥 ' + esc(gt("popT")) + " · " + esc(c.name || "") + "</div>" +
           '<div class="reshov-row">' + esc(gt("popT")) + ' <b style="color:#e8c988">' + fmt(popN) + "</b> / " + esc(gt("homeCapT", { c: fmt(capN) })) + "</div>" +
-          (paN > 0 ? '<div class="reshov-row">' + esc(gt("homeRelT", { n: fmt(paN) })) + (popN > capN ? "（" + esc(gt("chipRelT", { n: fmt(popN - capN) })) + "）" : "") + "</div>" : "") +
+          (paN > 0 ? '<div class="reshov-row">' + esc(gt("homeRelT", { n: fmt(paN) })) + (popN > capN ? "（" + esc(gt("chipRelT", { n: fmt(popN - capN) })) + "）" : "") + "</div>"
+            : (paN < 0 ? '<div class="reshov-row" style="color:#e0b97f">' + esc(gt("popConscriptT", { n: fmt(-paN) })) + "</div>" : "")) +
+          '<div class="reshov-row">🪖 ' + esc(gt("v157SplitT", { a: fmt(sp157.civ), b: fmt(sp157.mil), c: fmt(sp157.soul) })) + "</div>" +
           '<div class="reshov-row">' + esc(gt("relRoomT", { n: fmt(roomN) })) + "</div>" +
           '<div class="reshov-row">🏠 ' + esc(gt("houseT")) + ' <b style="color:#e8c988">' + fmt(hhN) + "</b> · " + esc(gt("perHouseT", { n: Math.max(1, ECON.perHouse || 1) })) + "</div>" +
           '<div class="reshov-row">' + esc(gt("popBonusT", { n: popBonusPct(u) })) + "</div>" +
@@ -17476,7 +17505,7 @@ var BOTS = [
     } else {
       c.pool = Math.max(0, (c.pool || 0) - n);
     }
-    c.popAdd = (c.popAdd || 0) + n;              /* 1 名兵员 → 1 人口 */
+    c.popAdd = (c.popAdd || 0) + n;              /* V157：1 名兵员 → 1 人口（兵籍划回民籍，与征兵时的 popAdd 负值对冲） */
     save();
     return { ok: true, n: n, pop: cityPop(u) };
   }
@@ -17491,7 +17520,8 @@ var BOTS = [
       '<div class="sg-note" style="margin:0 0 8px">' + gt("relHintT") + "</div>" +
       '<div class="sg-rankline"><span class="i" style="background:#3a6b5b;color:#dff5ea">人</span><span><b>' + gt("popT") + " " + fmt(pop) + "</b>　<small style='color:#8fd694'>" + gt("popBonusT", { n: pct }) + "</small><br>" +
       "<small style='color:var(--ink-3)'>" + gt("popNatureT", { a: fmt(Math.min(cityPopNatural(u, c), cityPopCap(u, c))), b: fmt(cityPopCap(u, c)) }) +
-      "　·　" + gt("popRelT", { n: fmt(Math.max(0, c.popAdd || 0)) }) + ((c.popLoss || 0) > 0 ? "　·　" + gt("popLossT", { n: fmt(c.popLoss || 0) }) : "") +
+      "　·　" + gt("popRelT", { n: fmt(Math.max(0, c.popAdd || 0)) }) + ((c.popAdd || 0) < 0 ? "　·　" + gt("popConscriptT", { n: fmt(-(c.popAdd || 0)) }) : "") + ((c.popLoss || 0) > 0 ? "　·　" + gt("popLossT", { n: fmt(c.popLoss || 0) }) : "") +
+      "　·　" + gt("v157SplitT", { a: fmt(Math.max(0, pop)), b: fmt(milHead157(u, c)), c: fmt(Math.max(0, pop) + milHead157(u, c)) }) +
       "　" + gt("popRelNoteT") + "</small></span></div>" +
       '<div class="sg-rankline"><span class="i" style="background:#5b4a2f;color:#f5e6c4">备</span><span><b>' + gt("poolT") + " " + fmt(pool) + "</b></span><span class=\"sp\"></span>" + inp("pool", pool) +
       '<button class="sgbtn sm' + (pool > 0 ? " primary" : "") + '" data-bat="rel" data-k="pool"' + (pool > 0 ? "" : " disabled") + ">" + gt("relT") + "</button>" +
@@ -17801,11 +17831,11 @@ var BOTS = [
     var info = cityRecLimitInfo(u, c);
     var pct = info.lim > 0 ? Math.min(100, Math.round(info.tot / info.lim * 1000) / 10) : 100;
     var room = Math.max(0, info.lim - info.tot);
-    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v155RuleT") + "　" + gt("v154RuleT") + "　" + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
+    return camp153HTML(u) + '<div class="sg-note" style="margin:4px 0 10px;line-height:1.9">' + gt("milRuleT", { n: MIL.popPct }) + '</div><div class="sg-note" style="margin:0 0 10px;line-height:1.8;color:#e8c988">' + gt("v157RuleT") + "　" + gt("v155RuleT") + "　" + gt("v154RuleT") + "　" + gt("v153RuleT") + "　" + gt("v152WeakT") + '　' + gt("v151RatioT") + '　' + gt("v150RuleT") + '　' + gt("v149RuleT") + '　' + gt("v148RuleT") + "</div>" +
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">🪖 ' + esc(c.name || "") + " · " + gt("milTroopT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(info.tot) + " / " + fmt(info.lim) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#5dcaa5"></div></div>' +
-      '<div class="sg-note" style="line-height:1.8"><small>' + gt("milPopT", { p: fmt(info.pop), n: MIL.popPct }) + "　·　" + gt("milPoolT", { n: fmt(c.pool || 0) }) + "　·　" + gt("milCityCapT", { n: fmt(MIL.cityCap) }) + "</small></div>" +
+      '<div class="sg-note" style="line-height:1.8"><small>' + gt("v157SplitT", { a: fmt(info.pop), b: fmt(info.mil), c: fmt(info.soul) }) + "　·　" + gt("milPoolT", { n: fmt(c.pool || 0) }) + "　·　" + gt("milCityCapT", { n: fmt(MIL.cityCap) }) + "</small></div>" +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap">' +
       '<input id="sgMilN" type="number" min="1" step="1" value="1000" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--line-2,#3a4150);background:rgba(255,255,255,.05);color:inherit;text-align:center;font-size:14px">' +
       '<button class="sgbtn sm primary" data-bat="rec-sold">🪖 ' + gt("milGoT") + "</button>" +
@@ -18382,6 +18412,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function popTabHTML(u) {
     var c = ensureCity(u), info = cityRecLimitInfo(u, c);
     var pop = cityPop(u, c), cap = cityPopCap(u, c);
+    var sp157 = popSplit157(u, c);   /* V157：民籍 / 兵籍 / 户籍总人口 */
     var pool = c.pool || 0, wN = cityWoundN(c), yInfo = popYearInfo(u, c);
     var yr = gameDate(gMonth(u)).y;
     var barPct = cap > 0 ? Math.min(100, Math.round(pop / cap * 1000) / 10) : 100;
@@ -18405,6 +18436,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-palrow" style="border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.42)">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#e8c988">👥 ' + esc(c.name || "") + " · " + gt("popT") + '</b><span style="flex:1"></span><small style="color:var(--ink-3)">' + fmt(pop) + " / " + fmt(cap) + "</small></div>" +
       '<div style="height:9px;border-radius:99px;background:#232733;margin:7px 0 3px;overflow:hidden"><div style="height:100%;width:' + barPct + '%;background:#6b9fe8"></div></div>' +
+      '<div class="sg-note" style="line-height:1.8"><small>' + gt("v157SplitT", { a: fmt(sp157.civ), b: fmt(sp157.mil), c: fmt(sp157.soul) }) +
+      ((c.popAdd || 0) < 0 ? '　·　<span style="color:#e0b97f">' + gt("popConscriptT", { n: fmt(-(c.popAdd || 0)) }) + "</span>" : "") + "</small></div>" +
       '<div class="sg-note" style="line-height:1.9"><small>' + stableLine + "　·　" + disLine + "</small><br>" +
       "<small>" + gt("popGrowYearT", { p: yInfo.rate, n: fmt(yInfo.next) }) + "　·　" + gt("popPolicyT", { k: polName(POLICIES.filter(function (x) { return x.k === ((c.pol) || "farm"); })[0] || POLICIES[0]) }) + "</small>" +
       (yInfo.loss > 0 ? '<br><small style="color:#ff9a8a">' + gt("popLossT", { n: fmt(yInfo.loss) }) + "</small>" : "") +
@@ -19715,6 +19748,33 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '.sg-whouse{font-style:normal;font-size:9.5px}' +
       "</style>";
   }
+  /* ================= V157：兵民联动三语词条（人口 ↔ 兵员） ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v157RuleT: "V157 兵民联动：征兵把民籍丁口划入兵籍（1 兵 = 1 丁），招兵后人口、户数与田赋随之下降；卸甲归田划回民籍。兵额 = 户籍总人口（民籍+兵籍）× 兵役率——人口增长才能扩兵，人口不足便招不满。",
+        v157SplitT: "民籍 {a} · 兵籍 {b} · 总人口 {c}",
+        milNoCivT: "民籍人口仅 {m}，已无可征之丁",
+        popConscriptT: "征兵划出 -{n}（民籍转兵籍）"
+      },
+      en: {
+        v157RuleT: "V157 People-army link: recruiting moves civilians into the military register (1 soldier = 1 man), so population, households and land tax drop at once; disbanding moves them back. Quota = total souls (civilian + military) × conscription rate — only population growth raises it, and a small population cannot fill it.",
+        v157SplitT: "Civilians {a} \u00b7 Soldiers {b} \u00b7 Souls {c}",
+        milNoCivT: "Only {m} civilians left \u2014 no more men to conscript",
+        popConscriptT: "Conscripted \u2212{n} (civilian \u2192 military)"
+      },
+      ja: {
+        v157RuleT: "V157 兵民連動：徴兵は民籍の丁を兵籍へ移す（1 兵 = 1 丁）ため、人口・戸数・田賦がただちに減少。帰農で民籍へ戻る。兵額 ＝ 戸籍総人口（民籍＋兵籍）× 兵役率——人口が増えなければ兵額は増えず、人口が少なければ満額徴兵できない。",
+        v157SplitT: "民籍 {a} · 兵籍 {b} · 総人口 {c}",
+        milNoCivT: "民籍人口は {m} のみ、徴兵できる丁がない",
+        popConscriptT: "徴兵による転出 \u2212{n}（民籍→兵籍）"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V144：势力统计（#/stats，平行于主页的独立页） =================
      汇总现存各势力总兵力（城驻军+预备役+伤兵，V146 起上限分势力 FAC_TROOP_CAPS，袁绍 500 万），
      并给出每座城池的兵力、人口、兵役人口、可动员兵额等明细；随战争动态更新。 */
@@ -24495,7 +24555,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       /* V82：大殿「人口」引导 → 招募处人口页签 */
       case "rec-pop": BATUI.recTab = "pop"; recruitOpen(); return;
       case "rec-milset": { var mv80 = t.getAttribute("data-n"), inp80 = document.getElementById("sgMilN"); if (inp80) inp80.value = (mv80 === "max") ? String(milMaxAfford(u) || "") : mv80; return; }
-      case "rec-sold": { var in2_80 = document.getElementById("sgMilN"), n80 = in2_80 ? Math.floor(+in2_80.value || 0) : 0; var r80 = recruitSoldiers(u, n80); if (r80 && r80.err) toast(r80.err, "err", 6000); else if (r80 && r80.ok) { toast(gt("milOkT", { n: fmt(r80.n) }) + (r80.cut ? "　⚠ " + gt("milCutT", { n: fmt(r80.cut), m: fmt(r80.lim) }) : ""), r80.cut ? "err" : "ok", 6200); save(); } recruitOpen(); return; }
+      case "rec-sold": { var in2_80 = document.getElementById("sgMilN"), n80 = in2_80 ? Math.floor(+in2_80.value || 0) : 0; var r80 = recruitSoldiers(u, n80); if (r80 && r80.err) toast(r80.err, "err", 6000); else if (r80 && r80.ok) { toast(gt("milOkT", { n: fmt(r80.n) }) + (r80.cut ? "　⚠ " + gt("milCutT", { n: fmt(r80.cut), m: fmt(r80.lim) }) : "") + "　" + gt("v157SplitT", { a: fmt(r80.pop), b: fmt(r80.mil), c: fmt(r80.pop + r80.mil) }), r80.cut ? "err" : "ok", 6200); save(); } recruitOpen(); return; }
       /* V122：调兵遣将——目标城 / 随行武将 / 数量快捷 / 调兵出发 */
       case "disp-to": BATUI.dispTo = t.getAttribute("data-n") || ""; recruitOpen(); return;
       case "disp-esc": BATUI.dispEsc = t.getAttribute("data-c") || ""; BATUI.dispEl = -1; BATUI.dispElN = 0; recruitOpen(); return;   /* V123：换将时重置特种兵选择 */
@@ -25455,7 +25515,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       }
     } catch (eC155) {}
     if (/^#\/battle/.test(location.hash || "")) {
-      var u = me(); if (!u) return;
+      var u = me(); if (!u || !u.bat) return;   /* V157：刚 reload / 尚未 ensureBat 时 u.bat 可能未就绪，直接跳过本轮心跳 */
       try { var _b = document.getElementById("sgDateBadge"); if (_b) _b.textContent = calBadgeTxt(u); } catch (e) {}
       var nm = gMonth(u);
       var _ic = (u.bat.city && u.bat.city.incGm != null) ? u.bat.city.incGm : nm;
