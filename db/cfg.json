@@ -1,7 +1,7 @@
 {
  "_meta": {
   "note": "V82 added popmodel (growth/disaster/policy); military adds recCopper/recIron",
-  "updated": "2026-12-03T10:04:11.087Z"
+  "updated": "2026-12-14T02:42:38.300Z"
  },
  "econ": {
   "coin": 0.012,
@@ -49,7 +49,9 @@
   "eliteCost": 10,
   "unitCap": 50000,
   "armyCap": 150000,
+  "depShare": 15000,
   "lvBase": 30,
+  "atkMult": 3,
   "e68BatchStd": 1000,
   "e68BatchMid": 1000,
   "e68BatchTop": 100,
@@ -83,7 +85,10 @@
   "uhMinS": 5,
   "uhMinM": 10,
   "uhMinB": 50,
-  "uhTitles": "伍长,什长,队率,屯长,军候,军司马,校尉,将军"
+  "uhTitles": "伍长,什长,队率,屯长,军候,军司马,校尉,将军",
+  "team3": "5:2.5:2.5",
+  "team5": "4:1.5:1.5:1.5:1.5",
+  "team7": "4:1:1:1:1:1:1"
  },
  "popmodel": {
   "disKinds": {
