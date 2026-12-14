@@ -1,7 +1,7 @@
 {
  "_meta": {
   "note": "V82 added popmodel (growth/disaster/policy); military adds recCopper/recIron",
-  "updated": "2026-12-14T02:43:32.328Z"
+  "updated": "2026-12-14T02:43:48.331Z"
  },
  "econ": {
   "coin": 0.012,
@@ -817,8 +817,8 @@
   }
  },
  "mkt": {
-  "buyMul": 1.1,
-  "sellMul": 0.9,
+  "buyMul": 1.2,
+  "sellMul": 0.8,
   "rice": 2,
   "wood": 3,
   "copper": 8,
