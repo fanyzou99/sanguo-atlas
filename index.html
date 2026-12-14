@@ -12401,6 +12401,8 @@ var BOTS = [
 /* V147: 势力均衡与兼并——兵力重校准（袁绍百万/余者几十万）+ 3 年周期大战役 + 联盟攻伐/第三方偷袭 + 兼并收敛至 3-4 组（君主身亡·武将归降·人口兵力粮食播报）+ 我方非主城可被占 */
 /* V154: 诸侯专挑弱势力之城偷袭 + 投入约三倍兵力才进犯（倍率后台 military.atkMult 可配） */
 /* V156: 我方势力名可自定义（u.selfNm，留空回落「我方」）——势力统计页/战争页势力分组 ✏ 命名 */
+/* V159: 武将编队远征——选编队出征（选敌城＝攻打 / 选自家城＝调防），行军 1 月 + 攻城三月三阶段（僵持/攻坚/决战）；
+   出征期间原城标「已出征」且不再守城出战；胜则占城驻扎，败则退回原城；主页「远征军情」面板 + 阶段战报 */
 /* V153: 势力联合进犯更频繁 + 敌方名将出阵特技大量杀伤我军 + 攻城不克可撤至他城城外扎营 */
 /* V152: 兵弱城池更易挨打/被反向占领——攻击目标按守备脆弱度加权挑选 + 弱城陷落门槛下调（主城保护不变） */
 /* V151: 一键补兵按队伍人数分档配比(3将4:3:3 / 5将4:1.5:1.5:1.5:1.5 / 7将4:1×6) + 优先保留特种兵 + 后台军事模型可配 */
@@ -14126,6 +14128,7 @@ var BOTS = [
     keep.res = { rice: 10000, wood: 10000, copper: 10000, iron: 10000, coin: 100000 };
     if (keep.lv != null) keep.lv = 1;
     /* ② 只留一城 */
+    b.march159 = [];                                  /* V159：旧周目的远征军随周目结束解散 */
     b.city = keep; b.cities = {}; b.owned = [main]; b.cur = main; b.spawn = main;
     /* ③ 日历回到 184 年 1 月 */
     b.gmV = 2; b.gmBase = 0; b.gmT0 = Date.now();
@@ -14179,6 +14182,8 @@ var BOTS = [
       try { nobPayroll(u); } catch (eN109) {}
       /* V79：敌城自主发展 + 归降府邸俸禄 */
       try { warMonthly(u, gm); } catch (eW79) {}
+      /* V159：编队远征月度推进（行军 → 僵持 → 攻坚 → 决战） */
+      try { march159Monthly(u, gm); } catch (eM159) {}
       /* V122：秋季贼寇月度掠粮（8-10 月，被剿灭即止） */
       try { mobRaidMonthly(u, gm); } catch (eM122) {}
       /* V134：NPC 势力联军攻城（月度判定 + 到期强攻） */
@@ -14540,6 +14545,10 @@ var BOTS = [
       CYC155_TAG: function () { return CYC155_TAG; }, CYC155_START_YEAR: function () { return CAL_Y0; },
       V154_MULT: function () { return V154_MULT; },   /* V154：弱势力偷袭/三倍兵力进犯调试句柄 */
       zfList: function () { return ZF_LIST; }, zfById: zfById, zfCalc: zfCalc, zfAttach: zfAttach, zfTeam: zfTeam, zfCfg: function () { return ZF_CFG; }, applyZFCfg: applyZFCfg,   /* V104：战法体系调试句柄（ZF 数据在 IIFE 后段初始化，取值走函数） */
+      march159List: function (uu) { return march159List(uu || me()); }, march159ById: march159ById, march159OfTarget: march159OfTarget,
+      march159Start159: march159Start159, march159Monthly: march159Monthly, march159Stand159: march159Stand159, march159Assault159: march159Assault159,
+      march159Final159: march159Final159, march159Station159: march159Station159, march159HasRoom: march159HasRoom, march159Troops: march159Troops,
+      march159Lead: march159Lead, march159ReportOpen159: march159ReportOpen159, march159Open159: march159Open159, V159_TAG: function () { return V159_TAG; },   /* V159：编队远征调试句柄 */
     };
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -16408,7 +16417,7 @@ var BOTS = [
       var ids = TEAM_POS.map(function (p) { return t.slots[p.k]; }).filter(Boolean);
       var center = t.slots[TEAM_POS[0].k] || t.slots["center"] || t.slots["c"] || ids[0];
       var cards = ids.map(function (id) { return (u.cards || []).filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
-      out.push({ ti: ti, ids: ids, centerId: center, n: cards.length, ready: cards.length >= (MOB_TEAM_MIN || 3) && !!center });
+      out.push({ ti: ti, ids: ids, centerId: center, n: cards.length, ready: !t.m159 && cards.length >= (MOB_TEAM_MIN || 3) && !!center });   /* V159：已出征编队不可借调 */
     });
     return out;
   }
@@ -16523,6 +16532,7 @@ var BOTS = [
   function teamReady(u, ti) {
     var t = (ensureCity(u).teams || [])[ti];
     if (!t) return { ok: false, n: 0, hasCenter: false, centerId: null, lack: MOB_TEAM_MIN };
+    if (t.m159) return { ok: false, n: 0, hasCenter: false, centerId: null, lack: MOB_TEAM_MIN, why: "march" };   /* V159：远征在外，不可出战 / 守城 */
     var n = 0, centerId = null;
     TEAM_POS.forEach(function (p) { if (t.slots[p.k]) { n++; if (p.k === "center") centerId = t.slots[p.k]; } });
     return { ok: n >= MOB_TEAM_MIN && !!centerId, n: n, hasCenter: !!centerId, centerId: centerId,
@@ -18090,6 +18100,7 @@ var BOTS = [
     var c = cityObjOf(u, cn);
     var sold = 0, gens = 0;
     ((c && c.teams) || []).forEach(function (tm) {
+      if (tm && tm.m159) return;   /* V159：已出征编队不计入守城兵力 */
       TEAM_POS.forEach(function (p) {
         var cid = tm.slots && tm.slots[p.k]; if (!cid) return;
         var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
@@ -19614,6 +19625,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   function warSquad(u) {
     var c = ensureCity(u), seen = {}, out = [];
     (c.teams || []).forEach(function (t) {
+      if (t && t.m159) return;   /* V159：已出征的编队不参与守城 / 出战 */
       TEAM_POS.forEach(function (p) {
         var id = t.slots[p.k];
         if (!id || seen[id]) return;
@@ -19641,10 +19653,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var c = (u.bat.cur === cn) ? u.bat.city : u.bat.cities[cn];
     if (!c) return "";
     var on = cn === u.bat.cur;
-    var tcnt = 0;
-    (c.teams || []).forEach(function (t) { TEAM_POS.forEach(function (p) { if (t.slots[p.k]) tcnt++; }); });
+    var tcnt = 0, away159 = 0;
+    (c.teams || []).forEach(function (t) {
+      if (t && t.m159) { away159++; return; }   /* V159：已出征编队不计入城内在编/驻军 */
+      TEAM_POS.forEach(function (p) { if (t.slots[p.k]) tcnt++; });
+    });
     var troopTotal = 0;
     (c.teams || []).forEach(function (t) {
+      if (t && t.m159) return;
       TEAM_POS.forEach(function (p) {
         var cid = t.slots[p.k]; if (!cid) return;
         var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
@@ -19660,6 +19676,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<span class="sg-wmain"><b>' + esc(cn) + (house ? ' <i class="sg-whouse">🏛</i>' : "") +
       ' <i class="sg-wlv">Lv.' + (c.lv || 1) + "</i></b>" +
       '<small><span>🛡 ' + fmt(troopTotal) + "</span><span>" + (on ? "● " + gt("warCurT") : tcnt + "/25") +
+      (away159 ? ' · <em class="bad" title="' + esc(gt("v159AwayT")) + '">🚩' + away159 + "</em>" : "") +
       (cityWoundN(c) ? ' · <em class="bad">⚕' + fmt(cityWoundN(c)) + "</em>" : "") + "</span></small></span></button>";
   }
   function warListRowFoe(u, cn) {
@@ -19674,6 +19691,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<span class="sg-wmain"><b>' + esc(cn) + ' <i class="sg-wlv">Lv.' + (c.lv || 5) + "</i></b>" +
       '<small><span>⚔ ' + fmt(c.troops || 0) + "</span><span>" + esc(wl.lord) +
       (c.wounded ? ' · <em class="bad">⚕' + fmt(c.wounded) + "</em>" : "") +
+      (march159OfTarget(u, cn) ? ' · <em class="bad" title="' + esc(gt("v159AwayT")) + '">🚩</em>' : "") +   /* V159：我军远征军围城中 */
       "</span></small></span></button>";
   }
   function warCityListHTML(u) {
@@ -19995,12 +20013,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       return '<div class="sg-dgc"><span class="av">' + av + "</span><span class=\"nm\"><b>" + esc(g.name) + "</b><small>统 " + (g.st || 0) + " · 武 " + (g.wu || 0) + " · " + armName(d.arm) + "</small></span>" +
         '<span class="tp">' + fmt(d.troop) + (d.lead ? ' <i class="lead">主</i>' : "") + "</span></div>";
     }).join("");
-    var myRows = sq.slice(0, 10).map(function (cd) {
-      var g = gById(cd.gid) || {}; var gid = cd.gid;
-      var av = "";
-      try { av = window.__SGAtlas && window.__SGAtlas.avFor ? window.__SGAtlas.avFor(g) : ""; } catch (e) {}
-      var sold = cd.sold == null ? troopOfCard(cd, g) : Math.min(cd.sold, troopCapEff(cd, g));   /* V94：不超单将上限 */
-      return '<div class="sg-dgc my"><span class="av">' + av + "</span><span class=\"nm\"><b>" + esc(g.name || "?") + "</b><small>Lv." + cardLv(cd) + " · " + fmt(sold) + "</small></span></div>";
+    /* V159：出兵改「选编队」——按编队显示主将 / 总兵力 / 将领，点「出征」进入行军 */
+    var besieged159 = march159OfTarget(u, cn);
+    var myRows = (ensureCity(u).teams || []).map(function (tt, ti2) {
+      if (!tt || tt.m159) return "";
+      var cds = teamCards(u, ti2);
+      if (!cds.length) return "";
+      var lead2 = cds.filter(function (x) { return x.id === tt.slots.center; })[0] || cds[0];
+      var lg2 = gById(lead2.gid) || {}, av2 = "";
+      try { av2 = window.__SGAtlas && window.__SGAtlas.avFor ? window.__SGAtlas.avFor(lg2) : ""; } catch (eA2) {}
+      var tp2 = 0; cds.forEach(function (cd) { tp2 += Math.max(0, Math.round(+cd.sold || 0)); });
+      return '<div class="sg-dgc my"><span class="av">' + av2 + "</span>" +
+        '<span class="nm"><b>' + esc(tt.nm || (T("teamT") + " " + (ti2 + 1))) + "</b>" +
+        '<small>' + gt("v159LeaderT") + " " + esc(lg2.name || "?") + " Lv." + cardLv(lead2) + " · " + gt("v159TroopsT") + " " + fmt(tp2) + "</small>" +
+        '<small style="opacity:.72">' + cds.map(function (cd) { var g2 = gById(cd.gid) || {}; return esc(g2.name || "?"); }).join("、") + "</small></span>" +
+        '<button class="sgbtn sm primary" data-bat="march-go" data-t="' + ti2 + '" data-n="' + esc(cn) + '" data-k="attack"' + (besieged159 ? " disabled" : "") + ">⚔ " + gt("v159StartT") + "</button></div>";
     }).join("");
     modal('<style>' +
       '.sg-siegeinfo{--wc:' + wl.color + '}' +
@@ -20034,11 +20061,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       "</div>" +
       '<div class="sg-panel-hd"><h3><i>·</i>' + gt("warDefT") + "</h3><span class=\"sp\"></span><small style=\"color:var(--ink-3)\">" + defs.length + " " + gt("warGensT") + "</small></div>" +
       '<div class="sg-dglist">' + defRows + "</div>" +
-      '<div class="sg-panel-hd"><h3><i>·</i>' + gt("warMineArmyT") + "</h3><span class=\"sp\"></span><small style=\"color:" + hint[0] + "\">" + hint[1] + "</small></div>" +
-      '<div class="sg-dglist">' + (myRows || '<div class="sg-note">' + gt("warNoSquadT") + "</div>") + "</div>" +
+      '<div class="sg-panel-hd"><h3><i>·</i>' + gt("v159PickTeamT") + "</h3><span class=\"sp\"></span><small style=\"color:" + hint[0] + "\">" + hint[1] + "</small></div>" +
+      '<div class="sg-note" style="margin:-2px 0 6px;line-height:1.8;font-size:11px">' + gt("v159StartHintT") + "</div>" +
+      '<div class="sg-dglist" style="grid-template-columns:1fr">' + (myRows || '<div class="sg-note">' + gt("warNoSquadT") + "</div>") + "</div>" +
       '<div class="sg-note" style="line-height:1.9">' + gt("warRuleT") + "</div>" +
-      '<div style="display:flex;gap:10px;justify-content:center;margin-top:12px">' +
-      '<button class="sgbtn primary" data-bat="siege-form" data-n="' + esc(cn) + '"' + (sq.length ? "" : " disabled") + ">⚔ " + gt("warAttackT") + " · " + gt("formArrT") + "</button>" +
+      '<div style="display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap">' +
+      '<button class="sgbtn ghost" data-bat="siege-form" data-n="' + esc(cn) + '"' + (sq.length ? "" : " disabled") + ' title="' + esc(gt("v159ImmHintT")) + '">⚡ ' + gt("v159ImmediateT") + "</button>" +
       '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div></div>", "wide");
   }
   /* ---------- V122：攻城布阵场景（守军列阵城头 · 我军屯兵城外，自制城防攻守背景） ---------- */
@@ -20797,6 +20825,630 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       warNews(u, "「" + cn + "」既下 · 俘获伤兵 " + fmt(cap) + " 放归田野", "ok");
     }
     return nc;
+  }
+  /* ================= V159：编队远征（行军 1 月 + 攻城三月三阶段） =================
+     需求（用户原话）：攻打其他城池时选择当前武将编队（显示编队名 / 主将 / 总兵力）；
+     出征后 1 个月行军，期间该编队「已出征」——城内不再显示、不再配合守城；
+     打下城池后编队默认驻扎新城，也可用同样方式把 A 城编队派往 B 城（调防）；
+     攻城 3 个月：① 僵持（双方轻微死伤，第一轮战斗）② 攻坚（士气 + 天候事件：雨雪、哗变、反叛）
+     ③ 决战（沿用 simulate 战斗引擎一次性决战：胜则占城，败则残部逃回原城）。 */
+  (function () {
+    var ADD = {
+      zh: {
+        v159RuleT: "V159 编队远征：点选本城一支武将编队出征——按编队显示主将与总兵力。出征行军 1 月；攻城三阶段：僵持（双方轻微死伤）→ 攻坚（士气与天候事件，可能哗变、反叛）→ 决战（沿用现行战斗引擎一次性决战）。行军与攻城中该编队标「已出征」：城内不再显示其将领、不参与守城；破城后编队默认驻扎新城，也可把 A 城编队派往 B 城调防。",
+        v159TitleT: "编队远征", v159StartT: "出征", v159PickT: "选择出征目标", v159PickTeamT: "选择出征编队",
+        v159TeamT: "编队", v159LeaderT: "主将", v159TroopsT: "总兵力", v159GensT: "将领",
+        v159MarchT: "行军", v159StandT: "僵持", v159AssaultT: "攻坚", v159FinalT: "决战", v159DoneT: "已结束",
+        v159AwayT: "已出征", v159AwayToT: "已出征 · 目标「{c}」· {p} · 余 {n} 月",
+        v159StartedT: "「{t}」自「{s}」出征，目标「{d}」——行军 1 月，攻城 3 月",
+        v159ArriveT: "「{t}」兵临「{c}」城下，僵持阶段开始",
+        v159StandLogT: "僵持：我军折兵 {a}，守军折损 {b}，城下相持",
+        v159AssaultLogT: "攻坚（{w}）：我军折兵 {a}，守军折损 {b}",
+        v159WxSunT: "晴", v159WxRainT: "降雨", v159WxSnowT: "大雪", v159WxFogT: "浓雾",
+        v159MutinyT: "我军哗变，{n} 兵逃散", v159DefectT: "守军反叛，{n} 兵倒戈来降",
+        v159PlagueT: "疫病流行，两军各有折损", v159SpyT: "城中内应举火，守军士气大挫",
+        v159WinT: "「{c}」已破！「{t}」驻扎城中",
+        v159LoseT: "决战失利，「{t}」残部退回「{s}」",
+        v159MovedT: "「{t}」已抵达「{c}」并驻扎",
+        v159NoTeamT: "该城暂无可出征的编队", v159NoSlotT: "目标城编队位已满，无法调防",
+        v159DetailT: "详情", v159PanelT: "远征军情", v159NoneT: "暂无远征军",
+        v159RemainT: "余 {n} 月", v159ReportT: "远征战报",
+        v159MoveT: "调防", v159AttackT: "攻打",
+        v159FinalWinT: "决战：{r} 回合后我军克城", v159FinalLoseT: "决战：{r} 回合后我军败退",
+        v159KindT: "行动", v159LossT: "我军损失", v159DefLossT: "守军损失",
+        v159StationT: "驻扎", v159ResultT: "战果",
+        v159StartHintT: "行军 1 月，攻城 3 月（僵持 / 攻坚 / 决战）；行军期间编队不参与守城，破城后默认驻扎新城。",
+        v159MoraleT: "士气 我 {a} / 敌 {b}",
+        v159ImmediateT: "即时强攻", v159ImmHintT: "跳过行军与三月攻城，当下一战定胜负",
+        v159CapT: "俘获伤兵 {n} 编入新城", v159AbortT: "「{c}」已非敌城，远征军折返",
+        v159NoSrcT: "原城已失，残部并入「{c}」",
+        v159PickHintT: "敌城 = 攻打（行军 1 月 + 攻城 3 月）；我方城 = 调防（行军 1 月后驻扎）。"
+      },
+      en: {
+        v159RuleT: "V159 Formation expedition: pick one formation of this city to march out (leader and total troops shown). 1 month marching; then a 3-month siege \u2014 stalemate (light losses) \u2192 assault (morale and weather events: mutiny, defection) \u2192 decisive battle (the existing combat engine, one shot). While away the formation is marked 'marching': hidden inside the city and it will not defend. A captured city is garrisoned by that formation by default, and the same route can redeploy a formation from city A to city B.",
+        v159TitleT: "Formation expedition", v159StartT: "March out", v159PickT: "Choose a target", v159PickTeamT: "Choose a formation",
+        v159TeamT: "Formation", v159LeaderT: "Commander", v159TroopsT: "Total troops", v159GensT: "Generals",
+        v159MarchT: "March", v159StandT: "Stalemate", v159AssaultT: "Assault", v159FinalT: "Decisive", v159DoneT: "Finished",
+        v159AwayT: "Marching", v159AwayToT: "Marching \u00b7 {c} \u00b7 {p} \u00b7 {n} mo left",
+        v159StartedT: "{t} marches from {s} against {d} \u2014 1 month march, 3 months siege",
+        v159ArriveT: "{t} reaches the walls of {c}; the stalemate begins",
+        v159StandLogT: "Stalemate: we lost {a}, the garrison {b}",
+        v159AssaultLogT: "Assault ({w}): we lost {a}, the garrison {b}",
+        v159WxSunT: "clear", v159WxRainT: "rain", v159WxSnowT: "snow", v159WxFogT: "fog",
+        v159MutinyT: "Mutiny in our ranks: {n} desert", v159DefectT: "The garrison turns: {n} defect to us",
+        v159PlagueT: "Plague sweeps both camps", v159SpyT: "Agents inside open the gates; garrison morale collapses",
+        v159WinT: "{c} has fallen! {t} garrisons the city",
+        v159LoseT: "The decisive battle is lost; {t} falls back to {s}",
+        v159MovedT: "{t} has reached {c} and garrisons it",
+        v159NoTeamT: "No formation here can march out", v159NoSlotT: "No free formation slot in the target city",
+        v159DetailT: "Details", v159PanelT: "Expeditionary forces", v159NoneT: "No expedition underway",
+        v159RemainT: "{n} mo left", v159ReportT: "Expedition report",
+        v159MoveT: "Redeploy", v159AttackT: "Attack",
+        v159FinalWinT: "Decisive battle: city taken in {r} rounds", v159FinalLoseT: "Decisive battle: driven off after {r} rounds",
+        v159KindT: "Action", v159LossT: "Our losses", v159DefLossT: "Garrison losses",
+        v159StationT: "Garrison", v159ResultT: "Outcome",
+        v159StartHintT: "1 month march, 3 months siege (stalemate / assault / decisive); while marching the formation takes no part in defence, and a captured city is garrisoned by it.",
+        v159MoraleT: "Morale us {a} / foe {b}",
+        v159ImmediateT: "Storm now", v159ImmHintT: "Skip the march and the three months \u2014 settle it at once",
+        v159CapT: "{n} wounded taken into the new city", v159AbortT: "{c} is no longer hostile; the force turns back",
+        v159NoSrcT: "The home city is lost; survivors join {c}",
+        v159PickHintT: "Enemy city = attack (1 month march + 3 months siege); own city = redeploy (garrison after 1 month)."
+      },
+      ja: {
+        v159RuleT: "V159 編隊遠征：この城の編隊を一つ選んで出征（編成名・主将・総兵力を表示）。行軍 1 か月、攻城は三段階——睨み合い（双方軽微な損害）→ 攻堅（士気と天候の事変：煽乱・反逆）→ 決戦（現行の戦闘エンジンで一気に決着）。行軍・攻城中は「出征中」として城内に表示されず、守城にも加わらない。落城後はその編隊が新たな城に駐屯し、同じ方法で A 城の編隊を B 城へ移すこともできる。",
+        v159TitleT: "編隊遠征", v159StartT: "出征", v159PickT: "目標の城を選ぶ", v159PickTeamT: "出征する編隊を選ぶ",
+        v159TeamT: "編隊", v159LeaderT: "主将", v159TroopsT: "総兵力", v159GensT: "武将",
+        v159MarchT: "行軍", v159StandT: "睨み合い", v159AssaultT: "攻堅", v159FinalT: "決戦", v159DoneT: "終了",
+        v159AwayT: "出征中", v159AwayToT: "出征中 · 「{c}」· {p} · 残り {n} か月",
+        v159StartedT: "「{t}」が「{s}」より出征、目標「{d}」——行軍 1 か月、攻城 3 か月",
+        v159ArriveT: "「{t}」が「{c}」城下に到達、睨み合いが始まる",
+        v159StandLogT: "睨み合い：我が軍 {a}、守軍 {b} の損害",
+        v159AssaultLogT: "攻堅（{w}）：我が軍 {a}、守軍 {b} の損害",
+        v159WxSunT: "晴れ", v159WxRainT: "降雨", v159WxSnowT: "大雪", v159WxFogT: "濃霧",
+        v159MutinyT: "我が軍に煽乱、{n} 兵が逃散", v159DefectT: "守軍が反逆、{n} 兵が寝返る",
+        v159PlagueT: "疫病が流行、両軍とも損害", v159SpyT: "城内の内応が火を挙げ、守軍の士気が崩れる",
+        v159WinT: "「{c}」落城！「{t}」が城に駐屯",
+        v159LoseT: "決戦に敗れ、「{t}」残兵は「{s}」へ退く",
+        v159MovedT: "「{t}」が「{c}」に到着し駐屯",
+        v159NoTeamT: "出征できる編隊がない", v159NoSlotT: "目標城の編成枠が満杯で移せない",
+        v159DetailT: "詳細", v159PanelT: "遠征軍情報", v159NoneT: "遠征中の軍はない",
+        v159RemainT: "残り {n} か月", v159ReportT: "遠征戦報",
+        v159MoveT: "移駐", v159AttackT: "攻略",
+        v159FinalWinT: "決戦：{r} 合で落城", v159FinalLoseT: "決戦：{r} 合で敗退",
+        v159KindT: "行動", v159LossT: "我が損害", v159DefLossT: "守軍損害",
+        v159StationT: "駐屯", v159ResultT: "戦果",
+        v159StartHintT: "行軍 1 か月、攻城 3 か月（睨み合い / 攻堅 / 決戦）。行軍中は守城に加わらず、落城後はその編隊が新城に駐屯する。",
+        v159MoraleT: "士気 我 {a} / 敵 {b}",
+        v159ImmediateT: "即時強攻", v159ImmHintT: "行軍と三か月を飛ばして一戦で決める",
+        v159CapT: "俘獲傷兵 {n} を新城へ", v159AbortT: "「{c}」は既に敵城ではない、遠征軍は引き返す",
+        v159NoSrcT: "本城を失い、残兵は「{c}」に合流",
+        v159PickHintT: "敵城＝攻略（行軍 1 か月＋攻城 3 か月）、自城＝移駐（行軍 1 か月後に駐屯）。"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  var V159_TAG = "V159_MARCH";
+  var V159_STAGE_KEYS = ["v159MarchT", "v159StandT", "v159AssaultT", "v159FinalT"];
+  var V159_MAX_DONE = 12;   /* 战报最多保留 12 场已结束远征 */
+  function march159List(u) {
+    if (!u || !u.bat) return [];
+    if (!Array.isArray(u.bat.march159)) u.bat.march159 = [];
+    return u.bat.march159;
+  }
+  function march159ById(u, id) {
+    var L = march159List(u);
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i];
+    return null;
+  }
+  function march159OfTarget(u, cn) {
+    var L = march159List(u);
+    for (var i = 0; i < L.length; i++) {
+      var m = L[i];
+      if (m && !m.done && m.kind === "attack" && m.dst === cn) return m;
+    }
+    return null;
+  }
+  function march159Cards(u, m) {
+    var out = [];
+    if (!m || !m.slots) return out;
+    TEAM_POS.forEach(function (p) {
+      var id = m.slots[p.k]; if (!id) return;
+      var cd = (u.cards || []).filter(function (x) { return x.id === id; })[0];
+      if (cd) out.push(cd);
+    });
+    return out;
+  }
+  function march159Troops(u, m) {
+    var n = 0;
+    march159Cards(u, m).forEach(function (cd) { n += Math.max(0, Math.round(+cd.sold || 0)); });
+    return n;
+  }
+  function march159Lead(u, m) {
+    var cards = march159Cards(u, m), cd = null;
+    if (m && m.leadId) cd = cards.filter(function (x) { return x.id === m.leadId; })[0] || null;
+    if (!cd) cd = cards[0] || null;
+    if (!cd) return { cd: null, g: null, name: "—", lv: 0 };
+    var g = gById(cd.gid) || {};
+    return { cd: cd, g: g, name: g.name || "?", lv: cardLv(cd) };
+  }
+  function march159Name(u, m) {
+    if (m && m.nm) return m.nm;
+    return T("teamT") + " " + (((m && m.ti) || 0) + 1);
+  }
+  function march159PhaseKey(m) {
+    if (!m || m.done) return "v159DoneT";
+    return V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))];
+  }
+  function march159Left(u, m) {
+    var gm = gMonth(u), due = (m.gm0 || 0) + Math.max(0, m.stage || 0) + 1;
+    return Math.max(0, due - gm);
+  }
+  /* 目标城是否有空编队位（调防前置校验，避免把 5 支编队写坏） */
+  function march159HasRoom(u, cn) {
+    var dc = cityObjOf(u, cn);
+    if (!dc) return false;
+    return (dc.teams || []).some(function (t) {
+      return !TEAM_POS.some(function (p) { return !!(t && t.slots && t.slots[p.k]); });
+    });
+  }
+  /* 编队入驻目标城：占一个空编队位（新城必有空位），并把武将户口迁到该城 */
+  function march159Station159(u, dst, m) {
+    var dc = cityObjOf(u, dst);
+    if (!dc || !m) return false;
+    dc.teams = dc.teams || [];
+    var team = { n: 1, nm: m.nm || "", size: m.sz || 5, f: m.f || "yulin", slots: {} };
+    TEAM_POS.forEach(function (p) { team.slots[p.k] = (m.slots && m.slots[p.k]) || null; });
+    var slot = -1;
+    for (var i = 0; i < dc.teams.length; i++) {
+      var tt = dc.teams[i] || {};
+      var used = TEAM_POS.some(function (p) { return !!(tt.slots && tt.slots[p.k]); });
+      if (!used) { slot = i; break; }
+    }
+    if (slot < 0) {
+      if (dc.teams.length < 5) slot = dc.teams.length;
+      else return false;
+    }
+    dc.teams[slot] = team;
+    var ids = TEAM_POS.map(function (p) { return team.slots[p.k]; }).filter(Boolean);
+    cityNamesOf(u).forEach(function (nm) {
+      var oc = cityObjOf(u, nm); if (!oc) return;
+      oc.roster = (oc.roster || []).filter(function (id) { return ids.indexOf(id) < 0; });
+    });
+    ids.forEach(function (id) { if ((dc.roster || []).indexOf(id) < 0) dc.roster.push(id); });
+    return true;
+  }
+  /* 迁出原城编队位（清空槽位，保留 5 队编制） */
+  function march159ClearSrc159(u, m) {
+    var sc = cityObjOf(u, m.src);
+    if (!sc) return;
+    (sc.teams || []).forEach(function (t) {
+      if (t && t.m159 === m.id) {
+        TEAM_POS.forEach(function (p) { t.slots[p.k] = null; });
+        t.nm = "";
+        try { delete t.m159; } catch (e) { t.m159 = undefined; }
+      }
+    });
+  }
+  /* 决战失利 / 目标失效：残部退回原城（原城已失 → 并入主城预备役） */
+  function march159Return159(u, m) {
+    var sc = cityObjOf(u, m.src) || null;
+    if (sc) {
+      (sc.teams || []).forEach(function (t) { if (t && t.m159 === m.id) { try { delete t.m159; } catch (e) { t.m159 = undefined; } } });
+      var wnd = Math.round((m.lossA || 0) * 0.45);
+      if (wnd > 0) { sc.wounded = sc.wounded || []; sc.wounded.push({ rec: gMonth(u) + 2, n: wnd }); }
+      return true;
+    }
+    var main = mainCityOf(u), mc = cityObjOf(u, main);
+    var back = 0;
+    march159Cards(u, m).forEach(function (cd) {
+      var n = Math.max(0, Math.round(+cd.sold || 0));
+      back += n; cd.sold = 0;
+    });
+    if (mc) { mc.pool = (mc.pool || 0) + back; warNews(u, gt("v159NoSrcT", { c: main }), "warn"); }
+    return false;
+  }
+  /* 按比例扣减远征编队兵力（士兵实扣，卡牌 sold 同步） */
+  function march159ApplyLoss159(u, m, n) {
+    n = Math.round(n || 0);
+    if (n <= 0) return 0;
+    var cards = march159Cards(u, m);
+    var tot = 0;
+    cards.forEach(function (cd) { tot += Math.max(0, Math.round(+cd.sold || 0)); });
+    if (!tot) return 0;
+    n = Math.min(tot, n);
+    var left = n;
+    cards.forEach(function (cd, i) {
+      var cur = Math.max(0, Math.round(+cd.sold || 0));
+      var cut = (i === cards.length - 1) ? Math.min(cur, left) : Math.round(n * cur / tot);
+      cut = Math.max(0, Math.min(cur, cut, left));
+      cd.sold = cur - cut;
+      left -= cut;
+    });
+    m.lossA = (m.lossA || 0) + n;
+    return n;
+  }
+  function march159HurtCity159(ec, n, woundPct) {
+    n = Math.max(0, Math.min(ec.troops || 0, Math.round(n || 0)));
+    ec.troops = Math.max(0, (ec.troops || 0) - n);
+    ec.wounded = (ec.wounded || 0) + Math.round(n * (woundPct == null ? 0.5 : woundPct));
+    return n;
+  }
+  /* ---------- 出征：开始远征 ---------- */
+  function march159Start159(u, ti, dst, kind) {
+    u = u || me(); if (!u) return null;
+    var c = ensureCity(u), t = (c.teams || [])[ti];
+    if (!t) return toast(gt("v159NoTeamT"), "err"), null;
+    if (t.m159) return toast(gt("v159AwayT"), "err"), null;
+    var cards = teamCards(u, ti);
+    if (!cards.length) return toast(gt("v159NoTeamT"), "err"), null;
+    var tp0 = 0;
+    cards.forEach(function (cd) { tp0 += Math.max(0, Math.round(+cd.sold || 0)); });
+    if (tp0 <= 0) return toast(gt("v159NoTeamT"), "err"), null;
+    var src = u.bat.cur;
+    if (!dst || dst === src) return toast(gt("v159NoTeamT"), "err"), null;
+    var w = warState(u), owned = (u.bat.owned || []);
+    var isOwn = owned.indexOf(dst) >= 0;
+    if (kind === "move") {
+      if (!isOwn) return toast(gt("warOwnedT"), "err"), null;
+      if (!march159HasRoom(u, dst)) return toast(gt("v159NoSlotT"), "err"), null;
+    } else {
+      kind = "attack";
+      if (isOwn || !w.cities[dst]) return toast(gt("warOwnedT"), "err"), null;
+    }
+    var slots = {};
+    TEAM_POS.forEach(function (p) { slots[p.k] = t.slots[p.k] || null; });
+    var id = "m" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    var leadId = t.slots.center || (cards[0] && cards[0].id) || null;
+    t.m159 = id;
+    var m = {
+      id: id, ti: ti, src: src, dst: dst, kind: kind, nm: t.nm || "", f: t.f || "yulin", sz: teamSizeOf(t),
+      slots: slots, gm0: gMonth(u), stage: 0, done: false, result: "", logs: [],
+      morA: 66, morB: 60, lossA: 0, leadId: leadId, weather: "", created: Date.now()
+    };
+    march159List(u).unshift(m);
+    warNews(u, "🚩 " + gt("v159StartedT", { t: march159Name(u, m), s: src, d: dst }), kind === "move" ? "" : "warn");
+    save();
+    try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p) {}
+    toast("🚩 " + gt("v159StartedT", { t: march159Name(u, m), s: src, d: dst }), "ok", 6200);
+    try { refreshBattle(); } catch (e159r) {}
+    return m;
+  }
+  /* ---------- 月度推进（挂在 tickMonth） ---------- */
+  function march159Monthly(u, gm) {
+    var list = march159List(u);
+    if (!list.length) return 0;
+    var hits = 0;
+    list.forEach(function (m) {
+      if (!m || m.done) return;
+      var guard = 0;
+      while (!m.done && (m.stage || 0) < 4 && gm >= (m.gm0 || 0) + (m.stage || 0) + 1 && guard++ < 6) {
+        m.stage = (m.stage || 0) + 1;
+        if (m.stage === 1) march159Arrive159(u, m);
+        else if (m.stage === 2) march159Stand159(u, m);
+        else if (m.stage === 3) march159Assault159(u, m);
+        else if (m.stage === 4) march159Final159(u, m);
+        hits++;
+      }
+      if (m.done) hits++;
+    });
+    if (list.length > V159_MAX_DONE * 2) {
+      var live = list.filter(function (x) { return x && !x.done; });
+      var done = list.filter(function (x) { return x && x.done; }).slice(0, V159_MAX_DONE);
+      u.bat.march159 = live.concat(done);
+    }
+    if (hits) {
+      try { save(); } catch (e159s) {}
+      try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p2) {}
+      try { if (/^#\/battle/.test(location.hash || "")) refreshBattle(); } catch (e159r2) {}
+    }
+    return hits;
+  }
+  /* ① 行军抵达：己方城 → 调防入驻；敌城 → 转入僵持 */
+  function march159Arrive159(u, m) {
+    if (m.kind === "move" || (u.bat.owned || []).indexOf(m.dst) >= 0) {
+      if (march159Station159(u, m.dst, m)) {
+        march159ClearSrc159(u, m);
+        m.done = true; m.result = "move"; m.stage = 4;
+        m.logs.unshift({ s: 1, k: "move", txt: gt("v159MovedT", { t: march159Name(u, m), c: m.dst }) });
+        warNews(u, "🚩 " + gt("v159MovedT", { t: march159Name(u, m), c: m.dst }), "ok");
+        toast("🚩 " + gt("v159MovedT", { t: march159Name(u, m), c: m.dst }), "ok", 7000);
+      } else {
+        m.done = true; m.result = "abort"; m.stage = 4;
+        march159Return159(u, m);
+        warNews(u, gt("v159NoSlotT"), "warn");
+      }
+      return;
+    }
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 1, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
+    m.logs.unshift({ s: 1, k: "arrive", txt: gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }) });
+    warNews(u, "⚔ " + gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }), "warn");
+  }
+  /* ② 僵持：双方轻微死伤（第一轮战斗） */
+  function march159Stand159(u, m) {
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 2, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
+    if (march159Troops(u, m) <= 0) {   /* 编队已无兵可战 → 直接折返 */
+      m.done = true; m.result = "lose"; m.stage = 4;
+      m.logs.unshift({ s: 2, k: "lose", txt: gt("v159LoseT", { t: march159Name(u, m), s: m.src }) });
+      march159Return159(u, m);
+      warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
+      return;
+    }
+    var mine = Math.max(1, march159Troops(u, m)), foe = Math.max(1, ec.troops || 0);
+    var r = Math.max(0.4, Math.min(2.5, mine / foe));
+    var aLoss = march159ApplyLoss159(u, m, mine * (0.03 + 0.02 * r));
+    var bLoss = march159HurtCity159(ec, foe * (0.04 + 0.02 * Math.min(2, 1 / r)), 0.5);
+    m.morA = Math.max(20, m.morA - (1 + Math.round(Math.random() * 4)));
+    m.morB = Math.max(20, m.morB - (2 + Math.round(Math.random() * 4)));
+    ec.morale = Math.max(20, (ec.morale || 60) - 3);
+    m.logs.unshift({ s: 2, k: "stand", txt: gt("v159StandLogT", { a: fmt(aLoss), b: fmt(bLoss) }) });
+    warNews(u, "⚔ 「" + m.dst + "」" + gt("v159StandLogT", { a: fmt(aLoss), b: fmt(bLoss) }), "warn");
+  }
+  /* ③ 攻坚：天候 + 士气事件（雨雪 / 哗变 / 反叛 / 疫病 / 内应） */
+  function march159Weather159(m) {
+    var mo = gameDate((m.gm0 || 0) + (m.stage || 0)).mo, r = Math.random();
+    if ((mo <= 2 || mo >= 11) && r < 0.55) return "snow";
+    if (mo >= 3 && mo <= 5 && r < 0.5) return "rain";
+    if (mo >= 6 && mo <= 8) return r < 0.34 ? "rain" : (r < 0.66 ? "sun" : "fog");
+    if (mo >= 9 && mo <= 10) return r < 0.5 ? "sun" : (r < 0.8 ? "fog" : "rain");
+    return r < 0.7 ? "sun" : "fog";
+  }
+  function march159Assault159(u, m) {
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 3, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
+    if (march159Troops(u, m) <= 0) {
+      m.done = true; m.result = "lose"; m.stage = 4;
+      m.logs.unshift({ s: 3, k: "lose", txt: gt("v159LoseT", { t: march159Name(u, m), s: m.src }) });
+      march159Return159(u, m);
+      warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
+      return;
+    }
+    var wx = march159Weather159(m), wxName = { sun: gt("v159WxSunT"), rain: gt("v159WxRainT"), snow: gt("v159WxSnowT"), fog: gt("v159WxFogT") }[wx];
+    m.weather = wx;
+    var mine = Math.max(1, march159Troops(u, m)), foe = Math.max(1, ec.troops || 0);
+    var r = Math.max(0.4, Math.min(2.5, mine / foe));
+    var aK = 0.035 + 0.02 * r, bK = 0.045 + 0.02 * Math.min(2, 1 / r);
+    if (wx === "rain") { aK *= 1.3; m.morB = Math.max(15, m.morB - 6); m.morA -= 4; }
+    else if (wx === "snow") { aK *= 1.45; bK *= 1.1; m.morA -= 9; m.morB -= 8; }
+    else if (wx === "fog") { aK *= 0.8; m.morB -= 4; }
+    var aLoss = march159ApplyLoss159(u, m, mine * aK);
+    var bLoss = march159HurtCity159(ec, foe * bK, 0.5);
+    var extra = [];   /* 附加事件文案 */
+    /* 哗变：我军士气崩 → 逃散（直接损兵，不计伤兵） */
+    if (m.morA < 55 && Math.random() < 0.26 + (55 - m.morA) * 0.008) {
+      var des = march159ApplyLoss159(u, m, Math.max(1, Math.round(mine * (0.04 + Math.random() * 0.05))));
+      m.morA = Math.max(15, m.morA - 8);
+      extra.push(gt("v159MutinyT", { n: fmt(des) }));
+    }
+    /* 反叛：守军士气崩 → 倒戈（守军减员，我方士气升） */
+    if (m.morB < 58 && Math.random() < 0.28 + (58 - m.morB) * 0.006) {
+      var def = march159HurtCity159(ec, Math.max(1, Math.round(foe * (0.04 + Math.random() * 0.06))), 0.2);
+      m.morB = Math.max(12, m.morB - 10);
+      m.morA = Math.min(95, m.morA + 4);
+      ec.morale = Math.max(15, (ec.morale || 60) - 8);
+      extra.push(gt("v159DefectT", { n: fmt(def) }));
+    }
+    if (Math.random() < 0.1) {
+      var pa = march159ApplyLoss159(u, m, mine * 0.02), pb = march159HurtCity159(ec, foe * 0.025, 0.6);
+      extra.push(gt("v159PlagueT") + "（" + fmt(pa) + " / " + fmt(pb) + "）");
+    }
+    if (Math.random() < 0.09) {
+      ec.morale = Math.max(10, (ec.morale || 60) - 12);
+      m.morA = Math.min(96, m.morA + 5);
+      extra.push(gt("v159SpyT"));
+    }
+    m.logs.unshift({ s: 3, k: "assault", txt: gt("v159AssaultLogT", { w: wxName, a: fmt(aLoss), b: fmt(bLoss) }) + (extra.length ? "；" + extra.join("；") : "") });
+    m.morA = Math.max(8, Math.min(100, m.morA));
+    m.morB = Math.max(8, Math.min(100, m.morB));
+    warNews(u, "⚔ 「" + m.dst + "」" + gt("v159AssaultLogT", { w: wxName, a: fmt(aLoss), b: fmt(bLoss) }), "warn");
+    if (extra.length) warNews(u, "⚑ 「" + m.dst + "」" + extra.join("；"), "warn");
+  }
+  /* ④ 决战：沿用 simulate 引擎一次性决战；胜则占城驻扎，败则残部逃回原城 */
+  function march159Final159(u, m) {
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 4, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
+    var cards = march159Cards(u, m);
+    m.stage = 4;
+    if (!cards.length) {
+      m.done = true; m.result = "abort";
+      m.logs.unshift({ s: 4, k: "abort", txt: gt("v159AbortT", { c: m.dst }) });
+      march159Return159(u, m);
+      return;
+    }
+    var ctx = { form: m.f || "yulin", mates: cards };
+    var A = cards.map(function (cd) { try { return unitOf(cd, "A", ctx); } catch (eU) { return null; } }).filter(Boolean);
+    var B = [];
+    try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
+    var res = B.length ? simulate(A, B, null) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
+    var lossA = 0;
+    A.forEach(function (un) {
+      var cd = (u.cards || []).filter(function (x) { return x.id === un.cid; })[0];
+      if (!cd) return;
+      var left = Math.max(0, Math.round(un.troop || 0));
+      var prev = Math.max(0, Math.round(+cd.sold || 0));
+      if (prev > left) lossA += prev - left;
+      cd.sold = left;
+    });
+    m.lossA = (m.lossA || 0) + lossA;
+    var foeTot = B.reduce(function (s, b) { return s + (b.troopMax || 0); }, 0);
+    var foeLeft = Math.max(0, Math.round(res.eR || 0));
+    m.battle = { rounds: res.rounds || 0, win: !!res.win, lossA: lossA, foeTot: foeTot, foeLeft: foeLeft, pR: Math.round(res.pR || 0), pM: Math.round(res.pM || 0) };
+    if (res.win) {
+      var lostFoe = Math.max(0, foeTot - foeLeft);
+      var cap = ec.cap || 5000;
+      var S159 = {
+        cn: m.dst, ec: ec, lord: ec.lord, vlord: ec.lord,
+        vic: {
+          kill: lostFoe,
+          capt: Math.max(0, Math.round((ec.wounded || 0) + lostFoe * 0.18)),
+          loot: { coin: Math.round(cap * 0.22), rice: Math.round(cap * 0.35), wood: Math.round(cap * 0.12), copper: Math.round(cap * 0.08), iron: Math.round(cap * 0.08) }
+        }
+      };
+      try { siegeCapture(u, S159, "enl"); } catch (eCap159) {}
+      m.capt = (S159.vic && S159.vic.capt) || 0;
+      m.done = true; m.result = "win";
+      if (!march159Station159(u, m.dst, m)) {
+        /* 极小概率：新占城无空位（旧档脏数据）→ 编队退回原城 */
+        try { march159Station159(u, mainCityOf(u), m) || march159Return159(u, m); } catch (eSt159) {}
+      }
+      march159ClearSrc159(u, m);
+      m.logs.unshift({ s: 4, k: "win", txt: gt("v159FinalWinT", { r: m.battle.rounds }) + (m.capt ? "；" + gt("v159CapT", { n: fmt(m.capt) }) : "") });
+      warNews(u, "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok");
+      toast("🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok", 9000);
+    } else {
+      ec.troops = foeLeft;
+      ec.wounded = (ec.wounded || 0) + Math.round(Math.max(0, foeTot - foeLeft) * 0.4);
+      ec.morale = Math.min(100, (ec.morale || 60) + 6);
+      ec.prof = Math.min(99, (ec.prof || 50) + 1);
+      m.done = true; m.result = "lose";
+      march159Return159(u, m);
+      m.logs.unshift({ s: 4, k: "lose", txt: gt("v159FinalLoseT", { r: m.battle.rounds }) });
+      warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
+      toast("🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "err", 9000);
+    }
+    try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p3) {}
+  }
+  /* ---------- 远征界面：阶段条 / 军情面板 / 战报 ---------- */
+  function march159BarHTML(m) {
+    var st = m.done ? 4 : (m.stage || 0);
+    return '<div class="m159bar">' + [0, 1, 2, 3].map(function (i) {
+      var cls = i < st ? " done" : (i === st && !m.done ? " cur" : "");
+      return '<span class="m159s' + cls + '">' + gt(V159_STAGE_KEYS[i]) + "</span>";
+    }).join('<i class="m159ln"></i>') + "</div>";
+  }
+  function march159TeamBoxHTML(u, t, ti, tn) {
+    var m = march159ById(u, t.m159);
+    if (!m) {
+      /* 脏标记：找不到远征记录即清掉，恢复可用编队 */
+      try { delete t.m159; } catch (e) { t.m159 = undefined; }
+      return "";
+    }
+    var lead = march159Lead(u, m);
+    return '<div class="sg-team2 m159away">' +
+      '<div class="sg-team-hd"><b class="sg-team-nm">🚩 ' + esc(tn) + ' · ' + gt("v159AwayT") + "</b>" +
+      '<small class="sg-team-pw">🪖 ' + fmt(march159Troops(u, m)) + "</small>" +
+      '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '" style="margin-left:auto">📜 ' + gt("v159DetailT") + "</button></div>" +
+      '<div class="sg-note" style="font-size:11px;margin:2px 0 4px">' + gt("v159AwayToT", { c: esc(m.dst), p: gt(march159PhaseKey(m)), n: march159Left(u, m) }) +
+      " · " + gt("v159LeaderT") + " <b style=\"color:#e8c988\">" + esc(lead.name) + " Lv." + lead.lv + "</b></div>" +
+      march159BarHTML(m) +
+      '<div class="sg-note" style="font-size:10.5px;opacity:.75;margin-top:2px">' + gt("v159StartHintT") + "</div></div>";
+  }
+  function march159PanelHTML(u) {
+    if (!u) return "";
+    var live = march159List(u).filter(function (m) { return m && !m.done; });
+    if (!live.length) return "";
+    var rows = live.map(function (m) {
+      var lead = march159Lead(u, m);
+      return '<div class="m159row">' +
+        '<div class="m159hd"><b>🚩 ' + esc(march159Name(u, m)) + "</b>" +
+        '<small>' + (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + " → 「" + esc(m.dst) + "」</small>" +
+        '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
+        '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
+        '<div class="m159sub"><span>' + gt("v159LeaderT") + " <b>" + esc(lead.name) + "</b></span><span>" + gt("v159TroopsT") + " <b>" + fmt(march159Troops(u, m)) + "</b></span>" +
+        "<span>" + gt("v159LossT") + " <b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></span>" +
+        '<span style="color:var(--ink-3)">' + gt("v159MoraleT", { a: Math.round(m.morA || 0), b: Math.round(m.morB || 0) }) + "</span></div>" +
+        march159BarHTML(m) + "</div>";
+    }).join("");
+    return '<div class="sg-panel" style="margin-top:12px"><div class="sg-panel-hd"><h3><i>·</i>🚩 ' + gt("v159PanelT") +
+      '</h3><span class="sp"></span><small style="color:var(--ink-3)">' + live.length + "</small></div>" + rows +
+      "<style>" +
+      ".m159bar{display:flex;align-items:center;gap:0;margin:5px 0 0;flex-wrap:nowrap}" +
+      ".m159bar .m159s{flex:1;text-align:center;font-size:10px;padding:3px 2px;border:1px solid rgba(201,164,92,.22);border-radius:6px;color:var(--ink-3,#8b93a3);background:rgba(0,0,0,.22);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".m159bar .m159ln{flex:0 0 6px;height:1px;background:rgba(201,164,92,.35)}" +
+      ".m159bar .m159s.done{color:#8fd694;border-color:rgba(143,214,148,.45);background:rgba(60,140,90,.14)}" +
+      ".m159bar .m159s.cur{color:#10131a;background:linear-gradient(180deg,#e8c988,#b98d3e);border-color:#e8c988;font-weight:700}" +
+      ".m159row{border:1px solid rgba(201,164,92,.28);border-radius:10px;background:linear-gradient(100deg,rgba(201,164,92,.06),rgba(0,0,0,.3));padding:7px 9px;margin-bottom:6px}" +
+      ".m159hd{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#e8c988;flex-wrap:wrap}.m159hd small{color:var(--ink-3,#8b93a3);font-size:10.5px}.m159hd .sp{flex:1}" +
+      ".m159sub{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:#a9b2c0;margin-top:3px}.m159sub b{color:#e8dfc8}" +
+      ".sg-team2.m159away{border-color:rgba(224,99,90,.45);background:linear-gradient(180deg,rgba(180,60,50,.10),rgba(0,0,0,.24))}" +
+      "</style></div>";
+  }
+  function march159ReportOpen159(id) {
+    var u = me(); if (!u) return;
+    var m = march159ById(u, id);
+    if (!m) return toast(gt("v159NoneT"), "err");
+    var lead = march159Lead(u, m);
+    var act = (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + " → 「" + esc(m.dst) + "」";
+    var logs = (m.logs || []).slice(0, 8).map(function (l) {
+      return '<div class="rl"><span>' + gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, (l.s || 1) - 1))]) + "</span><b>" + esc(l.txt || "") + "</b></div>";
+    }).join("");
+    var bt = m.battle ? ('<div class="rl"><span>' + gt("v159FinalT") + "</span><b>" + gt("v159FinalWinT", { r: m.battle.rounds }) + "</b></div>") : "";
+    if (m.battle && !m.battle.win) bt = '<div class="rl"><span>' + gt("v159FinalT") + '</span><b style="color:#e79a9a">' + gt("v159FinalLoseT", { r: m.battle.rounds }) + "</b></div>";
+    var res = m.done ? (m.result === "win" ? "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) })
+      : m.result === "lose" ? "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src })
+        : m.result === "move" ? "🚩 " + gt("v159MovedT", { t: march159Name(u, m), c: m.dst })
+          : "⚠ " + gt("v159AbortT", { c: m.dst })) : gt("v159RemainT", { n: march159Left(u, m) });
+    modal("<h3>⚔ " + gt("v159ReportT") + " · " + esc(m.dst) + "</h3>" +
+      '<style>.m159rep{max-height:52vh;overflow:auto;margin-top:8px}' +
+      ".m159rep .rl{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#c8d0dc;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}" +
+      ".m159rep .rl:last-child{border:0}.m159rep .rl b{color:#e8c988;text-align:right;max-width:76%}" +
+      ".m159rep .m159row{border:1px solid rgba(201,164,92,.28);border-radius:10px;padding:6px 9px;margin-bottom:6px;background:rgba(0,0,0,.3)}</style>" +
+      '<div class="sg-note" style="margin-bottom:8px">' + act + " · " + esc(march159Name(u, m)) + "</div>" +
+      march159BarHTML(m) +
+      '<div class="m159rep"><div class="rl"><span>' + gt("v159LeaderT") + "</span><b>" + esc(lead.name) + " Lv." + lead.lv + "</b></div>" +
+      '<div class="rl"><span>' + gt("v159TroopsT") + "</span><b>🪖 " + fmt(march159Troops(u, m)) + "</b></div>" +
+      '<div class="rl"><span>' + gt("v159KindT") + "</span><b>" + (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "</b></div>" +
+      '<div class="rl"><span>' + gt("v159LossT") + "</span><b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></div>" +
+      '<div class="rl"><span>' + gt("v159StationT") + "</span><b>" + esc(m.done && m.result === "win" ? m.dst : m.src) + "</b></div>" +
+      bt + "</div>" +
+      (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
+      '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
+      '<div style="text-align:center;margin-top:11px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
+  }
+  /* 出征：选择目标（我方城 = 调防 / 敌城 = 攻打） */
+  function march159Open159(ti) {
+    var u = me(); if (!u) return;
+    var c = ensureCity(u), t = (c.teams || [])[ti];
+    if (!t) return;
+    if (t.m159) return toast(gt("v159AwayT"), "err");
+    var cards = teamCards(u, ti);
+    if (!cards.length) return toast(gt("v159NoTeamT"), "err");
+    var w = warState(u), cur = u.bat.cur;
+    var lead = cards.filter(function (x) { return x.id === t.slots.center; })[0] || cards[0];
+    var lg = gById(lead.gid) || {};
+    var troops = 0;
+    cards.forEach(function (cd) { troops += Math.max(0, Math.round(+cd.sold || 0)); });
+    var ownRows = (u.bat.owned || []).filter(function (nm) { return nm !== cur; }).map(function (cn) {
+      var oc = cityObjOf(u, cn) || {};
+      var gt2 = 0;
+      (oc.teams || []).forEach(function (tt) { TEAM_POS.forEach(function (p) { var id = tt.slots && tt.slots[p.k]; if (!id) return; var cd = (u.cards || []).filter(function (x) { return x.id === id; })[0]; if (cd) gt2 += Math.max(0, Math.round(+cd.sold || 0)); }); });
+      var room = march159HasRoom(u, cn);
+      return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(cn) + '" data-k="move"' + (room ? "" : " disabled") + ">" +
+        '<span class="nm"><b>🏯 ' + esc(cn) + '</b><small>Lv.' + (oc.lv || 1) + " · 🛡 " + fmt(gt2) + " · " + (room ? gt("v159MoveT") : gt("v159NoSlotT")) + "</small></span>" +
+        '<span class="go">→</span></button>';
+    }).join("");
+    var foeRows = Object.keys(w.cities).map(function (cn) { return { cn: cn, ec: w.cities[cn] }; })
+      .sort(function (a, b) { return (a.ec.troops || 0) - (b.ec.troops || 0); })
+      .slice(0, 16).map(function (x) {
+        var ec = x.ec, be = march159OfTarget(u, x.cn);
+        return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack"' + (be ? " disabled" : "") + ">" +
+          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
+          '<span class="go">→</span></button>';
+      }).join("");
+    modal("<h3>⚔ " + gt("v159PickT") + "</h3>" +
+      '<div class="sg-note" style="margin-bottom:9px">' + gt("v159PickHintT") + "</div>" +
+      '<div class="m159pick"><div class="m159team"><span class="av">' + styledArtSVG(lg, null, true) + "</span>" +
+      '<span class="nm"><b>' + esc(t.nm || (T("teamT") + " " + (ti + 1))) + "</b>" +
+      "<small>" + gt("v159LeaderT") + " " + esc(lg.name || "?") + " Lv." + cardLv(lead) + " · " + gt("v159TroopsT") + " " + fmt(troops) + "</small>" +
+      '<small style="opacity:.75">' + gt("v159GensT") + "：" + cards.map(function (cd) { var g = gById(cd.gid) || {}; return esc(g.name || "?"); }).join("、") + "</small></span></div>" +
+      (ownRows ? '<div class="m159sec">🏯 ' + gt("v159MoveT") + "</div>" + ownRows : "") +
+      (foeRows ? '<div class="m159sec">⚔ ' + gt("v159AttackT") + "</div>" + foeRows : "") +
+      "</div>" +
+      '<div style="text-align:center;margin-top:10px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>" +
+      "<style>.m159pick{max-height:58vh;overflow:auto;padding-right:3px}" +
+      ".m159team{display:flex;gap:9px;align-items:center;border:1px solid rgba(201,164,92,.4);border-radius:10px;padding:8px 10px;background:rgba(201,164,92,.08);margin-bottom:8px}" +
+      ".m159team .av{width:42px;height:42px;border-radius:8px;overflow:hidden;flex:none;background:#141a22;display:block}" +
+      ".m159team .av img,.m159team .av svg{width:100%;height:100%;object-fit:cover;object-position:top}" +
+      ".m159team .nm{min-width:0}.m159team b{font-size:12.5px;color:#e8c988}.m159team small{display:block;font-size:10.5px;color:#a9b2c0;margin-top:1px}" +
+      ".m159sec{font-size:11px;color:#c9a45c;letter-spacing:.08em;margin:8px 0 5px}" +
+      ".m159t{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:7px 10px;margin-bottom:4px;border:1px solid rgba(255,255,255,.09);border-radius:8px;background:rgba(0,0,0,.26);color:#c8d0dc;cursor:pointer;font-family:inherit}" +
+      ".m159t:hover:not([disabled]){border-color:#c9a45c;background:rgba(201,164,92,.1)}.m159t[disabled]{opacity:.45;cursor:not-allowed}" +
+      ".m159t .nm{flex:1;min-width:0}.m159t b{font-size:11.8px;color:#e8dfc8}.m159t small{display:block;font-size:10px;color:#9aa3b2}" +
+      ".m159t .go{color:#c9a45c;font-size:14px}</style>", "narrow");
   }
   /* ---------- V120：城池等级 / 府邸迁徙工具 ----------
      batCityLv 我方城等级；houseTopCity 我方等级最高的城（府邸默认关押地）；
@@ -21884,6 +22536,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     var roster = cityRoster(u);
     /* ---------- ① 出战编队（teams） ---------- */
     var trows = (c.teams || []).map(function (t, ti) {
+      /* V159：已出征编队 → 城内仅留「已出征」占位卡（不显示将领、不参与守城） */
+      var tnRaw159 = (t && t.nm) || (T("teamT") + " " + (ti + 1));
+      if (t && t.m159) { var away159 = march159TeamBoxHTML(u, t, ti, tnRaw159); if (away159) return away159; }
       /* V96：整队核算（阵型相关）——进度条 + 总人数/总战斗值/防御 */
       var ts96 = teamCombatStat(u, ti), pw = ts96 ? ts96.powSum : teamPowerOf(u, ti);
       var tn = t.nm ? esc(t.nm) : (T("teamT") + " " + (ti + 1));
@@ -21918,7 +22573,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       return '<div class="sg-team2"><div class="sg-team-hd"><b class="sg-team-nm" title="' + esc(gt("teamPow", { n: fmt(pw) })) + '">⚔ ' + tn + "</b>" +
         '<small class="sg-team-pw" title="' + esc(gt("teamPow", { n: fmt(pw) })) + '">⚡' + fmt(pw) + "</small><small>" + teamSize(u, ti) + "/" + sz + "</small>" +
         '<button class="sgbtn sm ghost" data-bat="team-name" data-t="' + ti + '" title="' + esc(gt("teamNmT")) + '">✏</button>' +
-        '<button class="sgbtn sm ghost" data-bat="rec-all" data-t="' + ti + '" title="' + esc(gt("recAllT")) + '"' + (shortN ? "" : " disabled") + ">🩹 " + gt("recAllT") + "</button></div>" +
+        '<button class="sgbtn sm ghost" data-bat="rec-all" data-t="' + ti + '" title="' + esc(gt("recAllT")) + '"' + (shortN ? "" : " disabled") + ">🩹 " + gt("recAllT") + "</button>" +
+        /* V159：编队远征——选目标城池（我方调防 / 敌方攻打） */
+        '<button class="sgbtn sm" data-bat="march-open" data-t="' + ti + '" title="' + esc(gt("v159RuleT")) + '" style="border-color:rgba(224,99,90,.55);color:#ffc9a8">⚔ ' + gt("v159StartT") + "</button></div>" +
         '<div class="sg-formrow">' + FORMS.map(function (f) {
           var on = (t.f || "yulin") === f.k;
           return '<button class="sgchip' + (on ? " on" : "") + '" data-bat="team-form" data-t="' + ti + '" data-k="' + f.k + '" title="' + esc(formDesc(f) + " · " + formTag(f)) + '">' + formName(f) + "</button>";
@@ -22627,6 +23284,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       '<div style="margin:8px 0 4px">' + homeResBar(u) + "</div>" +
       raidBar + mapTog + mapBlock +
       hallUnifiedHTML(u) +
+      march159PanelHTML(u) +   /* V159：远征军情（行军 / 僵持 / 攻坚 / 决战进度） */
       defLogHTML(u);   /* V61：按需求移除「胡商来市 · 丝路胡商」板块 */
     return '<div style="display:grid;grid-template-columns:1fr 252px;gap:16px;align-items:start" class="bat-grid"><div>' + main +
       "</div><div><div class=\"sg-panel-hd\" style=\"margin-bottom:8px\"><h3><i>·</i>🗺 " + T("myCities") + "</h3></div>" + cityRows +
@@ -24513,6 +25171,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wv-surrender": wvSurrender(t.getAttribute("data-k")); return;
       case "wv-reinf": wvReinf145(t.getAttribute("data-k")); return;   /* V145：援兵迎战/撤军 */
       case "wv-close": SGS = null; closeModal(); BATUI.tab = "home"; refreshBattle(); return;
+      /* ---------- V159 编队远征 ---------- */
+      case "march-open": march159Open159(parseInt(t.getAttribute("data-t"), 10) || 0); return;
+      case "march-go": {
+        var uM159 = me(); if (!uM159) return;
+        march159Start159(uM159, parseInt(t.getAttribute("data-t"), 10) || 0, t.getAttribute("data-n"), t.getAttribute("data-k") || "attack");
+        return;
+      }
+      case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
       case "self-name": selfNameOpen156(); return;   /* V156：我方势力命名弹窗 */
       case "self-name-go": {
         var elNm156 = document.getElementById("sgSelfNm156");
