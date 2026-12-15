@@ -14554,6 +14554,9 @@ var BOTS = [
       march159Start159: march159Start159, march159Monthly: march159Monthly, march159Stand159: march159Stand159, march159Assault159: march159Assault159,
       march159Final159: march159Final159, march159Station159: march159Station159, march159HasRoom: march159HasRoom, march159Troops: march159Troops,
       march159Lead: march159Lead, march159ReportOpen159: march159ReportOpen159, march159Open159: march159Open159, V159_TAG: function () { return V159_TAG; },   /* V159：编队远征调试句柄 */
+      warLog162: function (uu) { return warLog162(uu || me()); }, warLogPush162: warLogPush162, warSpecial162: warSpecial162,
+      troopStatusHTML: function (uu) { return troopStatusHTML(uu || me()); }, warHistOpen162: warHistOpen162,
+      warMobProg162: warMobProg162, warMobLeft162: warMobLeft162, V162_TAG: function () { return V162_TAG; },   /* V162：部队战况调试句柄 */
     };
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -18996,10 +18999,80 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     try { warRealFill149(w); } catch (e149f) {}   /* V149：敌城实际兵力补足到分势力份额 */
     return w;
   }
-  function warNews(u, txt, kind) {
+  /* ================= V162：统一战史持久化 + 特殊场景识别 =================
+     所有战果经 warNews 落库（覆盖 NPC 攻城 / 联军 / 内战等），远征与讨伐在结算点补结构化字段。
+     特殊场景：以少胜多 / 主将阵亡 / 哗变 / 反叛 / 天候 / 夺城 / 失城 / 换主 / 招降名将 / 单将力挽。 */
+  var V162_TAG = "V162_TROOP_STATUS";
+  var WAR162_MAX = 80;
+  var WAR162_SPECIAL_KEYS = ["outnum", "genfall", "mutiny", "defect", "weather", "capture", "lost", "swap", "recruit", "solo"];
+  function warLog162(u) {
+    if (!u || !u.bat) return [];
+    if (!Array.isArray(u.bat.warLog162)) u.bat.warLog162 = [];
+    return u.bat.warLog162;
+  }
+  function warSpecial162(u, rec) {
+    var sp = [], txt = String((rec && (rec.detail || rec.title)) || "");
+    if (!rec) return sp;
+    if (rec.win === true && +rec.a > 0 && +rec.b > +rec.a * 1.15) sp.push("outnum");
+    if (rec.centerDown || /主将[^，。；]{0,6}(阵亡|战死|陨落)/.test(txt)) sp.push("genfall");
+    if (/哗变/.test(txt)) sp.push("mutiny");
+    if (/反叛|倒戈|内应/.test(txt)) sp.push("defect");
+    if (/大雨|降雨|大雪|风雪|浓雾|雨雪|天候/.test(txt)) sp.push("weather");
+    if (/攻陷|已破|克城|破城|夺城/.test(txt) || rec.result === "capture") sp.push("capture");
+    if (/失城|失守|城破|被[^，。；]{0,8}攻破|弃[^，。；]{0,6}而走/.test(txt) || rec.result === "lost") sp.push("lost");
+    if (/易主|归附|换主/.test(txt) || (rec.result === "swap")) sp.push("swap");
+    if (/招降[^，。；]{0,8}将|名将[^，。；]{0,6}归降|招降名将/.test(txt)) sp.push("recruit");
+    if (/单骑|单将|力挽|一人[^，。；]{0,6}(退|破|却)/.test(txt)) sp.push("solo");
+    return sp.filter(function (k, i, arr) { return arr.indexOf(k) === i; });
+  }
+  function warLogPush162(u, rec) {
+    if (!u || !u.bat || !rec) return null;
+    var L = warLog162(u), r = {};
+    Object.keys(rec).forEach(function (k) { r[k] = rec[k]; });
+    r.id = rec.id || ("w162_" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36));
+    r.t = Date.now();
+    r.gm = (rec.gm != null ? rec.gm : gMonth(u));
+    r.win = rec.win === true ? true : (rec.win === false ? false : null);
+    var sp = (Array.isArray(rec.special) ? rec.special.slice() : []).concat(warSpecial162(u, r));
+    r.special = sp.filter(function (k, i, arr) { return arr.indexOf(k) === i; });
+    L.unshift(r);
+    if (L.length > WAR162_MAX) L.length = WAR162_MAX;
+    return r;
+  }
+  /* 战斗结算 → 战史：把 res 的兵力对比 / 主将阵亡 / 招降名将转成结构化标签 */
+  function warFightLog162(u, kind, title, foe, res, extra) {
+    if (!u || !res) return null;
+    extra = extra || {};
+    var a = Math.max(0, Math.round(+(res.pM || 0)));
+    var b = Math.max(0, Math.round(+(res.eM || 0)));
+    var sp = [];
+    if (res.out && res.out.recruitedGen) sp.push("recruit");
+    if (res.centerDown) sp.push("genfall");
+    var win = !!res.win;
+    return warLogPush162(u, {
+      kind: kind || "stage", title: title || foe || "",
+      detail: (win ? gt("warStWinT") : gt("warStLoseT")) + " · " + (foe || "") + (extra.lv ? " Lv." + extra.lv : ""),
+      win: win, a: a, b: b, special: sp, rounds: res.rounds || 0
+    });
+  }
+  function warLogDate162(gm) { var d = gameDate(gm); return d.y + "年" + d.mo + "月"; }
+  function warKindIcon162(k) {
+    return ({ expedition: "🚩", hunt: "⚔", defend: "🛡", raid: "🏴", stage: "🎯", pvp: "⚔", legion: "🏛", move: "🚩" })[k] || "⚔";
+  }
+  function warNews(u, txt, kind, meta) {
     var w = warState(u);
     w.news.unshift({ t: Date.now(), txt: txt, kind: kind || "" });
     if (w.news.length > 40) w.news.length = 40;
+    /* V162：所有战报消息统一落入战史（NPC 攻城 / 联军 / 内战等均有据可查） */
+    try {
+      var _m162 = meta || {};
+      warLogPush162(u, {
+        kind: _m162.kind || "defend", title: _m162.title || String(txt).slice(0, 26), detail: String(txt),
+        win: _m162.win, a: _m162.a, b: _m162.b, src: _m162.src, dst: _m162.dst,
+        lossA: _m162.lossA, lossB: _m162.lossB, result: _m162.result, centerDown: _m162.centerDown,
+        special: _m162.special
+      });
+    } catch (e162n) {}
   }
   function warEnemyCity(u, cn) { var w = warState(u); return w.cities[cn] || null; }
   /* ================= V143：势力版图动态化 =================
@@ -21048,6 +21121,57 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ---------- V162：部队战况 + 战史 三语 ---------- */
+  (function () {
+    var ADD = {
+      zh: {
+        warStatusT: "部队战况", warStTabCityT: "🗺 天下城池", warStTabTroopT: "🎖 部队战况",
+        warStExpT: "🚩 出征中", warStHuntT: "⚔ 讨伐中", warStIdleT: "🛡 驻守未出征",
+        warStHistT: "📜 战史", warStHistTitleT: "📜 战史 · 战果档案",
+        warStHistEmptyT: "暂无战果记录——出征、讨伐或城池攻防后自动累积",
+        warStAllT: "全部", warStSpecialT: "⭐ 特殊", warStExpedT: "远征", warStHuntKindT: "讨伐",
+        warStDefendT: "攻防", warStRaidT: "来袭", warStStageT: "关卡", warStPvpT: "论战", warStLegionT: "军团",
+        warStWinT: "胜", warStLoseT: "败", warStDrawT: "和", warStLeftT: "余 {n} 月", warStLeftSecT: "余 {n} 秒",
+        warStNoExpT: "暂无出征部队", warStNoHuntT: "暂无讨伐部队", warStNoIdleT: "暂无驻守编队",
+        warStIdleReadyT: "待命", warStTargetT: "目标", warStDateT: "{y}年{m}月", warStSpT: "特殊战况",
+        warSpOutnumT: "以少胜多", warSpGenfallT: "主将阵亡", warSpMutinyT: "哗变", warSpDefectT: "反叛",
+        warSpWeatherT: "天候", warSpCaptureT: "夺城", warSpLostT: "失城", warSpSwapT: "城池易主",
+        warSpRecruitT: "招降名将", warSpSoloT: "单将力挽"
+      },
+      en: {
+        warStatusT: "Force Status", warStTabCityT: "🗺 Cities", warStTabTroopT: "🎖 Forces",
+        warStExpT: "🚩 On Campaign", warStHuntT: "⚔ Hunting", warStIdleT: "🛡 Garrisoned",
+        warStHistT: "📜 War Log", warStHistTitleT: "📜 War Log · Battle Records",
+        warStHistEmptyT: "No records yet — campaigns, hunts and city battles are archived here",
+        warStAllT: "All", warStSpecialT: "⭐ Special", warStExpedT: "Expedition", warStHuntKindT: "Hunt",
+        warStDefendT: "Defense", warStRaidT: "Raid", warStStageT: "Stage", warStPvpT: "Duel", warStLegionT: "Legion",
+        warStWinT: "Win", warStLoseT: "Loss", warStDrawT: "Draw", warStLeftT: "{n} mo left", warStLeftSecT: "{n}s left",
+        warStNoExpT: "No active campaigns", warStNoHuntT: "No active hunts", warStNoIdleT: "No garrisoned formations",
+        warStIdleReadyT: "Ready", warStTargetT: "Target", warStDateT: "Y{y} M{m}", warStSpT: "Special",
+        warSpOutnumT: "Outnumbered victory", warSpGenfallT: "Commander fell", warSpMutinyT: "Mutiny", warSpDefectT: "Defection",
+        warSpWeatherT: "Weather", warSpCaptureT: "City taken", warSpLostT: "City lost", warSpSwapT: "Changed hands",
+        warSpRecruitT: "General recruited", warSpSoloT: "Lone stand"
+      },
+      ja: {
+        warStatusT: "部隊戦況", warStTabCityT: "🗺 天下城池", warStTabTroopT: "🎖 部隊戦況",
+        warStExpT: "🚩 出陣中", warStHuntT: "⚔ 討伐中", warStIdleT: "🛡 駐守",
+        warStHistT: "📜 戦史", warStHistTitleT: "📜 戦史 · 戦果記録",
+        warStHistEmptyT: "記録なし——出陣・討伐・攻城で自動蓄積",
+        warStAllT: "全て", warStSpecialT: "⭐ 特殊", warStExpedT: "遠征", warStHuntKindT: "討伐",
+        warStDefendT: "攻防", warStRaidT: "襲来", warStStageT: "関卡", warStPvpT: "論戦", warStLegionT: "軍団",
+        warStWinT: "勝", warStLoseT: "敗", warStDrawT: "和", warStLeftT: "残り {n} 月", warStLeftSecT: "残り {n} 秒",
+        warStNoExpT: "出陣中の部隊なし", warStNoHuntT: "討伐中の部隊なし", warStNoIdleT: "駐守部隊なし",
+        warStIdleReadyT: "待機", warStTargetT: "目標", warStDateT: "{y}年{m}月", warStSpT: "特殊戦況",
+        warSpOutnumT: "少数勝利", warSpGenfallT: "主将戦死", warSpMutinyT: "嘩変", warSpDefectT: "反叛",
+        warSpWeatherT: "天候", warSpCaptureT: "奪城", warSpLostT: "失城", warSpSwapT: "城主交代",
+        warSpRecruitT: "名将招降", warSpSoloT: "単騎活躍"
+      }
+    };
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   var V159_TAG = "V159_MARCH";
   var V159_STAGE_KEYS = ["v159MarchT", "v159StandT", "v159AssaultT", "v159FinalT"];
   var V159_MAX_DONE = 12;   /* 战报最多保留 12 场已结束远征 */
@@ -21414,6 +21538,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         try { march159Station159(u, mainCityOf(u), m) || march159Return159(u, m); } catch (eSt159) {}
       }
       march159ClearSrc159(u, m);
+      try {
+        var _wl162 = (m.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
+        warLogPush162(u, {
+          kind: "expedition", title: (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "·" + m.dst,
+          detail: gt("v159WinT", { c: m.dst, t: march159Name(u, m) }) + "；" + _wl162,
+          win: true, a: march159Troops(u, m) + (m.lossA || 0), b: (m.battle && m.battle.foeTot) || 0,
+          result: "capture", src: m.src, dst: m.dst
+        });
+      } catch (eWin162) {}
       m.logs.unshift({ s: 4, k: "win", txt: gt("v159FinalWinT", { r: m.battle.rounds }) + (m.capt ? "；" + gt("v159CapT", { n: fmt(m.capt) }) : "") });
       warNews(u, "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok");
       toast("🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok", 9000);
@@ -21424,6 +21557,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ec.prof = Math.min(99, (ec.prof || 50) + 1);
       m.done = true; m.result = "lose";
       march159Return159(u, m);
+      try {
+        var _ll162 = (m.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
+        warLogPush162(u, {
+          kind: "expedition", title: (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "·" + m.dst,
+          detail: gt("v159LoseT", { t: march159Name(u, m), s: m.src }) + "；" + _ll162,
+          win: false, a: march159Troops(u, m) + (m.lossA || 0), b: (m.battle && m.battle.foeTot) || 0,
+          result: "lost", src: m.src, dst: m.dst
+        });
+      } catch (eLose162) {}
       m.logs.unshift({ s: 4, k: "lose", txt: gt("v159FinalLoseT", { r: m.battle.rounds }) });
       warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
       toast("🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "err", 9000);
@@ -21454,6 +21596,156 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       " · " + gt("v159LeaderT") + " <b style=\"color:#e8c988\">" + esc(lead.name) + " Lv." + lead.lv + "</b></div>" +
       march159BarHTML(m) +
       '<div class="sg-note" style="font-size:10.5px;opacity:.75;margin-top:2px">' + gt("v159StartHintT") + "</div></div>";
+  }
+  /* ================= V162：部队战况（右侧面板 Tab）+ 战史弹窗 ================= */
+  function warMobProg162(m3) {
+    if (!m3) return 0;
+    var d = Math.max(1, m3.dur || 60);
+    return Math.max(0, Math.min(1, (Date.now() - (m3.t0 || Date.now())) / (d * 1000)));
+  }
+  function warMobLeft162(m3) {
+    if (!m3) return 0;
+    return Math.max(0, Math.ceil(((m3.t0 || 0) + (m3.dur || 60) * 1000 - Date.now()) / 1000));
+  }
+  function warSideTabsHTML(u) {
+    var tab = BATUI.warSideTab || "city";
+    var btn = function (k, txt) {
+      return '<button class="sgchip' + (tab === k ? " on" : "") + '" data-bat="war-side-tab" data-k="' + k +
+        '" style="flex:1;text-align:center;font-size:11.5px;padding:5px 6px">' + txt + "</button>";
+    };
+    return '<div class="sgchips" style="display:flex;gap:5px;margin:0 0 8px">' +
+      btn("city", gt("warStTabCityT")) + btn("troops", gt("warStTabTroopT")) + "</div>";
+  }
+  function troopStatusHTML(u) {
+    if (!u) return "";
+    var c = ensureCity(u);
+    var live = march159List(u).filter(function (m) { return m && !m.done; });
+    var hunts = (c.marches || []).filter(function (m3) { return m3 && !m3.done; });
+    var mobs = c.mobs || [];
+    var own = u.bat.owned || [];
+    /* 驻守：各城未出征编队 */
+    var guard = [];
+    own.forEach(function (cn) {
+      var oc = cityObjOf(u, cn); if (!oc) return;
+      (oc.teams || []).forEach(function (t, ti) {
+        if (!t || t.m159) return;
+        var cards = (u.cards || []).filter(function (cd) {
+          return TEAM_POS.some(function (p) { return t.slots[p.k] === cd.id; });
+        });
+        if (!cards.length) return;
+        var tp = 0;
+        cards.forEach(function (cd) { tp += Math.max(0, Math.round(+cd.sold || 0)); });
+        var lead = null;
+        var centerId = t.slots.center;
+        if (centerId) lead = cards.filter(function (cd) { return cd.id === centerId; })[0] || null;
+        var gn = lead ? (gById(lead.gid) || {}).name || "?" : "—";
+        guard.push({ cn: cn, ti: ti, nm: t.nm || (gt("teamT") + " " + (ti + 1)), gn: gn, tp: tp, n: cards.length });
+      });
+    });
+    var h = '<div class="m162">';
+    h += '<div class="m162hd"><b>🎖 ' + gt("warStatusT") + '</b><button class="sgbtn sm ghost" data-bat="war-hist" style="margin-left:auto">📜 ' + gt("warStHistT") + "</button></div>";
+    /* ① 出征中（三阶段进度） */
+    h += '<div class="m162sec"><div class="m162lb">🚩 ' + gt("warStExpT") + ' <span>' + live.length + "</span></div>";
+    if (!live.length) h += '<div class="m162none">' + gt("warStNoExpT") + "</div>";
+    live.forEach(function (m) {
+      var lead = march159Lead(u, m);
+      var pct = Math.max(0, Math.min(100, Math.round(m.stage / 4 * 100)));
+      h += '<div class="m162card"><div class="m162row"><b>' + esc(march159Name(u, m)) + "</b>" +
+        '<span>' + (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + " → " + esc(m.dst) + "</span></div>" +
+        '<div class="m162meta"><span>' + gt("v159LeaderT") + " " + esc(lead.name) + "</span><span>🪖 " + fmt(march159Troops(u, m)) + "</span><span>" + gt("v159RemainT", { n: march159Left(u, m) }) + "</span></div>" +
+        march159BarHTML(m) +
+        '<div class="m162track"><i style="width:' + pct + '%"></i></div>' +
+        '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '" style="margin-top:4px">📜 ' + gt("v159DetailT") + "</button></div>";
+    });
+    h += "</div>";
+    /* ② 讨伐山贼（秒级进度条） */
+    h += '<div class="m162sec"><div class="m162lb">⚔ ' + gt("warStHuntT") + ' <span>' + hunts.length + "</span></div>";
+    if (!hunts.length) h += '<div class="m162none">' + gt("warStNoHuntT") + "</div>";
+    hunts.forEach(function (m3) {
+      var mb = mobs[m3.mi] || {};
+      var mty = (typeof MOB_TYPES !== "undefined" ? MOB_TYPES : []).filter(function (x) { return x.k === mb.t; })[0];
+      var foe = mty ? mobTypeName(mty) : (mb.t || "山贼");
+      var pct = Math.round(warMobProg162(m3) * 100);
+      var ti = m3.ti, tl = (c.teams || [])[ti], tn = tl && tl.nm ? tl.nm : gt("teamT") + " " + (ti + 1);
+      h += '<div class="m162card"><div class="m162row"><b>⚔ ' + esc(foe) + '</b><span>Lv.' + (mb.lv || 1) + "</span></div>" +
+        '<div class="m162meta"><span>' + esc(tn) + "</span><span>" + gt("warStLeftSecT", { n: warMobLeft162(m3) }) + "</span></div>" +
+        '<div class="m162track hot"><i style="width:' + pct + '%"></i></div></div>';
+    });
+    h += "</div>";
+    /* ③ 驻守未出征 */
+    h += '<div class="m162sec"><div class="m162lb">🛡 ' + gt("warStIdleT") + ' <span>' + guard.length + "</span></div>";
+    if (!guard.length) h += '<div class="m162none">' + gt("warStNoIdleT") + "</div>";
+    guard.forEach(function (g) {
+      h += '<div class="m162grow"><b>' + esc(g.cn) + " · " + esc(g.nm) + "</b>" +
+        '<span>' + esc(g.gn) + " · " + g.n + " 将 · 🪖" + fmt(g.tp) + " · " + gt("warStIdleReadyT") + "</span></div>";
+    });
+    h += "</div>";
+    /* 样式（.m162 作用域） */
+    h += '<style>' +
+      '.m162{font-size:11px;color:var(--ink-2,#c8d0dc)}' +
+      '.m162 .m162hd{display:flex;align-items:center;margin-bottom:7px}.m162 .m162hd b{font-size:12.5px;color:#e8c988}' +
+      '.m162 .m162sec{margin-bottom:9px;border-top:1px dashed rgba(201,164,92,.22);padding-top:6px}' +
+      '.m162 .m162lb{font-size:11.5px;color:#e8c988;margin-bottom:5px}.m162 .m162lb span{color:var(--ink-3,#8b93a3);font-size:10px;margin-left:3px}' +
+      '.m162 .m162none{font-size:10.5px;color:var(--ink-3,#8b93a3);padding:3px 0}' +
+      '.m162 .m162card{border:1px solid rgba(201,164,92,.24);border-radius:8px;background:rgba(0,0,0,.24);padding:5px 7px;margin-bottom:5px}' +
+      '.m162 .m162row{display:flex;justify-content:space-between;gap:6px;align-items:center}.m162 .m162row b{color:#e8dfc8;font-size:11.5px}.m162 .m162row span{color:var(--ink-3,#8b93a3);font-size:10px}' +
+      '.m162 .m162meta{display:flex;gap:9px;flex-wrap:wrap;font-size:10px;color:#a9b2c0;margin:3px 0}' +
+      '.m162 .m162track{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:4px}' +
+      '.m162 .m162track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e8c988,#b98d3e);transition:width .4s}' +
+      '.m162 .m162track.hot i{background:linear-gradient(90deg,#e07f5a,#c9503f)}' +
+      '.m162 .m162grow{border:1px solid rgba(255,255,255,.07);border-radius:7px;background:rgba(0,0,0,.2);padding:4px 7px;margin-bottom:4px;display:flex;flex-direction:column;gap:2px}' +
+      '.m162 .m162grow b{font-size:11px;color:#d8c89c}.m162 .m162grow span{font-size:10px;color:#a9b2c0}' +
+      "</style>";
+    h += "</div>";
+    return h;
+  }
+  function warHistOpen162(filter) {
+    var u = me(); if (!u) return;
+    var f = filter || BATUI.warHistFilter || "all";
+    BATUI.warHistFilter = f;
+    var L = warLog162(u);
+    var chips = [
+      { k: "all", t: gt("warStAllT") }, { k: "expedition", t: gt("warStExpedT") },
+      { k: "hunt", t: gt("warStHuntKindT") }, { k: "defend", t: gt("warStDefendT") },
+      { k: "special", t: gt("warStSpecialT") }
+    ];
+    var bar = '<div class="sgchips" style="margin:6px 0 8px">' + chips.map(function (x) {
+      return '<button class="sgchip' + (f === x.k ? " on" : "") + '" data-bat="warhist-filter" data-k="' + x.k + '" style="font-size:11px;padding:3px 9px">' + x.t + "</button>";
+    }).join("") + "</div>";
+    var rows = L.filter(function (r) {
+      if (f === "all") return true;
+      if (f === "special") return r.special && r.special.length;
+      if (f === "defend") return r.kind === "defend" || r.kind === "raid" || r.kind === "civil";
+      return r.kind === f;
+    });
+    var body = "";
+    if (!rows.length) body = '<div class="sg-note">' + gt("warStHistEmptyT") + "</div>";
+    rows.slice(0, 60).forEach(function (r) {
+      var sp = (r.special || []).map(function (k) {
+        return '<i class="wh162sp">' + esc(gt(WAR162_SPECIAL_KEYS.indexOf(k) >= 0 ? ("warSp" + k.charAt(0).toUpperCase() + k.slice(1) + "T") : k)) + "</i>";
+      }).join("");
+      var winCls = r.win === true ? "win" : (r.win === false ? "lose" : "");
+      var winTxt = r.win === true ? gt("warStWinT") : (r.win === false ? gt("warStLoseT") : "");
+      body += '<div class="wh162 ' + winCls + (sp ? " sp" : "") + '">' +
+        '<div class="wh162hd"><b>' + warKindIcon162(r.kind) + " " + esc(r.title || "") + "</b>" +
+        '<span>' + esc(warLogDate162(r.gm)) + (winTxt ? " · " + winTxt : "") + "</span></div>" +
+        '<div class="wh162d">' + esc(r.detail || "") + "</div>" +
+        (r.a || r.b ? '<div class="wh162m">🪖 ' + fmt(r.a || 0) + " vs " + fmt(r.b || 0) + (r.rounds ? " · " + r.rounds + " 回合" : "") + "</div>" : "") +
+        (sp ? '<div class="wh162sps">' + sp + "</div>" : "") + "</div>";
+    });
+    modal('<h3>' + gt("warStHistTitleT") + "</h3>" + bar +
+      '<div class="wh162list">' + body + "</div>" +
+      '<style>' +
+      '.wh162list{max-height:56vh;overflow:auto;margin-top:4px}' +
+      '.wh162{border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(0,0,0,.24);padding:6px 9px;margin-bottom:6px}' +
+      '.wh162.win{border-left:3px solid #6fc47c}.wh162.lose{border-left:3px solid #d06a5e}.wh162.sp{border-color:rgba(232,201,136,.5);background:linear-gradient(100deg,rgba(201,164,92,.1),rgba(0,0,0,.24))}' +
+      '.wh162hd{display:flex;justify-content:space-between;gap:8px;align-items:center}.wh162hd b{font-size:12px;color:#e8dfc8}.wh162hd span{font-size:10px;color:var(--ink-3,#8b93a3)}' +
+      '.wh162d{font-size:10.8px;color:#a9b2c0;margin:3px 0;line-height:1.5}' +
+      '.wh162m{font-size:10px;color:#c9a45c}' +
+      '.wh162sps{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}' +
+      '.wh162sp{font-style:normal;font-size:9.5px;color:#10131a;background:linear-gradient(180deg,#e8c988,#c99a3e);border-radius:6px;padding:1px 6px;font-weight:700}' +
+      "</style>" +
+      '<div style="text-align:center;margin-top:10px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
   }
   function march159PanelHTML(u) {
     if (!u) return "";
@@ -23405,8 +23697,10 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       march159PanelHTML(u) +   /* V159：远征军情（行军 / 僵持 / 攻坚 / 决战进度） */
       defLogHTML(u);   /* V61：按需求移除「胡商来市 · 丝路胡商」板块 */
     return '<div style="display:grid;grid-template-columns:1fr 252px;gap:16px;align-items:start" class="bat-grid"><div>' + main +
-      "</div><div><div class=\"sg-panel-hd\" style=\"margin-bottom:8px\"><h3><i>·</i>🗺 " + T("myCities") + "</h3></div>" + cityRows +
-      '<div class="sg-note" style="margin-top:8px;font-size:10.5px;line-height:1.5">🔓 ' + T("unlockAsk", { n: T("unlockCity") }).replace(/<[^>]+>/g, "") + "</div>" +
+      "</div><div>" + warSideTabsHTML(u) +
+      ((BATUI.warSideTab || "city") === "troops" ? troopStatusHTML(u) : (
+        '<div class="sg-panel-hd" style="margin-bottom:8px"><h3><i>·</i>🗺 ' + T("myCities") + "</h3></div>" + cityRows +
+        '<div class="sg-note" style="margin-top:8px;font-size:10.5px;line-height:1.5">🔓 ' + T("unlockAsk", { n: T("unlockCity") }).replace(/<[^>]+>/g, "") + "</div>")) +
       '<style>.sg-cityrow{width:100%;display:flex;align-items:center;gap:7px;text-align:left;padding:8px 9px;border:1px solid var(--line-2,#3a3f4a);border-radius:9px;background:transparent;color:var(--ink-2,#c8d0dc);font-size:12px;margin-bottom:6px;cursor:pointer}' +
       ".sg-cityrow:hover{border-color:#c9a45c}" +
       ".sg-cityrow.on{border-color:#c9a45c;background:rgba(201,164,92,.12);color:#e8c988;cursor:default}" +
@@ -25318,6 +25612,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "v153-retreat-go": retreat153Go(t.getAttribute("data-n")); return;
       case "v153-camp-in": camp153In(u, t.getAttribute("data-n")); return;
       case "v153-camp-disp": camp153Disperse(u, t.getAttribute("data-n")); return;
+      case "war-side-tab": BATUI.warSideTab = t.getAttribute("data-k") || "city"; refreshBattle(); return;   /* V162：右侧面板 Tab */
+      case "war-hist": warHistOpen162("all"); return;   /* V162：战史查询 */
+      case "warhist-filter": warHistOpen162(t.getAttribute("data-k") || "all"); return;
       case "war-filter": BATUI.warFilter = t.getAttribute("data-k") || "all"; refreshBattle(); return;
       case "war-houses": BATUI.palTab = "houses"; palaceOpen(); return;
       /* V120：府邸迁徙提示横幅关闭 */
@@ -26100,6 +26397,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         res.out = fightSettle(fk.kind, fk.stage, res, fk.foe, fk.mob, fk.squad);
         if (fk.kind === "monster" && fk.mob) fk.mob.autoTried = true;   /* V38：手动讨伐后心跳不再重复自动出手 */
         if (fk.kind === "monster" && res.win && fk.mob && !fk.mob.dead) { try { mobDefeatReward(u, fk.mob); } catch (e122c) {} fk.mob.dead = true; save(); }
+        try { warFightLog162(u, fk.kind === "monster" ? "hunt" : fk.kind, gt("warStHuntKindT") + "·" + (fk.foe || ""), fk.foe, res, { lv: fk.stage }); } catch (eFL162a) {}   /* V162：讨伐战果入库 */
         BATUI.res = res; setApp(renderFight(key)); playLog();
         if (res.win && fk.kind === "stage" && fk.stage <= 2 && u.bat.tut === 3 && !u._tut3Shown) {
           u._tut3Shown = true; save();
@@ -26139,6 +26437,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         resS.out = fightSettle(fkS.kind, fkS.stage, resS, fkS.foe, fkS.mob, fkS.squad);
         if (fkS.kind === "monster" && fkS.mob) fkS.mob.autoTried = true;
         if (fkS.kind === "monster" && resS.win && fkS.mob && !fkS.mob.dead) { try { mobDefeatReward(u, fkS.mob); } catch (e122d) {} fkS.mob.dead = true; save(); }
+        try { warFightLog162(u, fkS.kind === "monster" ? "hunt" : fkS.kind, gt("warStHuntKindT") + "·" + (fkS.foe || ""), fkS.foe, resS, { lv: fkS.stage }); } catch (eFL162b) {}   /* V162：偷袭讨伐战果入库 */
         BATUI.res = resS; setApp(renderFight(key)); playLog();
         return;
       }
