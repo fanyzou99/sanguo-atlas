@@ -14563,7 +14563,13 @@ var BOTS = [
       sup163AddTroops: sup163AddTroops, sup163DrawTeam: sup163DrawTeam, sup163ApplyFinal: sup163ApplyFinal,
       sup163PanelHTML: function (uu, mm) { return sup163PanelHTML(uu || me(), mm); },
       V163_STRATAGEMS: function () { return V163_STRATAGEMS; }, V163_TAG: function () { return V163_TAG_SUP; },
-    };
+      /* V164：弓箭兵守城 / 特殊天气 / 兵粮运输 调试句柄 */
+      v164PickWeather: v164PickWeather, v164WeatherName: v164WeatherName, v164ArcherGuardOf: v164ArcherGuardOf,
+      v164AssaultK: v164AssaultK, v164GrainCost: v164GrainCost, sup164Grain: sup164Grain, sup164GrainOpen: sup164GrainOpen,
+      V164_WX: function () { return V164_WX; }, V164_ARCHER_ATK: function () { return V164_ARCHER_ATK; },
+      V164_ARCHER_DEF: function () { return V164_ARCHER_DEF; }, V164_TAG: function () { return V164_TAG; },
+      warDefenderUnits: warDefenderUnits, armEdge: armEdge, warArmOf: warArmOf,   /* V164：弓箭兵守城诊断 */
+    };  /* V164_C_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -15874,8 +15880,9 @@ var BOTS = [
         var mHi = (u.morale != null && u.morale >= (u.moraleMax || 100) * 0.9) ? 1.04 : 1;
         var _osup110 = (COMBATRULE.cons && isFinite(+COMBATRULE.cons.osupAtk)) ? 1 - Math.max(0, Math.min(100, +COMBATRULE.cons.osupAtk)) / 100 : 0.5;
         var edge = formEdge(u.form, tgt.form);
-        /* V92：兵种克制（盾克弓/弓克枪/枪克骑/骑克盾，+ctrDmg% 伤害） */
-        var aEdge = armEdge(u.arm, tgt.arm);
+        /* V92：兵种克制（盾克弓/弓克枪/枪克骑/骑克盾，+ctrDmg% 伤害）
+           V164：弓箭兵守军（archerGuard）免疫一切兵种克制——攻方克制加成取消 */
+        var aEdge = tgt.archerGuard ? 1 : armEdge(u.arm, tgt.arm);
         if (aEdge > 1.001) edge *= aEdge;
         /* V68：特种兵按档位战力（pow/100）计入攻击；特种兵营提供防御（换损率另计）
            V92：受方同兵种武将减伤（armGD，盾兵组减伤等）乘入伤害 */
@@ -19796,6 +19803,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       un.name = d.g.name;
       un.gid = d.g.id;
       un.cityGuard = true;
+      /* V164：弓箭兵据城——攻击 +100%、防御 +200%，并标记免疫兵种克制（simulate 结算） */
+      if (d.arm === "gong") {
+        un.archerGuard = true;
+        un.archerBase = { atk: un.atk, def: un.def };
+        un.archerBoost = { atk: V164_ARCHER_ATK, def: V164_ARCHER_DEF };
+        un.atk = Math.round(un.atk * V164_ARCHER_ATK);
+        un.def = Math.round(un.def * V164_ARCHER_DEF);
+      }
       un.nsp153 = nsp153Of(d.g, d.lv);   /* V153：守城名将特技 */
       return un;
     }).filter(Boolean);
@@ -21252,6 +21267,58 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V164：弓箭兵守城 / 特殊天气 / 兵粮运输 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v164ArcherGuardT: "弓箭兵据城", v164ArcherGuardD: "守军以弓箭兵据守：攻击 +100%、防御 +200%，且免疫兵种克制，攻城难度大幅提升。",
+        v164WeatherT: "战场天候", v164WxNoneT: "常态",
+        v164WxHeavyRainT: "持续大雨", v164WxHeavyRainD: "道路泥泞，攻方战损上升、士气略降，围城周期 +1 月。",
+        v164WxHeavySnowT: "持续大雪", v164WxHeavySnowD: "风雪交加，攻方战损与士气受损，围城周期 +1 月。",
+        v164WxExtremeColdT: "极寒", v164WxExtremeColdD: "极端严寒，攻方战力与士气骤降，围城周期 +2 月；需兵粮运输维持战线。",
+        v164DelayLogT: "{w}来袭：攻城周期延长 {n} 个月（战线补给艰难）",
+        v164GrainT: "兵粮运输", v164GrainHintT: "恶劣天气拉长围城周期。运输兵粮可缩短 1 个月周期并提振士气。",
+        v164GrainRiceT: "当前粮草", v164GrainCostT: "本次需粮", v164GrainNoneT: "粮草不足，无法运输。",
+        v164NoDelayT: "当前周期未被天气延长，无需运输兵粮。",
+        v164DoGrainT: "确认运输", v164GrainLogT: "兵粮运输：耗粮 {n}，围城周期缩短至 +{m} 月，士气提振",
+        v164GrainLeftT: "剩余延长", v164GrainDoneT: "已运输兵粮", v164GrainMonthsT: "个月",
+        v164ColdAtkT: "极寒削弱我方攻势"
+      },
+      en: {
+        v164ArcherGuardT: "Archer Garrison", v164ArcherGuardD: "Defenders hold with archers: +100% attack, +200% defense, immune to arms countermatch — far harder to besiege.",
+        v164WeatherT: "Battle Weather", v164WxNoneT: "Clear",
+        v164WxHeavyRainT: "Persistent Rain", v164WxHeavyRainD: "Muddy ground raises attacker losses and slightly lowers morale; siege +1 month.",
+        v164WxHeavySnowT: "Persistent Snow", v164WxHeavySnowD: "Blizzards raise attacker losses and sap morale; siege +1 month.",
+        v164WxExtremeColdT: "Extreme Cold", v164WxExtremeColdD: "Severe cold sharply cuts attacker power and morale; siege +2 months; grain transport needed.",
+        v164DelayLogT: "{w} sets in: siege extended by {n} month(s) (supply lines strained)",
+        v164GrainT: "Grain Transport", v164GrainHintT: "Harsh weather lengthens the siege. Transport grain to cut 1 month and rally morale.",
+        v164GrainRiceT: "Grain on hand", v164GrainCostT: "Grain needed", v164GrainNoneT: "Not enough grain to transport.",
+        v164NoDelayT: "Siege not extended by weather; no grain transport needed.",
+        v164DoGrainT: "Confirm Transport", v164GrainLogT: "Grain transport: -{n} grain, siege delay down to +{m} month(s), morale rallied",
+        v164GrainLeftT: "Delay left", v164GrainDoneT: "Transported", v164GrainMonthsT: "months",
+        v164ColdAtkT: "Cold weakens our assault"
+      },
+      ja: {
+        v164ArcherGuardT: "弓兵守城", v164ArcherGuardD: "守軍が弓兵で籠城：攻撃+100%・防御+200%、兵種相性無効で攻城難度が大幅上昇。",
+        v164WeatherT: "戦場天候", v164WxNoneT: "平常",
+        v164WxHeavyRainT: "長雨", v164WxHeavyRainD: "泥濘で攻方の損害増・士気微減、包囲期間 +1 か月。",
+        v164WxHeavySnowT: "大雪", v164WxHeavySnowD: "吹雪で攻方の損害増・士気低下、包囲期間 +1 か月。",
+        v164WxExtremeColdT: "極寒", v164WxExtremeColdD: "酷寒で攻方の戦力・士気が急減、包囲期間 +2 か月。兵糧輸送が必要。",
+        v164DelayLogT: "{w}が到来：包囲期間が {n} か月延長（補給線が逼迫）",
+        v164GrainT: "兵糧輸送", v164GrainHintT: "悪天候で包囲が長期化。兵糧を送ると期間が1か月短縮し士気が上がる。",
+        v164GrainRiceT: "現在の兵糧", v164GrainCostT: "必要兵糧", v164GrainNoneT: "兵糧が足りず輸送できない。",
+        v164NoDelayT: "天候による延長なし、兵糧輸送は不要。",
+        v164DoGrainT: "輸送を確定", v164GrainLogT: "兵糧輸送：兵糧 -{n}、包囲延長 +{m} か月に短縮、士気回復",
+        v164GrainLeftT: "残り延長", v164GrainDoneT: "輸送済み", v164GrainMonthsT: "か月",
+        v164ColdAtkT: "極寒で味方の攻勢が弱まる"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   var V163_TAG_SUP = "V163_SUPPORT";   /* V163_C_INJECTED */
   var V159_TAG = "V159_MARCH";
   var V159_STAGE_KEYS = ["v159MarchT", "v159StandT", "v159AssaultT", "v159FinalT"];
@@ -21306,7 +21373,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     return V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))];
   }
   function march159Left(u, m) {
-    var gm = gMonth(u), due = (m.gm0 || 0) + Math.max(0, m.stage || 0) + 1;
+    var gm = gMonth(u);
+    var extra = ((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0;
+    var due = (m.gm0 || 0) + Math.max(0, m.stage || 0) + 1 + extra;
     return Math.max(0, due - gm);
   }
   /* 目标城是否有空编队位（调防前置校验，避免把 5 支编队写坏） */
@@ -21447,7 +21516,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     list.forEach(function (m) {
       if (!m || m.done) return;
       var guard = 0;
-      while (!m.done && (m.stage || 0) < 4 && gm >= (m.gm0 || 0) + (m.stage || 0) + 1 && guard++ < 6) {
+      /* V164：恶劣天气拉长围城周期——stage>=2（僵持及以后）每阶段需额外满足 extra164 个月。
+         注意：due 必须在 while 条件里按当前 stage 实时计算（随 stage++ 同步增大），
+         不可用缓存变量在 stage++ 之前更新——否则下一轮仍用旧 due，导致一次推进跨多个阶段。 */
+      while (!m.done && (m.stage || 0) < 4 &&
+             gm >= (m.gm0 || 0) + (m.stage || 0) + 1 + (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0) &&
+             guard++ < 8) {
         m.stage = (m.stage || 0) + 1;
         if (m.stage === 1) march159Arrive159(u, m);
         else if (m.stage === 2) march159Stand159(u, m);
@@ -21489,6 +21563,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 1, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
     m.logs.unshift({ s: 1, k: "arrive", txt: gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }) });
     warNews(u, "⚔ " + gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }), "warn");
+    /* V164：抵达敌城判定持续天气（一旦确定持续至决战），恶劣天气拉长围城周期 */
+    var _wx164 = v164PickWeather(u, m, ec);
+    m.wxMode = _wx164.mode || "";
+    m.extra164 = Math.max(0, Math.round(_wx164.extra || 0));
+    if (m.wxMode) {
+      var _wxTxt164 = gt("v164DelayLogT", { w: v164WeatherName(m.wxMode), n: m.extra164 });
+      m.logs.unshift({ s: 1, k: "wx164", txt: _wxTxt164 });
+      warNews(u, "🌦 " + _wxTxt164, "warn");
+    }
   }
   /* ② 僵持：双方轻微死伤（第一轮战斗） */
   function march159Stand159(u, m) {
@@ -21538,6 +21621,13 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (wx === "rain") { aK *= 1.3; m.morB = Math.max(15, m.morB - 6); m.morA -= 4; }
     else if (wx === "snow") { aK *= 1.45; bK *= 1.1; m.morA -= 9; m.morB -= 8; }
     else if (wx === "fog") { aK *= 0.8; m.morB -= 4; }
+    /* V164：持续特殊天气叠加攻坚难度（大雨/大雪/极寒） */
+    var _k164 = v164AssaultK(m, aK, bK);
+    aK = _k164.aK; bK = _k164.bK;
+    if (m.wxMode && V164_WX[m.wxMode]) {
+      m.morA = Math.max(15, (m.morA || 60) + V164_WX[m.wxMode].morA);
+      if (V164_WX[m.wxMode].morB) m.morB = Math.max(12, (m.morB || 60) + V164_WX[m.wxMode].morB);
+    }
     var aLoss = march159ApplyLoss159(u, m, mine * aK);
     var bLoss = march159HurtCity159(ec, foe * bK, 0.5);
     var extra = [];   /* 附加事件文案 */
@@ -21586,6 +21676,15 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var A = cards.map(function (cd) { try { return unitOf(cd, "A", ctx); } catch (eU) { return null; } }).filter(Boolean);
     var B = [];
     try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
+    /* V164：极寒削弱我方攻势——决战前攻击与士气打折（弓箭兵守军强化已在 warDefenderUnits 中生效） */
+    if (m.wxMode === "extremeCold") {
+      A.forEach(function (unCold) {
+        if (!unCold) return;
+        unCold.atk = Math.round(unCold.atk * 0.88);
+        unCold.morale = Math.max(20, (unCold.morale || 60) - 8);
+      });
+      m.logs.unshift({ s: 4, k: "cold164", txt: gt("v164ColdAtkT") + "（" + v164WeatherName("extremeCold") + "）" });
+    }
     var res = B.length ? simulate(A, B, null) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
     try { sup163ApplyFinal(u, m, res, ec); } catch (eApply163) {}   /* V163：谋略持续效果作用于决战 */
     var lossA = 0;
@@ -21840,6 +21939,86 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ec.troops = Math.max(0, (ec.troops || 0) - extra);
     }
   }
+  /* ================= V164：弓箭兵守城 / 特殊天气 / 兵粮运输（数据层） =================
+     ① 守军弓箭兵（arm==="gong"）：攻×2、防×3、免疫兵种克制（simulate 里 aEdge=1）。
+     ② 持续特殊天气 wxMode∈{"",heavyRain,heavySnow,extremeCold}，抵达时按季节判定并持续至决战；
+        extra164 = 周期延长月数（0/1/2），在 march159Monthly / march159Left 里计入 stage>=2 的推进。
+     ③ 兵粮运输：天气拉长周期（extra164>0）时，消耗 u.res.rice 缩短周期并提振士气。 */
+  var V164_TAG = "V164_WEATHER_ARCHER";   /* V164_B_INJECTED */
+  var V164_ARCHER_ATK = 2, V164_ARCHER_DEF = 3;   /* 弓箭兵守城：攻击 +100% / 防御 +200% */
+  var V164_WX = {
+    heavyRain:   { extra: 1, aK: 1.25, bK: 1.00, morA: -3,  morB: 0 },
+    heavySnow:   { extra: 1, aK: 1.35, bK: 1.05, morA: -6,  morB: -2 },
+    extremeCold: { extra: 2, aK: 1.50, bK: 1.05, morA: -10, morB: -4 }
+  };
+  /* 按季节与随机判定持续天气（冬季多极寒/大雪，夏季多大雨，春秋偶发） */
+  function v164PickWeather(u, m, ec) {
+    var gm = (m && m.gm0 || 0) + ((m && m.stage) || 1);
+    var mo = ((gameDate(gm) || {}).mo) || 0, r = Math.random();
+    if (mo === 12 || mo <= 2) {
+      if (r < 0.30) return { mode: "extremeCold", extra: 2 };
+      if (r < 0.62) return { mode: "heavySnow", extra: 1 };
+    }
+    if (mo >= 5 && mo <= 8 && r < 0.35) return { mode: "heavyRain", extra: 1 };
+    if (r < 0.10) return { mode: "heavyRain", extra: 1 };
+    if (r < 0.15) return { mode: "heavySnow", extra: 1 };
+    return { mode: "", extra: 0 };
+  }
+  function v164WeatherName(mode) {
+    if (!mode) return gt("v164WxNoneT");
+    return gt("v164Wx" + mode.charAt(0).toUpperCase() + mode.slice(1) + "T");
+  }
+  /* 目标城守军是否含弓箭兵据守（用于出征提示） */
+  function v164ArcherGuardOf(cn, u) {
+    try {
+      var list = warDefenderList(cn, u) || [];
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].arm === "gong") return true;
+    } catch (e) {}
+    return false;
+  }
+  /* 持续天气对攻坚战损系数的作用（叠加在单月视觉天气之上），返回 {aK,bK} */
+  function v164AssaultK(m, aK, bK) {
+    var d = V164_WX[(m && m.wxMode) || ""];
+    if (!d) return { aK: aK, bK: bK };
+    return { aK: aK * d.aK, bK: bK * d.bK };
+  }
+  /* 兵粮运输单次耗粮：随远征规模，最低 1000 */
+  function v164GrainCost(u, m) {
+    return Math.max(1000, Math.round(Math.max(1, march159Troops(u, m)) * 0.6));
+  }
+  /* 执行兵粮运输：耗粮 → 周期延长 -1 月、士气 +8，写入日志与战史 */
+  function sup164Grain(u, id) {
+    u = u || me();
+    var m = march159ById(u, id);
+    if (!sup163Can(u, m)) return { err: gt("v163SupErrStageT") };
+    if (!((m.extra164 || 0) > 0)) return { err: gt("v164NoDelayT") };
+    var cost = v164GrainCost(u, m), res = ensureRes(u);
+    if ((res.rice || 0) < cost) return { err: gt("v164GrainNoneT") };
+    res.rice = Math.max(0, (res.rice || 0) - cost);
+    m.extra164 = Math.max(0, (m.extra164 || 1) - 1);
+    m.morA = Math.min(100, (m.morA || 60) + 8);
+    var sp = sup163Of(u, m);
+    sp.grain = (sp.grain || 0) + 1;
+    var msg = gt("v164GrainLogT", { n: fmt(cost), m: m.extra164 });
+    m.logs.unshift({ s: m.stage || 2, k: "grain164", txt: msg });
+    warNews(u, "🚚 " + msg, "ok");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v164GrainT") + "·" + m.dst,
+      detail: msg, win: null, a: cost, b: 0, result: "grain", src: m.src, dst: m.dst }); } catch (eG164) {}
+    save();
+    return { ok: 1, cost: cost, left: m.extra164, msg: msg };
+  }
+  /* 兵粮运输二次确认弹窗 */
+  function sup164GrainOpen(id) {
+    var u = me(); if (!u) return;
+    var m = march159ById(u, id); if (!m) return;
+    var cost = v164GrainCost(u, m), rice = Math.max(0, Math.round(+(ensureRes(u).rice || 0)));
+    modal("<h3>🚚 " + gt("v164GrainT") + " · " + esc(march159Name(u, m)) + "</h3>" +
+      '<div class="sg-note" style="margin:8px 0">' + gt("v164GrainHintT") + "</div>" +
+      '<div class="sg-note" style="margin:8px 0">' + gt("v164GrainRiceT") + " 🍚 " + fmt(rice) + " · " + gt("v164GrainCostT") + " 🍚 " + fmt(cost) + "</div>" +
+      '<div style="text-align:center;margin-top:12px;display:flex;gap:8px;justify-content:center">' +
+      '<button class="sgbtn ghost" data-sgact="close">' + gt("v163CancelT") + "</button>" +
+      '<button class="sgbtn" data-bat="sup-grain" data-id="' + esc(id) + '"' + (rice < cost ? " disabled" : "") + ">" + gt("v164DoGrainT") + "</button></div>", "narrow");
+  }
   /* ---------- 远征界面：阶段条 / 军情面板 / 战报 ---------- */
   function march159BarHTML(m) {
     var st = m.done ? 4 : (m.stage || 0);
@@ -22067,6 +22246,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ".m159rep .m159row{border:1px solid rgba(201,164,92,.28);border-radius:10px;padding:6px 9px;margin-bottom:6px;background:rgba(0,0,0,.3)}</style>" +
       '<div class="sg-note" style="margin-bottom:8px">' + act + " · " + esc(march159Name(u, m)) + "</div>" +
       march159BarHTML(m) +
+      (m.kind === "attack" ? '<div class="sg-note" style="margin:6px 0;font-size:11px;color:' + (m.wxMode ? "#e0a86a" : "#9fb0c0") + '">🌦 ' + gt("v164WeatherT") + "：<b>" + v164WeatherName(m.wxMode) + "</b>" + ((m.extra164 || 0) > 0 ? " · " + gt("v164DelayLogT", { w: "", n: m.extra164 }).replace(/^[^：]*：/, "") : "") + "</div>" : "") +
       '<div class="m159rep"><div class="rl"><span>' + gt("v159LeaderT") + "</span><b>" + esc(lead.name) + " Lv." + lead.lv + "</b></div>" +
       '<div class="rl"><span>' + gt("v159TroopsT") + "</span><b>🪖 " + fmt(march159Troops(u, m)) + "</b></div>" +
       '<div class="rl"><span>' + gt("v159KindT") + "</span><b>" + (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "</b></div>" +
@@ -22139,10 +22319,20 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<div class="s163chips">' + chips + "</div></div>";
     });
     h += "</div>";
+    /* ④ 兵粮运输（天气拉长周期时开放） */
+    if ((m.extra164 || 0) > 0) {
+      var gc164 = v164GrainCost(u, m), rice164 = Math.max(0, Math.round(+(ensureRes(u).rice || 0)));
+      h += '<div class="s163blk"><div class="s163t">🚚 ' + gt("v164GrainT") + '</div>' +
+        '<div class="s163d">' + gt("v164GrainHintT") + " · " + gt("v164GrainLeftT") + " +" + (m.extra164 || 0) + " " + gt("v164GrainMonthsT") + "</div>" +
+        '<div class="s163team"><span>' + gt("v164GrainRiceT") + " 🍚 " + fmt(rice164) + '</span><span style="color:#c9a45c">' + gt("v164GrainCostT") + " 🍚 " + fmt(gc164) + '</span>' +
+        '<button class="sgbtn sm" data-bat="sup-grain-open" data-id="' + esc(m.id) + '"' + (rice164 < gc164 ? " disabled" : "") + ' style="margin-left:auto">' + gt("v164GrainT") + " →</button></div>" +
+        "</div>";
+    }
     /* 已下达支援摘要 */
     var done = [];
     (sp.reinf || []).forEach(function (r) { done.push(gt("v163ReinfLogT", { t: r.nm, n: fmt(r.n) })); });
     if (sp.supply) done.push(gt("v163SupplyLogT", { n: fmt(sp.supply) }));
+    if (sp.grain) done.push(gt("v164GrainDoneT") + " ×" + sp.grain);
     (sp.arts || []).forEach(function (k) { done.push(gt("v163Art" + k.charAt(0).toUpperCase() + k.slice(1) + "T")); });
     if (done.length) h += '<div class="s163done">✔ ' + gt("v163SupDoneT") + "：" + esc(done.join("；")) + "</div>";
     h += "<style>" +
@@ -22201,8 +22391,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       .sort(function (a, b) { return (a.ec.troops || 0) - (b.ec.troops || 0); })
       .slice(0, 16).map(function (x) {
         var ec = x.ec, be = march159OfTarget(u, x.cn);
+        var archTip164 = v164ArcherGuardOf(x.cn, u) ? " · " + gt("v164ArcherGuardT") : "";
         return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack"' + (be ? " disabled" : "") + ">" +
-          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
+          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
           '<span class="go">→</span></button>';
       }).join("");
     modal("<h3>⚔ " + gt("v159PickT") + "</h3>" +
@@ -25977,6 +26168,19 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
           closeModal();
           try { march159ReportOpen159(idSC163); } catch (eReopen163) {}
           try { refreshBattle(); } catch (eRef163) {}
+        }
+        return;
+      }
+      case "sup-grain-open": sup164GrainOpen(t.getAttribute("data-id")); return;   /* V164：兵粮运输确认弹窗 */
+      case "sup-grain": {
+        var uGR164 = me(), idGR164 = t.getAttribute("data-id");
+        var rGR164 = sup164Grain(uGR164, idGR164);
+        if (rGR164 && rGR164.err) toast(rGR164.err, "err");
+        else {
+          toast(rGR164 && rGR164.msg ? rGR164.msg : gt("v164GrainT"), "ok");
+          closeModal();
+          try { march159ReportOpen159(idGR164); } catch (eReopen164) {}
+          try { refreshBattle(); } catch (eRef164) {}
         }
         return;
       }
