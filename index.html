@@ -13036,13 +13036,64 @@ var BOTS = [
       return "#" + ((1 << 24) + (s(r) << 16) + (s(g) << 8) + s(b)).toString(16).slice(1);
     } catch (e) { return h; }
   }
+  /* ================= V166：城池攻防核心层 =================
+     ① 城池易手 → 城防(bld.wall)归0，从0级重新升级；
+     ② 建筑等级默认继承（按敌城/旧城 lv 折算）；
+     ③ 屠城事件 → 建筑从1级重建（sacked166 标记）；
+     ④ 每次攻打 → 目标城防 -1（下限0）；
+     ⑤ 城防升级消耗翻倍 2^当前等级，封顶 512 倍。 */
+  var V166_TAG = "V166_FORT_INHERIT";
+  var V166_FORT_CAP = 512;                 /* 升级成本翻倍封顶倍数 */
+  var V166_BLD_CAP = 28;                   /* 建筑继承等级上限 */
+  /* 城防升级成本：每升一级翻倍（2^当前等级），封顶 512×；附加资源线性避免天文数字 */
   function wallCost(u) {
-    var lv = ensureCity(u).bld.wall || 1, m = 1 - offEff(u, "jz");
-    var out = { wood: Math.round(450 * lv * m), coin: Math.round(350 * lv * m) };
-    if (lv >= 5) out.iron = Math.round(60 * (lv - 4) * m);
-    if (lv >= 7) out.copper = Math.round(80 * (lv - 6) * m);
+    var lv = Math.max(0, ensureCity(u).bld.wall || 0), m = 1 - offEff(u, "jz");
+    var mult = Math.pow(2, Math.min(lv, 9));   /* V166：2^9=512 封顶 */
+    var out = { wood: Math.round(220 * mult * m), coin: Math.round(180 * mult * m) };
+    if (lv >= 5) out.iron = Math.round(60 * Math.min(lv - 4, 8) * m);
+    if (lv >= 7) out.copper = Math.round(80 * Math.min(lv - 6, 8) * m);
     return out;
   }
+  /* 敌城规模(lv)折算为可继承的建筑等级：约 55%，上限 V166_BLD_CAP */
+  function v166CaptureBld(ec) {
+    var lv = Math.max(1, Math.round(+((ec && ec.lv) || 4)));
+    return Math.max(1, Math.min(V166_BLD_CAP, Math.round(lv * 0.55)));
+  }
+  /* 攻城一次 → 目标城防 -1（下限0）；ec.wall 缺省按 lv 折算，返回实际削减量 */
+  function v166WallHit(u, ec, cn) {
+    if (!ec) return 0;
+    var cur = ec.wall;
+    if (cur == null) cur = Math.max(1, Math.round((ec.lv || 4) * 0.8));
+    var before = Math.max(0, Math.round(cur));
+    ec.wall = Math.max(0, before - 1);
+    try { warNews(u, gt("v166WallHitT", { c: cn || ec.cn || "", a: before, b: ec.wall }), "warn"); } catch (e166h) {}
+    return before - ec.wall;
+  }
+  /* 城池易手：城防归零 + 建筑继承（屠城则全1重建）；在 siegeCapture 建好 nc 后调用 */
+  function v166ApplyCapture(u, nc, ec) {
+    ec = ec || {};
+    nc.bld = nc.bld || {};
+    var sacked = !!ec.sacked166;
+    var inh = v166CaptureBld(ec);
+    nc.bld.wall = 0;                          /* 城防从0级重新升级 */
+    Object.keys(nc.bld).forEach(function (bk) {
+      if (bk === "wall") return;
+      nc.bld[bk] = sacked ? 1 : Math.max(1, Math.min(inh, V166_BLD_CAP));
+    });
+    if (sacked) {
+      nc.v166Sacked = 1;
+      delete ec.sacked166;                    /* 屠城标记一次性消费 */
+      try { warNews(u, "🏯 " + gt("v166SackLogT", { c: nc.name }), "bad"); } catch (e166s) {}
+    } else {
+      try { warNews(u, "🏯 " + gt("v166CaptureLogT", { c: nc.name, lv: inh }), "ok"); } catch (e166c) {}
+    }
+    return nc;
+  }
+  /* 屠城标记：我方城被攻陷时，把敌城对象标记为「已屠」——日后再夺回建筑从1级重建 */
+  function v166MarkSack(ec) { if (ec) ec.sacked166 = 1; }
+  /* 读取城防等级（0级合法） */
+  function v166WallOf(c) { return Math.max(0, Math.round((c && c.bld && c.bld.wall) || 0)); }
+
   var MOB_TYPES = [
     { k: "bandit", n: "山贼", nen: "山賊", en: "Bandits", icon: "🗡" },
     { k: "huang", n: "黄巾余党", nen: "黄巾残党", en: "Yellow-Turban Remnants", icon: "🟡" },
@@ -14575,7 +14626,13 @@ var BOTS = [
       march165StationAlly: march165StationAlly, march165ReturnAlly: march165ReturnAlly,
       V165_TAG: function () { return V165_TAG; },
       march159Cards: march159Cards,   /* V165：诊断协同决战 A 军构造 */
-    };  /* V164_C_INJECTED V165_C_INJECTED */
+      /* V166：城池攻防调试句柄 */
+      V166_TAG: function () { return V166_TAG; }, V166_FORT_CAP: function () { return V166_FORT_CAP; }, V166_BLD_CAP: function () { return V166_BLD_CAP; },
+      wallCost: wallCost, v166CaptureBld: v166CaptureBld, v166WallHit: v166WallHit, v166ApplyCapture: v166ApplyCapture,
+      v166MarkSack: v166MarkSack, v166WallOf: v166WallOf,
+      newCityObj: newCityObj, siegeCapture: siegeCapture, cityFall143: cityFall143, BUILDINGS: BUILDINGS,
+      save: save, wallOpen: wallOpen   /* V166：诊断持久化/UI */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18548,7 +18605,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   }
   function wallOpen() {
     var u = me(); if (!u) return;
-    var c = ensureCity(u), lv = c.bld.wall || 1, cost = wallCost(u), max = false;   /* V129：城墙无上限 */
+    var c = ensureCity(u), lv = Math.max(0, c.bld.wall || 0), cost = wallCost(u), max = false;   /* V129：城墙无上限；V166：0级合法 */
+    var wm166 = lv >= 9;   /* V166：成本封顶提示（2^9=512） */
     var costTxt = Object.keys(cost).map(function (rk) {
       return (rk === "wood" ? "🪵" : rk === "coin" ? "🪙" : rk === "iron" ? "🔩" : "⛏") + fmt(cost[rk]);
     }).join(" ");
@@ -18571,7 +18629,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-note" style="margin-bottom:8px">' + bldDesc(BUILDINGS.filter(function (x) { return x.k === "wall"; })[0]) + "</div>" +
       '<div class="sg-rankline"><span>' + (max ? gt("bldMax") : costTxt) + '</span><span class="sp"></span>' +
       '<button class="sgbtn sm primary" data-bat="wall-up"' + (can ? "" : " disabled") + ">" + (max ? gt("bldMax") : gt("wallUpT")) + "</button></div>" +
-      '<div class="sg-note" style="margin-top:6px">' + (max ? gt("wallMax") : gt("wallUpOk", { m: wallMatName(lv + 1) })) + '<br><small style="color:#8fd694">🛡 ' + gt("wallNoCapT") + '</small></div>' +
+      '<div class="sg-note" style="margin-top:6px">' + (lv <= 0 ? '🏯 ' + gt("v166WallZeroT") : (max ? gt("wallMax") : gt("wallUpOk", { m: wallMatName(lv + 1) }))) + '<br><small style="color:#e0b070">💰 ' + gt("v166CostHintT") + (wm166 ? ' · ' + gt("v166CostCapT") : '') + '</small></div>' +
+      '<div class="sg-note" style="margin-top:6px;color:var(--ink-3)">' + gt("v166RuleT") + '</div>' +
       '<div class="sg-panel-hd" style="margin-top:12px"><h3><i>·</i>' + gt("cityBldT") + '</h3><span class="sp"></span></div>' + bldRows +
       '<div style="text-align:center;margin-top:12px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>" +
       "</div></div>", "xwide");
@@ -19654,6 +19713,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       var ec = warCityNew(cn, wl);
       ec.troops = Math.round(ec.troops * 0.5);
       ec.pool = Math.round(ec.pool * 0.35);
+      /* V166：我方失城视为屠城——日后夺回时建筑从1级重建 */
+      v166MarkSack(ec);
+      try { warNews(u, gt("v166SackNews166T", { c: cn }), "bad"); } catch (e166sk) {}
       w.cities[cn] = ec;
     } else { delete w.cities[cn]; }
     if (c.camp153) {   /* V153：城外营地随城陷落，武将残部溃归主城 */
@@ -20562,6 +20624,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var u = me(); if (!u) return;
     ensureCity(u);
     var ec = S.ec, res = S.res;
+    /* V166：每次攻打削目标城防 1 级（防御降低后守方可再升级，成本翻倍） */
+    try { v166WallHit(u, ec, S.cn); } catch (e166wh) {}
     var win = (res.eR <= 0) && (res.pR > 0);
     var loss = 0, tot = 0;
     S.A.forEach(function (un) {
@@ -21002,6 +21066,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var nc = newCityObj(cn);
     nc.name = cn;
     nc.lv = Math.max(1, Math.round(ec.lv || 5));   /* V145：完整继承敌城等级 */
+    /* V166：城池易手 → 城防归零重建 + 建筑按旧城规模继承（屠城则全1重建） */
+    try { v166ApplyCapture(u, nc, ec); } catch (e166cap) {}
     var lt = (S.vic && S.vic.loot) || {};
     nc.res = {
       rice: Math.round(lt.rice || 0), wood: Math.round(lt.wood || 0), copper: Math.round(lt.copper || 0),
@@ -21709,6 +21775,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   /* ④ 决战：沿用 simulate 引擎一次性决战；胜则占城驻扎，败则残部逃回原城 */
   function march159Final159(u, m) {
     var w = warState(u), ec = w.cities[m.dst];
+    /* V166：每次远征决战削目标城防 1 级（无论胜负） */
+    try { v166WallHit(u, ec, m.dst); } catch (e166wh2) {}
     if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 4, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
     var cards = march159Cards(u, m);
     m.stage = 4;
@@ -22131,6 +22199,49 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
      决战中两队卡牌合并进 A 军协同作战；胜则两队分别驻守攻下的城，
      败则互相掩护撤退（战损 -30%），协战队归建源城。
      数据落 m.ally165 = { ti,src,nm,f,sz,slots,leadId,gm,joined,troops0,lossA,cover,stationed }。 */
+  /* ================= V166：城池攻防（易手归零 / 建筑继承 / 屠城重建 / 升级翻倍）三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v166RuleT: "城池攻防规则：城池易手后城防归零、从0级重新升级，原有建筑等级默认继承；唯有屠城事件才会让建筑从1级重建。每次攻打都会削减目标城防1级，防御减弱后守方可继续加固升级，但每次升级消耗资源翻倍（封顶512倍）。",
+        v166WallLvT: "城防等级", v166ResetT: "城池易手 → 城防归零", v166InheritT: "建筑等级继承",
+        v166SackT: "屠城重建", v166CostT: "升级消耗翻倍", v166CostCapT: "成本已封顶（512×）",
+        v166WallHitT: "攻城：{c}城防 {a} → {b}", v166CaptureLogT: "占领「{c}」：城防归零重建，建筑按原城规模(Lv.{lv})继承",
+        v166SackLogT: "「{c}」遭屠城：城防归零，建筑从1级重建", v166SackNews166T: "🔥 「{c}」屠城！建筑尽毁，从1级重建",
+        v166SwapWallT: "「{c}」易主，城防归零", v166WallZeroT: "城防 0 级 · 待重建",
+        v166InheritHintT: "本次攻占将完整继承敌城建筑等级，仅城防从0级重建。",
+        v166CostHintT: "每升一级，资源消耗翻倍；易手后重新从0级开始。",
+        v166LvT: "Lv.{n}"
+      },
+      en: {
+        v166RuleT: "Fort & inheritance: when a city changes hands its wall resets to 0 and rebuilds, while building levels are inherited; only a sacking forces buildings back to level 1. Every assault lowers the target's wall by 1. Once weakened the defender may keep upgrading, but each upgrade costs double (capped at 512x).",
+        v166WallLvT: "Wall level", v166ResetT: "City captured → wall reset", v166InheritT: "Buildings inherited",
+        v166SackT: "Sacked & rebuilt", v166CostT: "Doubling upgrade cost", v166CostCapT: "Cost capped (512x)",
+        v166WallHitT: "Assault: {c} wall {a} → {b}", v166CaptureLogT: "Captured {c}: wall reset, buildings inherited from old scale (Lv.{lv})",
+        v166SackLogT: "{c} sacked: wall reset, buildings rebuilt from level 1", v166SackNews166T: "🔥 {c} sacked! Buildings razed, rebuilding from level 1",
+        v166SwapWallT: "{c} changed hands; wall reset", v166WallZeroT: "Wall Lv.0 · to rebuild",
+        v166InheritHintT: "This capture inherits the enemy's building levels; only the wall restarts at 0.",
+        v166CostHintT: "Each level doubles the resource cost; restarts at 0 after a capture.",
+        v166LvT: "Lv.{n}"
+      },
+      ja: {
+        v166RuleT: "城防と継承：城が所有者を変えると城壁は0に戻って再築され、建築レベルは継承されます。略奪事件のみ建築がレベル1から再建されます。攻撃ごとに城壁が1段階低下し、守備方はさらに強化できますが、強化のたびに必要資源は倍増します（512倍で上限）。",
+        v166WallLvT: "城壁レベル", v166ResetT: "城攻略 → 城壁リセット", v166InheritT: "建築レベル継承",
+        v166SackT: "略奪と再建", v166CostT: "倍増する強化費", v166CostCapT: "費用上限（512倍）",
+        v166WallHitT: "攻城：{c} 城壁 {a} → {b}", v166CaptureLogT: "「{c}」攻略：城壁0にリセット、建築を旧規模(Lv.{lv})から継承",
+        v166SackLogT: "「{c}」略奪：城壁0にリセット、建築はレベル1から再建", v166SackNews166T: "🔥 「{c}」略奪！建築は焼かれレベル1から再建",
+        v166SwapWallT: "「{c}」が所有者変更、城壁リセット", v166WallZeroT: "城壁 Lv.0 · 再築待ち",
+        v166InheritHintT: "この攻略では敵の建築レベルをそのまま継承し、城壁のみ0から再建します。",
+        v166CostHintT: "1段階ごとに必要資源が倍増。攻略後は0から再開します。",
+        v166LvT: "Lv.{n}"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   var V165_TAG = "V165_ALLY_SQUAD";   /* V165_B_INJECTED */
   /* 互相掩护撤退：战损减免 30%（只保留 70% 损失） */
   function v165CoverLoss(cut) { return Math.round(Math.max(0, cut) * 0.7); }
@@ -26626,7 +26737,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "wall": wallOpen(); return;
       case "wall-up": {
         ensureCity(u);
-        var cw = u.bat.city, lvw = cw.bld.wall || 1;   /* V129：城墙无上限 */
+        var cw = u.bat.city, lvw = Math.max(0, cw.bld.wall || 0);   /* V129：城墙无上限；V166：从0级起升 */
         var costW = wallCost(u), lackW = Object.keys(costW).filter(function (rk) { return (u.res[rk] || 0) < costW[rk]; });
         if (lackW.length) return toast(gt("bldNoRes"), "err");
         Object.keys(costW).forEach(function (rk) { u.res[rk] -= costW[rk]; });
