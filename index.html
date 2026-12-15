@@ -14557,6 +14557,12 @@ var BOTS = [
       warLog162: function (uu) { return warLog162(uu || me()); }, warLogPush162: warLogPush162, warSpecial162: warSpecial162,
       troopStatusHTML: function (uu) { return troopStatusHTML(uu || me()); }, warHistOpen162: warHistOpen162,
       warMobProg162: warMobProg162, warMobLeft162: warMobLeft162, V162_TAG: function () { return V162_TAG; },   /* V162：部队战况调试句柄 */
+      /* V163：远征支援调试句柄 */
+      sup163Of: sup163Of, sup163Can: sup163Can, sup163IntelCards: sup163IntelCards,
+      sup163Reinforce: sup163Reinforce, sup163Supply: sup163Supply, sup163Art: sup163Art,
+      sup163AddTroops: sup163AddTroops, sup163DrawTeam: sup163DrawTeam, sup163ApplyFinal: sup163ApplyFinal,
+      sup163PanelHTML: function (uu, mm) { return sup163PanelHTML(uu || me(), mm); },
+      V163_STRATAGEMS: function () { return V163_STRATAGEMS; }, V163_TAG: function () { return V163_TAG_SUP; },
     };
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -21172,6 +21178,81 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+
+  /* ================= V163：远征僵持阶段多种支援 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v163SupT: "支援前线", v163SupHintT: "僵持 / 攻坚阶段可为出征队伍调兵遣将、施展谋略，决战前均可进行。",
+        v163ReinfT: "第二支队伍支援", v163ReinfHintT: "从驻守编队抽调兵力并入远征队（源队按同一比例扣减）。",
+        v163SupplyT: "兵力补充", v163SupplyHintT: "从当前城预备役抽调兵力补充远征队。",
+        v163ArtT: "智力谋略", v163ArtHintT: "出征队中的智力型武将可施展谋略，每场各限一次，效果视智力而定。",
+        v163PickTeamT: "选择支援编队", v163PickTeamNoneT: "暂无可抽调的驻守编队（需未出征且有兵力）。",
+        v163TakeT: "抽调兵力", v163PoolT: "当前预备役", v163PoolNoneT: "预备役不足。",
+        v163DoReinfT: "确认抽调", v163DoSupplyT: "确认补充", v163CancelT: "取消",
+        v163SupDoneT: "支援已下达", v163SupErrStageT: "仅在僵持 / 攻坚阶段（决战前）可支援。",
+        v163NoIntelT: "出征队中无智力型武将（智力需高于武力）。",
+        v163ArtFireT: "火攻", v163ArtFireD: "焚敌营垒，削减敌军兵力",
+        v163ArtSowT: "离间", v163ArtSowD: "离间敌军，降低敌方士气",
+        v163ArtCheerT: "鼓舞", v163ArtCheerD: "鼓舞我军，提升己方士气",
+        v163ArtChaosT: "扰乱", v163ArtChaosD: "扰乱敌军，削弱其攻势",
+        v163ArtTireT: "疲兵", v163ArtTireD: "疲敌辗转，增加敌军战损",
+        v163ArtOkT: "「{n}」施展成功：{e}", v163ArtFailT: "「{n}」施展未成：{e}",
+        v163ArtUsedT: "本场已施展", v163ArtScopeT: "由 {n}施展",
+        v163ReinfLogT: "「{t}」抽调 {n} 兵力支援远征队",
+        v163SupplyLogT: "预备役补充 {n} 兵力至远征队",
+        v163ArtIntelT: "智力 {n}"
+      },
+      en: {
+        v163SupT: "Reinforce Front", v163SupHintT: "During standoff / assault you may divert troops or cast stratagems before the decisive battle.",
+        v163ReinfT: "Second Squad Support", v163ReinfHintT: "Divert troops from a garrison squad into the expedition (source squad loses the same share).",
+        v163SupplyT: "Troop Top-up", v163SupplyHintT: "Divert reserves from the current city into the expedition.",
+        v163ArtT: "Intel Stratagems", v163ArtHintT: "Intel-type generals in the expedition may cast stratagems, once each per battle; effect scales with intellect.",
+        v163PickTeamT: "Choose Support Squad", v163PickTeamNoneT: "No garrison squad available to divert (must be idle with troops).",
+        v163TakeT: "Divert Troops", v163PoolT: "Current Reserves", v163PoolNoneT: "Not enough reserves.",
+        v163DoReinfT: "Confirm Divert", v163DoSupplyT: "Confirm Top-up", v163CancelT: "Cancel",
+        v163SupDoneT: "Support ordered", v163SupErrStageT: "Support only allowed in standoff / assault (before the decisive battle).",
+        v163NoIntelT: "No intel-type general in the expedition (intellect must exceed might).",
+        v163ArtFireT: "Fire Attack", v163ArtFireD: "Burn the enemy camp, cutting enemy troops",
+        v163ArtSowT: "Sow Discord", v163ArtSowD: "Sow discord, lowering enemy morale",
+        v163ArtCheerT: "Rally", v163ArtCheerD: "Rally our troops, raising our morale",
+        v163ArtChaosT: "Harass", v163ArtChaosD: "Harass the enemy, weakening their offense",
+        v163ArtTireT: "Exhaust", v163ArtTireD: "Weary the enemy, increasing their losses",
+        v163ArtOkT: "\"{n}\" succeeded: {e}", v163ArtFailT: "\"{n}\" failed: {e}",
+        v163ArtUsedT: "Used this battle", v163ArtScopeT: "Cast by {n}",
+        v163ReinfLogT: "\"{t}\" diverted {n} troops to the expedition",
+        v163SupplyLogT: "Topped up {n} troops from reserves",
+        v163ArtIntelT: "Intellect {n}"
+      },
+      ja: {
+        v163SupT: "前線支援", v163SupHintT: "僵持・攻堅段階では決戦前に兵の移動や計略が可能です。",
+        v163ReinfT: "第二部隊の支援", v163ReinfHintT: "駐屯部隊から兵を遠征隊へ移動（元部隊も同割合で減少）。",
+        v163SupplyT: "兵力補充", v163SupplyHintT: "現在の城の予備役から遠征隊へ補充。",
+        v163ArtT: "知略", v163ArtHintT: "遠征隊の知略型武将が計略を行使、各戦闘一回限り、効果は知能に依存。",
+        v163PickTeamT: "支援部隊を選択", v163PickTeamNoneT: "移動可能な駐屯部隊なし（未出征・兵あり必要）。",
+        v163TakeT: "移動兵力", v163PoolT: "現在予備役", v163PoolNoneT: "予備役が不足。",
+        v163DoReinfT: "移動を確定", v163DoSupplyT: "補充を確定", v163CancelT: "キャンセル",
+        v163SupDoneT: "支援指示済み", v163SupErrStageT: "支援は僵持・攻堅段階（決戦前）のみ可能。",
+        v163NoIntelT: "遠征隊に知略型武将なし（知能が武力より高い必要）。",
+        v163ArtFireT: "火攻", v163ArtFireD: "敵営を焼き敵兵を削る",
+        v163ArtSowT: "離間", v163ArtSowD: "敵を離間し士気を下げる",
+        v163ArtCheerT: "鼓舞", v163ArtCheerD: "味方を鼓舞し士気を上げる",
+        v163ArtChaosT: "撹乱", v163ArtChaosD: "敵を撹乱し攻勢を弱める",
+        v163ArtTireT: "疲兵", v163ArtTireD: "敵を疲れさせ損害を増やす",
+        v163ArtOkT: "「{n}」成功：{e}", v163ArtFailT: "「{n}」失敗：{e}",
+        v163ArtUsedT: "この戦闘で使用済み", v163ArtScopeT: "{n}が行使",
+        v163ReinfLogT: "「{t}」が {n} 兵を遠征隊へ移動",
+        v163SupplyLogT: "予備役から {n} 兵を補充",
+        v163ArtIntelT: "知能 {n}"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  var V163_TAG_SUP = "V163_SUPPORT";   /* V163_C_INJECTED */
   var V159_TAG = "V159_MARCH";
   var V159_STAGE_KEYS = ["v159MarchT", "v159StandT", "v159AssaultT", "v159FinalT"];
   var V159_MAX_DONE = 12;   /* 战报最多保留 12 场已结束远征 */
@@ -21506,6 +21587,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var B = [];
     try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
     var res = B.length ? simulate(A, B, null) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
+    try { sup163ApplyFinal(u, m, res, ec); } catch (eApply163) {}   /* V163：谋略持续效果作用于决战 */
     var lossA = 0;
     A.forEach(function (un) {
       var cd = (u.cards || []).filter(function (x) { return x.id === un.cid; })[0];
@@ -21571,6 +21653,192 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       toast("🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "err", 9000);
     }
     try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p3) {}
+  }
+
+  /* ================= V163：远征僵持阶段多种支援（数据层） =================
+     支援窗口：远征为 attack 且 stage 1~2（抵达后 / 僵持 / 攻坚，决战前），未完成。
+     数据落在 m.sup163 = { reinf:[{ti,nm,n}], supply:n, arts:[key], used:{key:1}, buff:{morA,enemyAtk,enemyLoss} }。 */
+  var V163_STRATAGEMS = [
+    { k: "fire",  pow: 0.10, mor: 0,  typ: "enemyTroop" },
+    { k: "sow",   pow: 0,    mor: -12, typ: "enemyMor" },
+    { k: "cheer", pow: 0,    mor: 10,  typ: "ownMor" },
+    { k: "chaos", pow: 0,    mor: -7,  typ: "enemyAtk" },
+    { k: "tire",  pow: 0.07, mor: 0,  typ: "enemyLoss" }
+  ];
+  function sup163Of(u, m) {
+    if (!m) return null;
+    if (!m.sup163 || typeof m.sup163 !== "object") {
+      m.sup163 = { reinf: [], supply: 0, arts: [], used: {}, buff: { morA: 0, enemyAtk: 0, enemyLoss: 0 } };
+    }
+    var sp = m.sup163;
+    if (!Array.isArray(sp.reinf)) sp.reinf = [];
+    if (!Array.isArray(sp.arts)) sp.arts = [];
+    if (!sp.used || typeof sp.used !== "object") sp.used = {};
+    if (!sp.buff || typeof sp.buff !== "object") sp.buff = { morA: 0, enemyAtk: 0, enemyLoss: 0 };
+    return sp;
+  }
+  /* 是否处于可支援窗口：attack + stage 1~2 + 未结束 */
+  function sup163Can(u, m) {
+    if (!m || m.done || m.kind !== "attack") return false;
+    var st = m.stage || 0;
+    return st >= 1 && st <= 2;
+  }
+  /* 出征队中的智力型武将（智力 > 武力），按智力降序 */
+  function sup163IntelCards(u, m) {
+    var out = [];
+    march159Cards(u, m).forEach(function (cd) {
+      var g = gById(cd.gid); if (!g) return;
+      var intel = (Number(g["in"]) || 0) + ((cd.spa || {})["in"] || 0);
+      var might = (Number(g.wu) || 0) + ((cd.spa || {}).wu || 0);
+      if (intel > might) out.push({ cd: cd, g: g, intel: intel });
+    });
+    out.sort(function (a, b) { return b.intel - a.intel; });
+    return out;
+  }
+  /* 加兵力到远征队（按卡牌现有兵力比例分摊，余数给最后一张） */
+  function sup163AddTroops(u, m, n) {
+    n = Math.round(n || 0);
+    if (n <= 0) return 0;
+    var cards = march159Cards(u, m);
+    if (!cards.length) return 0;
+    var tot = 0;
+    cards.forEach(function (cd) { tot += Math.max(0, Math.round(+cd.sold || 0)); });
+    if (tot <= 0) {
+      cards[0].sold = (Math.max(0, Math.round(+cards[0].sold || 0)) + n);
+      return n;
+    }
+    var left = n;
+    cards.forEach(function (cd, i) {
+      var cur = Math.max(0, Math.round(+cd.sold || 0));
+      var add = (i === cards.length - 1) ? left : Math.round(n * cur / tot);
+      add = Math.max(0, Math.min(add, left));
+      cd.sold = cur + add; left -= add;
+    });
+    return n - left;
+  }
+  /* 从驻守编队 ti 抽调 n 兵（源编队各卡按兵力比例扣），返回实扣数 */
+  function sup163DrawTeam(u, ti, n) {
+    var c = ensureCity(u), t = (c.teams || [])[ti];
+    if (!t || t.m159) return 0;
+    var cards = (u.cards || []).filter(function (cd) { return TEAM_POS.some(function (p) { return t.slots[p.k] === cd.id; }); });
+    if (!cards.length) return 0;
+    var tot = 0;
+    cards.forEach(function (cd) { tot += Math.max(0, Math.round(+cd.sold || 0)); });
+    n = Math.max(0, Math.min(Math.round(n || 0), tot));
+    if (n <= 0) return 0;
+    var left = n;
+    cards.forEach(function (cd, i) {
+      var cur = Math.max(0, Math.round(+cd.sold || 0));
+      var cut = (i === cards.length - 1) ? Math.min(cur, left) : Math.round(n * cur / tot);
+      cut = Math.max(0, Math.min(cur, cut, left));
+      cd.sold = cur - cut; left -= cut;
+    });
+    return n - left;
+  }
+  /* 执行第二支队伍支援：抽源队兵力并入远征队 */
+  function sup163Reinforce(u, id, ti, n) {
+    u = u || me();
+    var m = march159ById(u, id);
+    if (!sup163Can(u, m)) return { err: gt("v163SupErrStageT") };
+    var sp = sup163Of(u, m);
+    var c = ensureCity(u), t = (c.teams || [])[ti];
+    if (!t || t.m159 || ti === m.ti) return { err: gt("v163PickTeamNoneT") };
+    var got = sup163DrawTeam(u, ti, n);
+    if (got <= 0) return { err: gt("v163PickTeamNoneT") };
+    var added = sup163AddTroops(u, m, got);
+    var nm = t.nm || (gt("teamT") + " " + (ti + 1));
+    sp.reinf.push({ ti: ti, nm: nm, n: added, gm: gMonth(u) });
+    m.logs.unshift({ s: m.stage || 2, k: "reinf163", txt: gt("v163ReinfLogT", { t: nm, n: fmt(added) }) });
+    warNews(u, "🚩 " + gt("v163ReinfLogT", { t: nm, n: fmt(added) }), "ok");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v163ReinfT") + "·" + m.dst,
+      detail: gt("v163ReinfLogT", { t: nm, n: fmt(added) }), win: null, a: added, b: 0,
+      result: "reinf", src: m.src, dst: m.dst }); } catch (eR163) {}
+    save();
+    return { ok: 1, n: added, nm: nm };
+  }
+  /* 执行兵力补充：当前城预备役 → 远征队 */
+  function sup163Supply(u, id, n) {
+    u = u || me();
+    var m = march159ById(u, id);
+    if (!sup163Can(u, m)) return { err: gt("v163SupErrStageT") };
+    var sp = sup163Of(u, m), c = ensureCity(u);
+    var pool = Math.max(0, Math.round(+(c.pool || 0)));
+    n = Math.max(0, Math.min(Math.round(n || 0), pool));
+    if (n <= 0) return { err: gt("v163PoolNoneT") };
+    var added = sup163AddTroops(u, m, n);
+    c.pool = pool - added;
+    sp.supply = (sp.supply || 0) + added;
+    m.logs.unshift({ s: m.stage || 2, k: "supply163", txt: gt("v163SupplyLogT", { n: fmt(added) }) });
+    warNews(u, "🚩 " + gt("v163SupplyLogT", { n: fmt(added) }), "ok");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v163SupplyT") + "·" + m.dst,
+      detail: gt("v163SupplyLogT", { n: fmt(added) }), win: null, a: added, b: 0,
+      result: "supply", src: m.src, dst: m.dst }); } catch (eS163) {}
+    save();
+    return { ok: 1, n: added };
+  }
+  /* 施展智力谋略：智力判定成功率，效果落到士气/敌军/战损 buff */
+  function sup163Art(u, id, cardId, key) {
+    u = u || me();
+    var m = march159ById(u, id);
+    if (!sup163Can(u, m)) return { err: gt("v163SupErrStageT") };
+    var sp = sup163Of(u, m);
+    if (sp.used[key]) return { err: gt("v163ArtUsedT") };
+    var intelCard = null;
+    sup163IntelCards(u, m).forEach(function (x) { if (x.cd.id === cardId) intelCard = x; });
+    if (!intelCard) return { err: gt("v163NoIntelT") };
+    var def = null;
+    V163_STRATAGEMS.forEach(function (x) { if (x.k === key) def = x; });
+    if (!def) return { err: gt("v163NoIntelT") };
+    var rate = Math.max(0.35, Math.min(0.95, 0.45 + intelCard.intel * 0.004));
+    var hit = Math.random() < rate;
+    sp.used[key] = 1; sp.arts.push(key);
+    var eff = "", w = warState(u), ec = w.cities[m.dst];
+    if (hit) {
+      if (def.typ === "enemyTroop" && ec) {
+        var cut = Math.max(1, Math.round((ec.troops || 0) * def.pow));
+        ec.troops = Math.max(0, (ec.troops || 0) - cut);
+        eff = gt("v163ArtFireD") + " -" + fmt(cut);
+      } else if (def.typ === "enemyMor") {
+        m.morB = Math.max(10, (m.morB || 60) + def.mor);
+        if (ec) ec.morale = Math.max(10, (ec.morale || 60) + def.mor);
+        eff = gt("v163ArtSowD") + " " + def.mor;
+      } else if (def.typ === "ownMor") {
+        m.morA = Math.min(100, (m.morA || 60) + def.mor);
+        eff = gt("v163ArtCheerD") + " +" + def.mor;
+      } else if (def.typ === "enemyAtk") {
+        sp.buff.enemyAtk = (sp.buff.enemyAtk || 0) + 0.12;
+        m.morB = Math.max(10, (m.morB || 60) + def.mor);
+        eff = gt("v163ArtChaosD");
+      } else if (def.typ === "enemyLoss") {
+        sp.buff.enemyLoss = (sp.buff.enemyLoss || 0) + def.pow;
+        eff = gt("v163ArtTireD");
+      }
+      sp.buff.morA = (sp.buff.morA || 0);
+    } else {
+      eff = "—";
+    }
+    var artName = gt("v163Art" + key.charAt(0).toUpperCase() + key.slice(1) + "T");
+    var msg = gt(hit ? "v163ArtOkT" : "v163ArtFailT", { n: artName, e: eff });
+    m.logs.unshift({ s: m.stage || 2, k: "art163", txt: msg });
+    warNews(u, "⚑ " + msg, hit ? "ok" : "warn");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v163ArtT") + "·" + m.dst,
+      detail: msg + "（" + gt("v163ArtIntelT", { n: intelCard.intel }) + "）", win: null, a: 0, b: 0,
+      result: hit ? "art" : "artfail", src: m.src, dst: m.dst }); } catch (eA163) {}
+    save();
+    return { ok: 1, hit: hit, key: key, msg: msg };
+  }
+  /* 决战阶段应用谋略对敌军的持续效果（敌方战力削减 / 额外战损），在 march159Final159 里调用 */
+  function sup163ApplyFinal(u, m, res, ec) {
+    var sp = m && m.sup163;
+    if (!sp || !sp.buff) return;
+    var b = sp.buff;
+    /* 扰乱：决战我方伤害加成（降低敌方有效战力） */
+    if (b.enemyAtk > 0 && res && res.pR != null) res.pR = Math.round(res.pR * (1 + b.enemyAtk));
+    /* 疲兵：决战敌军额外折损 */
+    if (b.enemyLoss > 0 && ec && res) {
+      var extra = Math.max(1, Math.round((ec.troops || 0) * b.enemyLoss * 0.5));
+      ec.troops = Math.max(0, (ec.troops || 0) - extra);
+    }
   }
   /* ---------- 远征界面：阶段条 / 军情面板 / 战报 ---------- */
   function march159BarHTML(m) {
@@ -21806,8 +22074,106 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="rl"><span>' + gt("v159StationT") + "</span><b>" + esc(m.done && m.result === "win" ? m.dst : m.src) + "</b></div>" +
       bt + "</div>" +
       (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
-      '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
+      sup163PanelHTML(u, m) +
+    '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
       '<div style="text-align:center;margin-top:11px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
+  }
+
+  /* ================= V163：出征详情内的多种支援操作 UI ================= */
+  function sup163PanelHTML(u, m) {
+    if (!sup163Can(u, m)) return "";
+    var sp = sup163Of(u, m);
+    var c = ensureCity(u);
+    var intel = sup163IntelCards(u, m);
+    var pool = Math.max(0, Math.round(+(c.pool || 0)));
+    var mine = Math.max(0, Math.round(march159Troops(u, m)));
+    /* 可支援的驻守编队（未出征、有兵、非本队） */
+    var teams = [];
+    (c.teams || []).forEach(function (t, ti) {
+      if (!t || t.m159 || ti === m.ti) return;
+      var tp = 0;
+      TEAM_POS.forEach(function (p) {
+        var id = t.slots && t.slots[p.k]; if (!id) return;
+        var cd = (u.cards || []).filter(function (x) { return x.id === id; })[0];
+        if (cd) tp += Math.max(0, Math.round(+cd.sold || 0));
+      });
+      if (tp > 0) teams.push({ ti: ti, nm: t.nm || (gt("teamT") + " " + (ti + 1)), tp: tp });
+    });
+    var h = '<div class="s163">' +
+      '<div class="s163hd">🛠 ' + gt("v163SupT") + '<small>' + gt("v163SupHintT") + "</small></div>";
+    /* ① 第二支队伍支援 */
+    h += '<div class="s163blk"><div class="s163t">🚩 ' + gt("v163ReinfT") + '</div>' +
+      '<div class="s163d">' + gt("v163ReinfHintT") + "</div>";
+    if (!teams.length) h += '<div class="s163none">' + gt("v163PickTeamNoneT") + "</div>";
+    teams.forEach(function (tm) {
+      var maxN = Math.max(0, Math.round(tm.tp * 0.5));
+      h += '<div class="s163team"><b>' + esc(tm.nm) + '</b><span>🪖 ' + fmt(tm.tp) + "</span>" +
+        '<button class="sgbtn sm" data-bat="sup-reinf-open" data-id="' + esc(m.id) + '" data-t="' + tm.ti +
+        '" data-max="' + maxN + '" style="margin-left:auto">' + gt("v163ReinfT") + " →</button></div>";
+    });
+    h += "</div>";
+    /* ② 兵力补充 */
+    var maxSupply = Math.min(pool, 200000);
+    h += '<div class="s163blk"><div class="s163t">🎖 ' + gt("v163SupplyT") + '</div>' +
+      '<div class="s163d">' + gt("v163SupplyHintT") + " · " + gt("v163PoolT") + " " + fmt(pool) + "</div>" +
+      (maxSupply > 0
+        ? '<div class="s163team"><span>🪖 ' + fmt(mine) + '</span><button class="sgbtn sm" data-bat="sup-supply-open" data-id="' + esc(m.id) +
+          '" data-max="' + maxSupply + '" style="margin-left:auto">' + gt("v163SupplyT") + " →</button></div>"
+        : '<div class="s163none">' + gt("v163PoolNoneT") + "</div>") +
+      "</div>";
+    /* ③ 智力谋略 */
+    h += '<div class="s163blk"><div class="s163t">🧠 ' + gt("v163ArtT") + '</div>' +
+      '<div class="s163d">' + gt("v163ArtHintT") + "</div>";
+    if (!intel.length) h += '<div class="s163none">' + gt("v163NoIntelT") + "</div>";
+    intel.forEach(function (x) {
+      var gname = x.g.name || "?";
+      var chips = V163_STRATAGEMS.map(function (df) {
+        var used = !!sp.used[df.k];
+        var artName = gt("v163Art" + df.k.charAt(0).toUpperCase() + df.k.slice(1) + "T");
+        return '<button class="sgbtn sm ghost"' + (used ? " disabled" : "") +
+          ' data-bat="sup-art" data-id="' + esc(m.id) + '" data-c="' + esc(x.cd.id) + '" data-k="' + df.k +
+          '" title="' + esc(gt("v163Art" + df.k.charAt(0).toUpperCase() + df.k.slice(1) + "D")) + '">' +
+          artName + (used ? " ✓" : "") + "</button>";
+      }).join("");
+      h += '<div class="s163intel"><b>' + esc(gname) + ' · ' + gt("v163ArtIntelT", { n: x.intel }) + "</b>" +
+        '<div class="s163chips">' + chips + "</div></div>";
+    });
+    h += "</div>";
+    /* 已下达支援摘要 */
+    var done = [];
+    (sp.reinf || []).forEach(function (r) { done.push(gt("v163ReinfLogT", { t: r.nm, n: fmt(r.n) })); });
+    if (sp.supply) done.push(gt("v163SupplyLogT", { n: fmt(sp.supply) }));
+    (sp.arts || []).forEach(function (k) { done.push(gt("v163Art" + k.charAt(0).toUpperCase() + k.slice(1) + "T")); });
+    if (done.length) h += '<div class="s163done">✔ ' + gt("v163SupDoneT") + "：" + esc(done.join("；")) + "</div>";
+    h += "<style>" +
+      ".s163{border:1px solid rgba(201,164,92,.4);border-radius:10px;background:rgba(201,164,92,.06);padding:8px 9px;margin:8px 0}" +
+      ".s163 .s163hd{font-size:12px;color:#e8c988;display:flex;flex-direction:column;gap:2px;margin-bottom:5px}" +
+      ".s163 .s163hd small{font-size:10px;color:var(--ink-3,#8b93a3);font-weight:400}" +
+      ".s163 .s163blk{border-top:1px dashed rgba(201,164,92,.25);padding-top:5px;margin-top:5px}" +
+      ".s163 .s163t{font-size:11.5px;color:#e8dfc8}.s163 .s163d{font-size:10px;color:var(--ink-3,#8b93a3);margin:2px 0}" +
+      ".s163 .s163none{font-size:10px;color:#c9a45c;opacity:.7;padding:2px 0}" +
+      ".s163 .s163team{display:flex;align-items:center;gap:7px;font-size:11px;color:#c8d0dc;padding:3px 0}" +
+      ".s163 .s163team b{color:#e8dfc8}.s163 .s163team span{color:#a9b2c0}" +
+      ".s163 .s163intel{padding:3px 0}.s163 .s163intel b{font-size:10.5px;color:#d8c89c}" +
+      ".s163 .s163chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}" +
+      ".s163 .s163chips .sgbtn{font-size:10px;padding:2px 7px}" +
+      ".s163 .s163done{font-size:10.5px;color:#8fd694;margin-top:6px;line-height:1.5}" +
+      "</style></div>";
+    return h;
+  }
+  /* 抽调兵力二次确认弹窗 */
+  function sup163OpenDraw(id, ti, maxN, isSupply) {
+    var u = me(); if (!u) return;
+    var m = march159ById(u, id); if (!m) return;
+    maxN = Math.max(1, Math.round(+maxN || 0));
+    var title = isSupply ? gt("v163SupplyT") : gt("v163ReinfT");
+    modal("<h3>" + title + " · " + esc(march159Name(u, m)) + "</h3>" +
+      '<div class="sg-note" style="margin:8px 0">' + (isSupply ? gt("v163SupplyHintT") : gt("v163ReinfHintT")) + " · " + gt("v163TakeT") + " ≤ " + fmt(maxN) + "</div>" +
+      '<div style="display:flex;gap:8px;align-items:center"><input id="sup163N" class="sginp" type="number" min="1" max="' + maxN + '" value="' + maxN + '" style="flex:1">' +
+      '<button class="sgbtn sm ghost" data-bat="sup-max" data-max="' + maxN + '">MAX</button></div>' +
+      '<div style="text-align:center;margin-top:12px;display:flex;gap:8px;justify-content:center">' +
+      '<button class="sgbtn ghost" data-sgact="close">' + gt("v163CancelT") + "</button>" +
+      '<button class="sgbtn" data-bat="sup-confirm" data-id="' + esc(id) + '" data-ti="' + (ti == null ? "" : ti) + '" data-s="' + (isSupply ? 1 : 0) + '">' + (isSupply ? gt("v163DoSupplyT") : gt("v163DoReinfT")) + "</button></div>", "narrow");
   }
   /* 出征：选择目标（我方城 = 调防 / 敌城 = 攻打） */
   function march159Open159(ti) {
@@ -25591,6 +25957,39 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
+      /* ---------- V163：远征僵持阶段多种支援 ---------- */
+      case "sup-reinf-open": sup163OpenDraw(t.getAttribute("data-id"), parseInt(t.getAttribute("data-ti"), 10) || 0, parseInt(t.getAttribute("data-max"), 10) || 0, false); return;
+      case "sup-supply-open": sup163OpenDraw(t.getAttribute("data-id"), null, parseInt(t.getAttribute("data-max"), 10) || 0, true); return;
+      case "sup-max": {
+        var inpMax163 = document.getElementById("sup163N");
+        if (inpMax163) inpMax163.value = t.getAttribute("data-max") || "0";
+        return;
+      }
+      case "sup-confirm": {
+        var uSC163 = me(), idSC163 = t.getAttribute("data-id"), isSupSC163 = t.getAttribute("data-s") === "1";
+        var inpSC163 = document.getElementById("sup163N");
+        var amtSC163 = inpSC163 ? Math.max(1, Math.round(+inpSC163.value || 0)) : 0;
+        var rSC163 = isSupSC163 ? sup163Supply(uSC163, idSC163, amtSC163)
+                                : sup163Reinforce(uSC163, idSC163, parseInt(t.getAttribute("data-ti"), 10) || 0, amtSC163);
+        if (rSC163 && rSC163.err) toast(rSC163.err, "err");
+        else {
+          toast(gt("v163SupDoneT") + " +" + fmt(rSC163 && rSC163.n ? rSC163.n : amtSC163), "ok");
+          closeModal();
+          try { march159ReportOpen159(idSC163); } catch (eReopen163) {}
+          try { refreshBattle(); } catch (eRef163) {}
+        }
+        return;
+      }
+      case "sup-art": {
+        var uA163 = me(), rA163 = sup163Art(uA163, t.getAttribute("data-id"), t.getAttribute("data-c"), t.getAttribute("data-k"));
+        if (rA163 && rA163.err) toast(rA163.err, "err");
+        else {
+          toast(rA163 && rA163.msg ? rA163.msg : gt("v163SupDoneT"), rA163 && rA163.hit ? "ok" : "warn");
+          try { march159ReportOpen159(t.getAttribute("data-id")); } catch (eReopen163b) {}
+          try { refreshBattle(); } catch (eRef163b) {}
+        }
+        return;
+      }
       case "self-name": selfNameOpen156(); return;   /* V156：我方势力命名弹窗 */
       case "self-name-go": {
         var elNm156 = document.getElementById("sgSelfNm156");
