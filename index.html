@@ -14569,7 +14569,13 @@ var BOTS = [
       V164_WX: function () { return V164_WX; }, V164_ARCHER_ATK: function () { return V164_ARCHER_ATK; },
       V164_ARCHER_DEF: function () { return V164_ARCHER_DEF; }, V164_TAG: function () { return V164_TAG; },
       warDefenderUnits: warDefenderUnits, armEdge: armEdge, warArmOf: warArmOf,   /* V164：弓箭兵守城诊断 */
-    };  /* V164_C_INJECTED */
+      /* V165：整队协战调试句柄 */
+      v165CoverLoss: v165CoverLoss, march165Cards: march165Cards, march165Troops: march165Troops,
+      sup165Joined: sup165Joined, sup165Join: sup165Join, sup165JoinOpen: sup165JoinOpen,
+      march165StationAlly: march165StationAlly, march165ReturnAlly: march165ReturnAlly,
+      V165_TAG: function () { return V165_TAG; },
+      march159Cards: march159Cards,   /* V165：诊断协同决战 A 军构造 */
+    };  /* V164_C_INJECTED V165_C_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -21319,6 +21325,46 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V165：整队协战 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v165SupT: "整队协战", v165SupHintT: "选择一支驻守编队整队开拔，与我军协同决战。胜则两队同驻攻下的城，败则互相掩护撤退（战损 -30%）。",
+        v165JoinT: "整队协战", v165JoinHintT: "该编队将整队离开当前城参与决战，原城编队位清空；决战前可整队开拔。",
+        v165DoJoinT: "确认协战", v165AlreadyT: "本场已有协战编队，不可重复开拔。",
+        v165JoinedT: "「{t}」整队协战（🪖 {n}）", v165JoinLogT: "「{t}」整队协战，携 {n} 兵力开拔",
+        v165CoverT: "互相掩护撤退", v165CoverHintT: "若决战失利，两队互相掩护撤退，兵力战损减免 30%，协战队归建源城。",
+        v165CoverLogT: "两军互相掩护撤退，战损减免 30%（主队 -{a} / 协战 -{b}）",
+        v165StationT: "两队驻守", v165SrcT: "源城", v165TroopsT: "协战兵力",
+        v165FinalAllyT: "「{t}」整队协同决战（🪖 {n}）", v165ReturnLogT: "「{t}」掩护撤退，退回「{c}」"
+      },
+      en: {
+        v165SupT: "Full Squad Support", v165SupHintT: "March out an entire garrison squad to fight alongside you. Win: both squads garrison the captured city; lose: cover each other's retreat (loss -30%).",
+        v165JoinT: "Full Squad Support", v165JoinHintT: "The whole squad leaves the current city for the decisive battle; its home slot is cleared. Available before the decisive battle.",
+        v165DoJoinT: "Confirm Support", v165AlreadyT: "A support squad has already joined this battle.",
+        v165JoinedT: "\"{t}\" joined in full (🪖 {n})", v165JoinLogT: "\"{t}\" marched out in full with {n} troops",
+        v165CoverT: "Mutual Cover Retreat", v165CoverHintT: "If the battle is lost, both squads cover each other's retreat, cutting troop losses by 30%; the support squad returns home.",
+        v165CoverLogT: "Both squads covered the retreat, losses cut 30% (main -{a} / support -{b})",
+        v165StationT: "Both Garrison", v165SrcT: "Origin", v165TroopsT: "Support Troops",
+        v165FinalAllyT: "\"{t}\" fights alongside in full (🪖 {n})", v165ReturnLogT: "\"{t}\" covered the retreat, back to \"{c}\""
+      },
+      ja: {
+        v165SupT: "部隊全体の援軍", v165SupHintT: "駐屯部隊を完全出撃させ共同決戦。勝てば両部隊が攻略城に駐屯、敗れれば互いに撤退を援護（損害 -30%）。",
+        v165JoinT: "部隊全体の援軍", v165JoinHintT: "部隊全体が現在の城を出て決戦に参加、元の編隊枠は空になる。決戦前のみ可能。",
+        v165DoJoinT: "援軍を確定", v165AlreadyT: "本戦にはすでに援軍部隊が参加済み。",
+        v165JoinedT: "「{t}」が完全出撃（🪖 {n}）", v165JoinLogT: "「{t}」が {n} 兵で完全出撃",
+        v165CoverT: "相互援護撤退", v165CoverHintT: "決戦に敗れた場合、両部隊が互いを援護し撤退、兵力損害を30%軽減。援軍部隊は元の城へ帰還。",
+        v165CoverLogT: "両部隊が撤退を援護、損害30%軽減（本隊 -{a} / 援軍 -{b}）",
+        v165StationT: "両部隊駐屯", v165SrcT: "出元", v165TroopsT: "援軍兵力",
+        v165FinalAllyT: "「{t}」が完全に共同決戦（🪖 {n}）", v165ReturnLogT: "「{t}」が撤退を援護し「{c}」へ帰還"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   var V163_TAG_SUP = "V163_SUPPORT";   /* V163_C_INJECTED */
   var V159_TAG = "V159_MARCH";
   var V159_STAGE_KEYS = ["v159MarchT", "v159StandT", "v159AssaultT", "v159FinalT"];
@@ -21672,8 +21718,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       march159Return159(u, m);
       return;
     }
-    var ctx = { form: m.f || "yulin", mates: cards };
-    var A = cards.map(function (cd) { try { return unitOf(cd, "A", ctx); } catch (eU) { return null; } }).filter(Boolean);
+    /* V165：整队协战——协战队卡牌并入 A 军，两队协同决战 */
+    var ally165 = sup165Joined(m) ? m.ally165 : null;
+    var allyCards165 = ally165 ? march165Cards(u, m) : [];
+    var fightCards165 = cards.concat(allyCards165);
+    var ctx = { form: m.f || "yulin", mates: fightCards165 };
+    var A = fightCards165.map(function (cd) { try { return unitOf(cd, "A", ctx); } catch (eU) { return null; } }).filter(Boolean);
+    if (ally165 && allyCards165.length) {
+      var _allyTp165 = allyCards165.reduce(function (s2, cd) { return s2 + Math.max(0, Math.round(+cd.sold || 0)); }, 0);
+      m.logs.unshift({ s: 4, k: "allyfinal165", txt: gt("v165FinalAllyT", { t: ally165.nm, n: fmt(_allyTp165) }) });
+    }
+    /* V165_CARDSPLIT：主队卡 ID 集合（用于分账战损） */
+    var mainCardIds165 = {};
+    cards.forEach(function (cd) { mainCardIds165[cd.id] = 1; });
     var B = [];
     try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
     /* V164：极寒削弱我方攻势——决战前攻击与士气打折（弓箭兵守军强化已在 warDefenderUnits 中生效） */
@@ -21687,16 +21744,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     }
     var res = B.length ? simulate(A, B, null) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
     try { sup163ApplyFinal(u, m, res, ec); } catch (eApply163) {}   /* V163：谋略持续效果作用于决战 */
-    var lossA = 0;
+    /* V165：决战战损回填——主队与协战队卡牌同样回填，分账统计 */
+    var lossA = 0, lossAlly165 = 0;
     A.forEach(function (un) {
       var cd = (u.cards || []).filter(function (x) { return x.id === un.cid; })[0];
       if (!cd) return;
       var left = Math.max(0, Math.round(un.troop || 0));
       var prev = Math.max(0, Math.round(+cd.sold || 0));
-      if (prev > left) lossA += prev - left;
+      if (prev > left) {
+        if (mainCardIds165[cd.id]) lossA += prev - left;
+        else lossAlly165 += prev - left;
+      }
       cd.sold = left;
     });
     m.lossA = (m.lossA || 0) + lossA;
+    if (ally165) ally165.lossA = lossAlly165;
     var foeTot = B.reduce(function (s, b) { return s + (b.troopMax || 0); }, 0);
     var foeLeft = Math.max(0, Math.round(res.eR || 0));
     m.battle = { rounds: res.rounds || 0, win: !!res.win, lossA: lossA, foeTot: foeTot, foeLeft: foeLeft, pR: Math.round(res.pR || 0), pM: Math.round(res.pM || 0) };
@@ -21718,6 +21780,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         /* 极小概率：新占城无空位（旧档脏数据）→ 编队退回原城 */
         try { march159Station159(u, mainCityOf(u), m) || march159Return159(u, m); } catch (eSt159) {}
       }
+      /* V165：胜——协战队同驻攻下的城 */
+      if (ally165) {
+        var _allySt165 = false;
+        try { _allySt165 = march165StationAlly(u, m.dst, m); } catch (eStAlly165) {}
+        ally165.stationed = _allySt165 ? m.dst : "";
+      }
       march159ClearSrc159(u, m);
       try {
         var _wl162 = (m.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
@@ -21737,6 +21805,45 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ec.morale = Math.min(100, (ec.morale || 60) + 6);
       ec.prof = Math.min(99, (ec.prof || 50) + 1);
       m.done = true; m.result = "lose";
+      /* V165：败——互相掩护撤退：主队/协战队战损减免 30%，协战队归建源城 */
+      var _coverLog165 = "";
+      if (ally165) {
+        ally165.cover = true;
+        var _cutMain165 = v165CoverLoss(lossA), _cutAlly165 = v165CoverLoss(lossAlly165);
+        /* 把减免的战损加回卡牌（sold 之前已按全额扣，现回补 30%）：
+           回补额 = 该队减免额，按各卡当前剩余兵力占比分摊，余数给最后一张 */
+        var _backMain165 = Math.max(0, lossA - _cutMain165), _backAlly165 = Math.max(0, lossAlly165 - _cutAlly165);
+        (function backToCards165(list, totalLoss, backN) {
+          if (!totalLoss || !backN) return;
+          var tp = 0;
+          list.forEach(function (cd) { tp += Math.max(0, Math.round(+cd.sold || 0)); });
+          var left = backN;
+          list.forEach(function (cd, i) {
+            var cur = Math.max(0, Math.round(+cd.sold || 0));
+            var add = (i === list.length - 1) ? left : Math.round(backN * cur / (tp || 1));
+            add = Math.max(0, Math.min(add, left));
+            cd.sold = cur + add; left -= add;
+          });
+        })(cards, lossA, _backMain165);
+        (function backToCardsAlly165(list, backN) {
+          if (!backN) return;
+          var tp = 0;
+          list.forEach(function (cd) { tp += Math.max(0, Math.round(+cd.sold || 0)); });
+          var left = backN;
+          list.forEach(function (cd, i) {
+            var cur = Math.max(0, Math.round(+cd.sold || 0));
+            var add = (i === list.length - 1) ? left : Math.round(backN * cur / (tp || 1));
+            add = Math.max(0, Math.min(add, left));
+            cd.sold = cur + add; left -= add;
+          });
+        })(allyCards165, _backAlly165);
+        m.lossA = Math.max(0, (m.lossA || 0) - _backMain165);
+        ally165.lossA = Math.max(0, (ally165.lossA || 0) - _backAlly165);
+        try { march165ReturnAlly(u, m, false); } catch (eRetAlly165) {}
+        _coverLog165 = gt("v165CoverLogT", { a: fmt(_cutMain165), b: fmt(_cutAlly165) });
+        m.logs.unshift({ s: 4, k: "cover165", txt: _coverLog165 });
+        warNews(u, "🛡 " + gt("v165CoverT") + "：" + _coverLog165, "warn");
+      }
       march159Return159(u, m);
       try {
         var _ll162 = (m.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
@@ -22019,6 +22126,144 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<button class="sgbtn ghost" data-sgact="close">' + gt("v163CancelT") + "</button>" +
       '<button class="sgbtn" data-bat="sup-grain" data-id="' + esc(id) + '"' + (rice < cost ? " disabled" : "") + ">" + gt("v164DoGrainT") + "</button></div>", "narrow");
   }
+  /* ================= V165：整队协战（第二支部队独立参战）数据层 =================
+     与 V163「抽调部分兵力」不同：协战队整队离开原城、原城编队位清空，
+     决战中两队卡牌合并进 A 军协同作战；胜则两队分别驻守攻下的城，
+     败则互相掩护撤退（战损 -30%），协战队归建源城。
+     数据落 m.ally165 = { ti,src,nm,f,sz,slots,leadId,gm,joined,troops0,lossA,cover,stationed }。 */
+  var V165_TAG = "V165_ALLY_SQUAD";   /* V165_B_INJECTED */
+  /* 互相掩护撤退：战损减免 30%（只保留 70% 损失） */
+  function v165CoverLoss(cut) { return Math.round(Math.max(0, cut) * 0.7); }
+  /* 协战队卡牌（按 slots 取全局卡牌） */
+  function march165Cards(u, m) {
+    var a = m && m.ally165, out = [];
+    if (!a || !a.slots) return out;
+    TEAM_POS.forEach(function (p) {
+      var id = a.slots[p.k]; if (!id) return;
+      var cd = (u.cards || []).filter(function (x) { return x.id === id; })[0];
+      if (cd) out.push(cd);
+    });
+    return out;
+  }
+  function march165Troops(u, m) {
+    var n = 0;
+    march165Cards(u, m).forEach(function (cd) { n += Math.max(0, Math.round(+cd.sold || 0)); });
+    return n;
+  }
+  /* 已协战？ */
+  function sup165Joined(m) { return !!(m && m.ally165 && m.ally165.joined); }
+  /* 执行整队协战：源队整队开拔，原城编队位清空 */
+  function sup165Join(u, id, ti) {
+    u = u || me();
+    var m = march159ById(u, id);
+    if (!sup163Can(u, m)) return { err: gt("v163SupErrStageT") };
+    if (sup165Joined(m)) return { err: gt("v165AlreadyT") };
+    var c = ensureCity(u), t = (c.teams || [])[ti];
+    if (!t || t.m159 || ti === m.ti) return { err: gt("v163PickTeamNoneT") };
+    var cards = [], slots = {}, tp = 0;
+    TEAM_POS.forEach(function (p) {
+      var cid = t.slots && t.slots[p.k];
+      slots[p.k] = cid || null;
+      if (!cid) return;
+      var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+      if (cd && (Math.max(0, Math.round(+cd.sold || 0)) > 0)) cards.push(cd);
+    });
+    if (!cards.length) return { err: gt("v163PickTeamNoneT") };
+    cards.forEach(function (cd) { tp += Math.max(0, Math.round(+cd.sold || 0)); });
+    var nm = t.nm || (gt("teamT") + " " + (ti + 1));
+    m.ally165 = {
+      ti: ti, src: u.bat.cur, nm: nm, f: t.f || "yulin", sz: teamSizeOf(t),
+      slots: slots, leadId: t.slots.center || (cards[0] && cards[0].id),
+      gm: gMonth(u), joined: true, troops0: tp, lossA: 0, cover: false, stationed: ""
+    };
+    /* 原城编队位清空（整队开拔） */
+    TEAM_POS.forEach(function (p) { t.slots[p.k] = null; });
+    t.nm = "";
+    try { delete t.m159; } catch (e) { t.m159 = undefined; }
+    var msg = gt("v165JoinLogT", { t: nm, n: fmt(tp) });
+    m.logs.unshift({ s: m.stage || 2, k: "ally165", txt: msg });
+    warNews(u, "🚩 " + msg, "ok");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v165SupT") + "·" + m.dst,
+      detail: msg + "（" + gt("v165SrcT") + " " + u.bat.cur + "）", win: null, a: tp, b: 0,
+      result: "allyjoin", src: m.src, dst: m.dst }); } catch (eJ165) {}
+    save();
+    return { ok: 1, n: tp, nm: nm };
+  }
+  /* 协战队入驻攻下的城（占另一个空编队位，迁户口） */
+  function march165StationAlly(u, dst, m) {
+    var a = m && m.ally165; if (!a) return false;
+    var dc = cityObjOf(u, dst); if (!dc) return false;
+    dc.teams = dc.teams || [];
+    var team = { n: 1, nm: a.nm || "", size: a.sz || 5, f: a.f || "yulin", slots: {} };
+    TEAM_POS.forEach(function (p) { team.slots[p.k] = (a.slots && a.slots[p.k]) || null; });
+    var slot = -1;
+    for (var i = 0; i < dc.teams.length; i++) {
+      var tt = dc.teams[i] || {};
+      var used = TEAM_POS.some(function (p) { return !!(tt.slots && tt.slots[p.k]); });
+      if (!used) { slot = i; break; }
+    }
+    if (slot < 0) { if (dc.teams.length < 5) slot = dc.teams.length; else return false; }
+    dc.teams[slot] = team;
+    var ids = TEAM_POS.map(function (p) { return team.slots[p.k]; }).filter(Boolean);
+    cityNamesOf(u).forEach(function (nm2) {
+      var oc = cityObjOf(u, nm2); if (!oc) return;
+      oc.roster = (oc.roster || []).filter(function (id) { return ids.indexOf(id) < 0; });
+    });
+    ids.forEach(function (id) { if ((dc.roster || []).indexOf(id) < 0) dc.roster.push(id); });
+    return true;
+  }
+  /* 协战队归建：败退时退回源城编队位；源城已满/失守则并入预备役 */
+  function march165ReturnAlly(u, m, win) {
+    var a = m && m.ally165; if (!a) return false;
+    var cards = march165Cards(u, m), back = 0;
+    var sc = cityObjOf(u, a.src);
+    if (sc) {
+      sc.teams = sc.teams || [];
+      var slot = -1;
+      for (var i = 0; i < sc.teams.length; i++) {
+        var tt = sc.teams[i] || {};
+        var used = TEAM_POS.some(function (p) { return !!(tt.slots && tt.slots[p.k]); });
+        if (!used) { slot = i; break; }
+      }
+      if (slot >= 0) {
+        var t = { n: 1, nm: a.nm || "", size: a.sz || 5, f: a.f || "yulin", slots: {} };
+        TEAM_POS.forEach(function (p) { t.slots[p.k] = (a.slots && a.slots[p.k]) || null; });
+        sc.teams[slot] = t;
+        return true;
+      }
+      cards.forEach(function (cd) { back += Math.max(0, Math.round(+cd.sold || 0)); cd.sold = 0; });
+      sc.pool = (sc.pool || 0) + back;
+      return true;
+    }
+    var main = mainCityOf(u), mc = cityObjOf(u, main);
+    cards.forEach(function (cd) { back += Math.max(0, Math.round(+cd.sold || 0)); cd.sold = 0; });
+    if (mc) mc.pool = (mc.pool || 0) + back;
+    return false;
+  }
+  /* 整队协战二次确认弹窗 */
+  function sup165JoinOpen(id, ti) {
+    var u = me(); if (!u) return;
+    var m = march159ById(u, id); if (!m) return;
+    var c = ensureCity(u), t = (c.teams || [])[ti]; if (!t) return;
+    var cards = [], tp = 0, names = [];
+    TEAM_POS.forEach(function (p) {
+      var cid = t.slots && t.slots[p.k]; if (!cid) return;
+      var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+      if (cd) {
+        var g = gById(cd.gid) || {};
+        tp += Math.max(0, Math.round(+cd.sold || 0));
+        names.push(esc(g.name || "?") + " 🪖" + fmt(cd.sold || 0));
+      }
+    });
+    var nm = t.nm || (gt("teamT") + " " + (ti + 1));
+    modal("<h3>🚩 " + gt("v165JoinT") + " · " + esc(nm) + "</h3>" +
+      '<div class="sg-note" style="margin:8px 0">' + gt("v165JoinHintT") + "</div>" +
+      '<div class="sg-note" style="margin:8px 0">' + gt("v165TroopsT") + " 🪖 " + fmt(tp) + " · " + names.join("、") + "</div>" +
+      '<div class="sg-note" style="margin:8px 0;color:#e0a86a">' + gt("v165CoverHintT") + "</div>" +
+      '<div style="text-align:center;margin-top:12px;display:flex;gap:8px;justify-content:center">' +
+      '<button class="sgbtn ghost" data-sgact="close">' + gt("v163CancelT") + "</button>" +
+      '<button class="sgbtn" data-bat="sup-ally-confirm" data-id="' + esc(id) + '" data-t="' + ti + '">' + gt("v165DoJoinT") + "</button></div>", "narrow");
+  }
   /* ---------- 远征界面：阶段条 / 军情面板 / 战报 ---------- */
   function march159BarHTML(m) {
     var st = m.done ? 4 : (m.stage || 0);
@@ -22281,7 +22526,22 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     });
     var h = '<div class="s163">' +
       '<div class="s163hd">🛠 ' + gt("v163SupT") + '<small>' + gt("v163SupHintT") + "</small></div>";
-    /* ① 第二支队伍支援 */
+    /* V165① 整队协战（整支编队独立参战，胜同驻、败掩护撤退） */
+    h += '<div class="s163blk" style="border-color:rgba(224,160,90,.5)"><div class="s163t" style="color:#f0b97a">🛡 ' + gt("v165SupT") + '</div>' +
+      '<div class="s163d">' + gt("v165SupHintT") + "</div>";
+    if (sup165Joined(m)) {
+      var _al165 = m.ally165;
+      h += '<div class="s163done">✔ ' + esc(gt("v165JoinedT", { t: _al165.nm || "", n: fmt(_al165.troops0 || 0) })) + "</div>";
+    } else {
+      if (!teams.length) h += '<div class="s163none">' + gt("v163PickTeamNoneT") + "</div>";
+      teams.forEach(function (tm) {
+        h += '<div class="s163team"><b>' + esc(tm.nm) + '</b><span>🪖 ' + fmt(tm.tp) + "</span>" +
+          '<button class="sgbtn sm" data-bat="sup-ally-open" data-id="' + esc(m.id) + '" data-t="' + tm.ti +
+          '" style="margin-left:auto">' + gt("v165JoinT") + " →</button></div>";
+      });
+    }
+    h += "</div>";
+    /* ① 第二支队伍支援（抽调兵力，保留） */
     h += '<div class="s163blk"><div class="s163t">🚩 ' + gt("v163ReinfT") + '</div>' +
       '<div class="s163d">' + gt("v163ReinfHintT") + "</div>";
     if (!teams.length) h += '<div class="s163none">' + gt("v163PickTeamNoneT") + "</div>";
@@ -22330,6 +22590,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     }
     /* 已下达支援摘要 */
     var done = [];
+    if (sup165Joined(m)) done.push(gt("v165JoinedT", { t: m.ally165.nm || "", n: fmt(m.ally165.troops0 || 0) }));
     (sp.reinf || []).forEach(function (r) { done.push(gt("v163ReinfLogT", { t: r.nm, n: fmt(r.n) })); });
     if (sp.supply) done.push(gt("v163SupplyLogT", { n: fmt(sp.supply) }));
     if (sp.grain) done.push(gt("v164GrainDoneT") + " ×" + sp.grain);
@@ -26191,6 +26452,20 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
           toast(rA163 && rA163.msg ? rA163.msg : gt("v163SupDoneT"), rA163 && rA163.hit ? "ok" : "warn");
           try { march159ReportOpen159(t.getAttribute("data-id")); } catch (eReopen163b) {}
           try { refreshBattle(); } catch (eRef163b) {}
+        }
+        return;
+      }
+      /* ---------- V165：整队协战 ---------- */
+      case "sup-ally-open": sup165JoinOpen(t.getAttribute("data-id"), parseInt(t.getAttribute("data-t"), 10) || 0); return;
+      case "sup-ally-confirm": {
+        var uCA165 = me(), idCA165 = t.getAttribute("data-id"), tiCA165 = parseInt(t.getAttribute("data-t"), 10) || 0;
+        var rCA165 = sup165Join(uCA165, idCA165, tiCA165);
+        if (rCA165 && rCA165.err) toast(rCA165.err, "err");
+        else {
+          toast(gt("v165SupT") + " ✔ " + fmt(rCA165 && rCA165.n ? rCA165.n : 0), "ok");
+          closeModal();
+          try { march159ReportOpen159(idCA165); } catch (eReopen165) {}
+          try { refreshBattle(); } catch (eRef165) {}
         }
         return;
       }
