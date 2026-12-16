@@ -14193,6 +14193,7 @@ var BOTS = [
     if (keep.lv != null) keep.lv = 1;
     /* ② 只留一城 */
     b.march159 = [];                                  /* V159：旧周目的远征军随周目结束解散 */
+    b.trans169 = [];                                  /* V169：旧周目的商栈运输队一并清空 */
     b.city = keep; b.cities = {}; b.owned = [main]; b.cur = main; b.spawn = main;
     /* ③ 日历回到 184 年 1 月 */
     b.gmV = 2; b.gmBase = 0; b.gmT0 = Date.now();
@@ -14248,6 +14249,8 @@ var BOTS = [
       try { warMonthly(u, gm); } catch (eW79) {}
       /* V159：编队远征月度推进（行军 → 僵持 → 攻坚 → 决战） */
       try { march159Monthly(u, gm); } catch (eM159) {}
+      /* V169：商栈跨城运输（1 个月送达：物资入库，押运预备役返回或留驻） */
+      try { v169Monthly(u, gm); } catch (eV169) {}
       /* V122：秋季贼寇月度掠粮（8-10 月，被剿灭即止） */
       try { mobRaidMonthly(u, gm); } catch (eM122) {}
       /* V134：NPC 势力联军攻城（月度判定 + 到期强攻） */
@@ -14648,8 +14651,15 @@ var BOTS = [
       /* V168：全景舆图（三国志9格局复刻）调试句柄 */
       PANO168_TAG: function () { return PANO168_TAG; }, PANO168_POS: function () { return PANO168_POS; },
       PANO168_SRC_LEN: function () { return PANO168_SRC.length; }, PANO168_LBL_DN: function () { return PANO168_LBL_DN; },
-      pano168CitiesHTML: function (uu) { return pano168Cities(uu || me()); }, pano168Size: function () { return [PANO168_W, PANO168_H]; }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED */
+      pano168CitiesHTML: function (uu) { return pano168Cities(uu || me()); }, pano168Size: function () { return [PANO168_W, PANO168_H]; },
+      /* V169：商栈跨城资源运输调试句柄 */
+      V169_TAG: function () { return V169_TAG; }, V169_MONTHS: function () { return V169_MONTHS; },
+      V169_RES_PER_SOLDIER: function () { return V169_RES_PER_SOLDIER; },
+      v169EscortNeed: v169EscortNeed, v169Total: v169Total, v169List: function (uu) { return v169List(uu || me()); },
+      v169Transport: v169Transport, v169Monthly: v169Monthly, v169PanelHTML: function (uu) { return v169PanelHTML(uu || me()); },
+      v169ListHTML: function (uu) { return v169ListHTML(uu || me()); }, v169Preview: v169Preview, v169SyncDst: v169SyncDst,
+      transportRes: transportRes, transportOpen: transportOpen, tickMonth: tickMonth, v169CityObj: v169CityObj
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -17882,12 +17892,13 @@ var BOTS = [
       (netRows ? '<div class="sg-note" style="margin-bottom:6px;line-height:1.9">⚖ ' + esc(gt("resBalT")) + "：" + netRows + "</div>" : "") +
       (k === "camp" ? campExtraHTML(u) : "") +
       (k === "market" && lv > 0 ? mktTradeHTML(u) : "") +
+      (k === "market2" ? (lv > 0 ? v169PanelHTML(u) : '<div class="sg-note" style="margin-bottom:8px">' + gt("v169NeedBldT") + "</div>") : "") +
       '<div class="sg-rankline"><span>' + (max ? gt("bldMax") : costTxt) + '</span><span class="sp"></span>' +
       '<button class="sgbtn sm primary" data-bat="build-up" data-k="' + k + '"' + (can ? "" : " disabled") + ">" + (max ? gt("bldMax") : (lv <= 0 ? gt("bldNew") : gt("bldOptT"))) + "</button>" +
       (k === "recruit" && lv > 0 ? '<button class="sgbtn sm ghost" data-bat="recruit-go">' + gt("recruitGo") + "</button>" : "") +
       '<button class="sgbtn sm ghost" data-bat="demolish" data-k="' + k + '">' + gt("demT") + "</button></div>" +
       '<div style="text-align:center;margin-top:12px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>",
-      k === "market" ? "wide" : "");   /* V114：集市页拉宽 430→560，双行卡片不再拥挤 */
+      (k === "market" || k === "market2") ? "wide" : "");   /* V114：集市页拉宽 430→560；V169：商栈页同样拉宽 */
   }
   /* V34：兵营（参考率土式营房）——显示编队与带兵加成 */
   function campExtraHTML(u) {
@@ -22389,6 +22400,288 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v167WayCapturedT: "道中で「{c}」を攻略、駐屯を残し進軍継続", v167WayRetreatT: "道中で敗北、全軍「{c}」へ撤退",
         v167ChangeDstT: "目標を「{c}」に変更", v167TermLongT: "遠路のため行軍を {n} か月延長",
         v167PickRouteHintT: "敵城＝攻撃；経路上の敵城は確認時に道中攻撃を選択可。遠いほど行軍が長い（3〜6か月）。"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  /* ================= V169：商栈 · 跨城资源运输 =================
+     ① 商栈（market2）面板内发起：出发城 / 目标城 / 五类资源数量 / 到达后押运部队去留；
+     ② 运输耗时 1 个月；按运量配比押运部队：每 100 单位资源需 1 名预备役士兵随队同行
+        （例：100 万粮食 = 1 万兵），押运兵从出发城预备役 pool 扣除；
+     ③ 次月 tickMonth → v169Monthly 送达：物资入目标城资源池；押运预备役按发车前选择
+        「返回出发城」或「留驻目标城」结算；目标城已失则物资折损、押运兵退回。 */
+  var V169_TAG = "V169_TRADE_CONVOY";   /* V169_A_INJECTED */
+  var V169_MONTHS = 1;
+  var V169_RES_PER_SOLDIER = 100;
+  var V169_RES = ["rice", "wood", "copper", "iron", "coin"];
+  function v169EscortNeed(total) {
+    total = Math.max(0, Math.round(+total || 0));
+    return total > 0 ? Math.max(1, Math.ceil(total / V169_RES_PER_SOLDIER)) : 0;
+  }
+  function v169Total(goods) {
+    var t = 0;
+    V169_RES.forEach(function (k) { t += Math.max(0, Math.round(+((goods || {})[k]) || 0)); });
+    return t;
+  }
+  function v169List(u) {
+    if (!u) return [];
+    ensureCity(u);
+    if (!Array.isArray(u.bat.trans169)) u.bat.trans169 = [];
+    return u.bat.trans169;
+  }
+  function v169CityObj(u, nm) { ensureCity(u); return cityObjOf(u, nm) || null; }
+  function v169DateTxt(gm) {
+    var d = gameDate(gm);
+    return gt("v169DateT", { y: d.y, m: d.mo });
+  }
+  function v169Transport(u, from, dst, amt, stay) {
+    u = u || me();
+    if (!u) return { ok: false, err: "nou" };
+    ensureCity(u);
+    if (from === dst) return { ok: false, err: "same" };
+    var owned = u.bat.owned || [];
+    if (owned.indexOf(from) < 0 || owned.indexOf(dst) < 0) return { ok: false, err: "city" };
+    var cs = v169CityObj(u, from), cd = v169CityObj(u, dst);
+    if (!cs || !cd) return { ok: false, err: "city" };
+    if (!cs.res) cs.res = { rice: 0, wood: 0, copper: 0, iron: 0, coin: 0 };
+    var goods = {}, total = 0, anyRaw = 0;
+    V169_RES.forEach(function (k) {
+      var v = Math.max(0, Math.round(+((amt || {})[k]) || 0));
+      if (v <= 0) return;
+      anyRaw += v;
+      var take = Math.min(v, Math.max(0, Math.round(+cs.res[k] || 0)));
+      if (take > 0) { goods[k] = take; total += take; }
+    });
+    if (total <= 0) return { ok: false, err: anyRaw > 0 ? "res" : "empty" };
+    var need = v169EscortNeed(total);
+    var pool = Math.max(0, Math.round(+cs.pool || 0));
+    if (pool < need) return { ok: false, err: "escort", need: need, pool: pool, total: total };
+    var gm0 = gMonth(u);
+    V169_RES.forEach(function (k) { if (goods[k]) cs.res[k] = Math.max(0, Math.round(+cs.res[k] || 0) - goods[k]); });
+    cs.pool = pool - need;
+    var rec = {
+      id: "tr" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
+      src: from, dst: dst, goods: goods, total: total, escort: need, stay: !!stay,
+      gm0: gm0, due: gm0 + V169_MONTHS, status: "moving", created: Date.now()
+    };
+    v169List(u).push(rec);
+    if (u.bat.cur === from) u.res = cs.res;
+    warNews(u, "🚚 " + gt("v169StartedT", { s: from, d: dst, n: fmt(total), e: fmt(need) }), "");
+    save();
+    try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e169p) {}
+    return { ok: true, rec: rec, need: need };
+  }
+  function v169Monthly(u, gm) {
+    ensureCity(u);
+    var list = v169List(u);
+    var owned = u.bat.owned || [];
+    var arrived = 0;
+    list.forEach(function (tr) {
+      if (!tr || tr.status !== "moving") return;
+      var due = (tr.due == null) ? ((tr.gm0 || 0) + V169_MONTHS) : tr.due;
+      if (gm < due) return;
+      var sc = v169CityObj(u, tr.src);
+      var dc = v169CityObj(u, tr.dst);
+      var esc = Math.max(0, Math.round(+tr.escort || 0));
+      var home = (sc && owned.indexOf(tr.src) >= 0) ? sc : v169CityObj(u, mainCityOf(u));
+      if (!dc || owned.indexOf(tr.dst) < 0) {
+        if (home) home.pool = Math.round(+home.pool || 0) + esc;
+        tr.status = "lost"; tr.doneGm = gm; tr.returned = esc;
+        warNews(u, "🚚 " + gt("v169LostT", { d: tr.dst, n: fmt(tr.total || 0) }), "warn");
+        arrived++;
+        return;
+      }
+      if (!dc.res) dc.res = { rice: 0, wood: 0, copper: 0, iron: 0, coin: 0 };
+      V169_RES.forEach(function (k) { if (tr.goods && tr.goods[k]) dc.res[k] = Math.round((+dc.res[k] || 0) + tr.goods[k]); });
+      if (tr.stay) {
+        dc.pool = Math.round(+dc.pool || 0) + esc;
+      } else if (home) {
+        home.pool = Math.round(+home.pool || 0) + esc;
+      }
+      tr.status = "done"; tr.doneGm = gm; tr.arrivedGm = gm;
+      warNews(u, "🚚 " + gt(tr.stay ? "v169ArriveStayT" : "v169ArriveBackT", { s: tr.src, d: tr.dst, n: fmt(tr.total || 0), e: fmt(esc) }), "good");
+      arrived++;
+    });
+    u.bat.trans169 = list.filter(function (tr) {
+      return !(tr && tr.status !== "moving" && tr.doneGm != null && gm - tr.doneGm > 6);
+    });
+    return arrived;
+  }
+  function v169ListHTML(u) {
+    ensureCity(u);
+    var list = v169List(u).slice().sort(function (a, b) {
+      var am = a.status === "moving" ? 0 : 1, bm = b.status === "moving" ? 0 : 1;
+      if (am !== bm) return am - bm;
+      return (b.created || 0) - (a.created || 0);
+    });
+    if (!list.length) return '<div class="sg-note" style="opacity:.72">' + gt("v169EmptyT") + "</div>";
+    return list.map(function (tr) {
+      var goodsTxt = Object.keys(tr.goods || {}).map(function (k) {
+        return resIcon(k) + fmt(tr.goods[k]);
+      }).join(" ");
+      var st;
+      if (tr.status === "moving") {
+        st = '<span style="color:#e8c988">⏳ ' + gt("v169MovingT", { d: v169DateTxt(tr.due == null ? (tr.gm0 || 0) + V169_MONTHS : tr.due) }) + "</span>" +
+          " · " + gt("v169EscortT", { e: fmt(tr.escort || 0) }) + " · " + gt(tr.stay ? "v169StayKeepT" : "v169StayBackT");
+      } else if (tr.status === "lost") {
+        st = '<span style="color:#e07f7f">✖ ' + gt("v169StatusLostT", { d: esc(tr.dst) }) + "</span>";
+      } else {
+        st = '<span style="color:#8fd694">✔ ' + gt(tr.stay ? "v169StatusStayT" : "v169StatusBackT", { d: esc(tr.dst) }) + "</span>";
+      }
+      return '<div class="sg-rankline" style="align-items:flex-start">' +
+        '<span class="i" style="background:#5b4a2f;color:#f5e6c4">🚚</span>' +
+        "<span><b>" + esc(tr.src) + "</b> → <b>" + esc(tr.dst) + "</b>　" + goodsTxt +
+        "<br><small style=\"color:var(--ink-3);line-height:1.7\">" + st + "</small></span></div>";
+    }).join("");
+  }
+  function v169Preview() {
+    var u = me(); if (!u) return;
+    ensureCity(u);
+    var fromEl = document.getElementById("sgV169From");
+    var src = fromEl ? fromEl.value : "";
+    var cs = src ? cityObjOf(u, src) : null;
+    var total = 0;
+    V169_RES.forEach(function (k) {
+      var el = document.getElementById("sgV169_" + k);
+      var v = el ? Math.max(0, Math.round(+el.value || 0)) : 0;
+      total += v;
+      var av = document.querySelector('[data-v169avail="' + k + '"]');
+      if (av) av.textContent = fmt(cs && cs.res ? Math.round(+cs.res[k] || 0) : 0);
+    });
+    var need = v169EscortNeed(total);
+    var pool = cs ? Math.max(0, Math.round(+cs.pool || 0)) : 0;
+    var hint = document.getElementById("sgV169Hint");
+    if (hint) hint.textContent = gt("v169HintT", { t: fmt(total), n: fmt(need), p: fmt(pool) });
+  }
+  function v169SyncDst() {
+    var u = me(); if (!u) return;
+    ensureCity(u);
+    var fromEl = document.getElementById("sgV169From"), toEl = document.getElementById("sgV169To");
+    if (!fromEl || !toEl) { v169Preview(); return; }
+    var owned = u.bat.owned || [];
+    var src = fromEl.value, cur = toEl.value;
+    var list = owned.filter(function (n) { return n !== src; });
+    var sel = list.indexOf(cur) >= 0 ? cur : (list[0] || "");
+    toEl.innerHTML = list.map(function (n) {
+      return '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + ">" + esc(n) + "</option>";
+    }).join("");
+    v169Preview();
+  }
+  function v169PanelHTML(u) {
+    ensureCity(u);
+    var owned = (u.bat.owned || []).slice();
+    var head = '<div class="sg-panel-hd" style="margin:12px 0 8px"><h3><i>·</i>🚚 ' + gt("v169SecT") + '</h3><span class="sp"></span><small style="color:var(--ink-3)">' + gt("v169TermT") + "</small></div>";
+    if (owned.length < 2) {
+      return head + '<div class="sg-note" style="margin-bottom:8px">' + gt("v169Need2T") + "</div>" + v169ListHTML(u);
+    }
+    var cur = u.bat.cur || owned[0] || "";
+    var src = owned.indexOf(cur) >= 0 ? cur : owned[0];
+    var dsts = owned.filter(function (n) { return n !== src; });
+    var dst = dsts[0] || "";
+    var opt = function (arr, sel) {
+      return arr.map(function (n) { return '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("");
+    };
+    var cs = v169CityObj(u, src);
+    var ic = { rice: "🌾", wood: "🪵", copper: "⛏", iron: "🔩", coin: "🪙" };
+    var resInputs = V169_RES.map(function (k) {
+      var av = cs && cs.res ? Math.round(+cs.res[k] || 0) : 0;
+      return '<label style="display:flex;flex-direction:column;gap:2px;font-size:11px;min-width:78px;flex:1">' +
+        '<span style="white-space:nowrap;font-weight:600">' + (ic[k] || "") + " " + esc(resName(k)) + "</span>" +
+        '<small style="color:var(--ink-3);white-space:nowrap;font-size:10px">' + gt("v169HaveT") + ' <b data-v169avail="' + k + '">' + fmt(av) + "</b></small>" +
+        '<input id="sgV169_' + k + '" data-v169r="' + k + '" type="number" min="0" step="1" value="0" inputmode="numeric" ' +
+        'style="width:100%;box-sizing:border-box;padding:5px 7px;border-radius:7px;border:1px solid var(--line-2,#3a4150);background:rgba(255,255,255,.05);color:inherit;font-size:13px;text-align:right;font-family:inherit"></label>';
+    }).join("");
+    var selStyle = "padding:5px 8px;border-radius:7px;border:1px solid var(--line-2,#3a4150);background:rgba(0,0,0,.25);color:inherit;font-size:12.5px;font-family:inherit";
+    var poolNow = cs ? Math.max(0, Math.round(+cs.pool || 0)) : 0;
+    return head +
+      '<div class="sg-note" style="margin-bottom:8px;line-height:1.85">' + gt("v169RuleT") + "</div>" +
+      '<div class="v169form sg-palrow" style="border:1px solid rgba(201,164,92,.32);border-radius:10px;padding:10px 12px;background:rgba(0,0,0,.38);margin-bottom:8px">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+      '<label style="display:flex;flex-direction:column;gap:3px;font-size:11.5px">' + gt("v169FromT") +
+      '<select id="sgV169From" style="' + selStyle + '">' + opt(owned, src) + "</select></label>" +
+      '<label style="display:flex;flex-direction:column;gap:3px;font-size:11.5px">' + gt("v169ToT") +
+      '<select id="sgV169To" style="' + selStyle + '">' + opt(dsts, dst) + "</select></label>" +
+      '<label style="display:flex;flex-direction:column;gap:3px;font-size:11.5px">' + gt("v169StayT") +
+      '<select id="sgV169Stay" style="' + selStyle + '">' +
+      '<option value="0">↩ ' + gt("v169StayBackT") + "</option>" +
+      '<option value="1">🏠 ' + gt("v169StayKeepT") + "</option></select></label></div>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:9px 0 6px">' + resInputs + "</div>" +
+      '<div class="sg-note" id="sgV169Hint" style="line-height:1.75;margin-bottom:8px">' +
+      gt("v169HintT", { t: "0", n: "0", p: fmt(poolNow) }) + "</div>" +
+      '<div style="text-align:center"><button class="sgbtn primary" data-bat="v169-go">' + gt("v169GoT") + "</button></div></div>" +
+      '<div class="sg-panel-hd" style="margin:10px 0 4px"><h3><i>·</i>📦 ' + gt("v169ListT") + "</h3></div>" +
+      '<div class="v169list">' + v169ListHTML(u) + "</div>";
+  }
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest(".v169form")) v169Preview();
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.id === "sgV169From") v169SyncDst();
+    else if (t.id === "sgV169To" || t.id === "sgV169Stay") v169Preview();
+  });
+  /* ================= V169：商栈跨城资源运输 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v169SecT: "跨城资源运输", v169TermT: "运输耗时 1 个月",
+        v169RuleT: "商栈可跨城调运粮草物资：运输耗时 1 个月；按运量配备押运部队——每 100 单位资源需 1 名预备役士兵随队同行（如 100 万粮食需 1 万预备役押运）；到达后押运部队可以返回出发城，也可以留在目标城驻守（发车前选择）。",
+        v169FromT: "出发城", v169ToT: "目标城", v169StayT: "到达后押运部队", v169StayBackT: "返回出发城", v169StayKeepT: "留驻目标城",
+        v169HaveT: "库存", v169GoT: "🚚 发车运输", v169ListT: "运输队", v169EmptyT: "暂无运输队",
+        v169HintT: "按当前输入：运量 {t}，需押运预备役 {n} 名（每 100 单位 1 名）；出发城现有预备役 {p} 名；运输耗时 1 个月。",
+        v169OkT: "运输队已出发：{s} → {d}，运量 {n}，押运预备役 {e} 名，1 个月后到达。",
+        v169StartedT: "运输队出发：{s} → {d}，运量 {n}，押运预备役 {e} 名，1 个月后到达。",
+        v169ErrSameT: "出发城与目标城不能相同", v169ErrEmptyT: "请填写要运输的物资数量", v169ErrResT: "出发城资源不足",
+        v169ErrEscortT: "预备役不足：需 {n} 名押运，出发城仅有 {p} 名", v169ErrCityT: "城池无效",
+        v169Need2T: "至少拥有两座城池后才能跨城运输。", v169NeedBldT: "建成「商栈」后，可在此跨城运输资源（预备役押运，1 个月送达）。",
+        v169MovingT: "运输中 · 预计 {d} 到达", v169EscortT: "押运 {e} 预备役",
+        v169ArriveStayT: "运输队抵达「{d}」：{s} 运来 {n} 物资，押运预备役 {e} 名留驻此城。",
+        v169ArriveBackT: "运输队抵达「{d}」：{s} 运来 {n} 物资，押运预备役 {e} 名返回「{s}」。",
+        v169LostT: "目标城「{d}」已失，运往该城的 {n} 物资尽失，押运兵退回。",
+        v169StatusStayT: "已送达「{d}」· 押运留驻", v169StatusBackT: "已送达「{d}」· 押运返回", v169StatusLostT: "目标「{d}」已失 · 物资折损",
+        v169DateT: "{y}年{m}月"
+      },
+      en: {
+        v169SecT: "Cross-city Resource Transport", v169TermT: "Transit: 1 month",
+        v169RuleT: "The Trade House moves grain and materials between your cities: transit takes 1 month; escort troops are sized to the cargo — 1 reserve soldier per 100 units (e.g. 1,000,000 grain needs 10,000 reserve troops) — and travel with the convoy. On arrival the escort may return to the origin city or stay garrisoned in the destination (choose before dispatch).",
+        v169FromT: "From", v169ToT: "To", v169StayT: "Escort on arrival", v169StayBackT: "Return to origin", v169StayKeepT: "Stay in destination",
+        v169HaveT: "Stock", v169GoT: "🚚 Dispatch convoy", v169ListT: "Convoys", v169EmptyT: "No convoys",
+        v169HintT: "Current input: cargo {t}, escort required {n} reserve troops (1 per 100 units); origin reserve {p}; transit takes 1 month.",
+        v169OkT: "Convoy dispatched: {s} → {d}, cargo {n}, escort {e} reserve troops, arrives in 1 month.",
+        v169StartedT: "Convoy departed: {s} → {d}, cargo {n}, escort {e} reserve troops, arriving in 1 month.",
+        v169ErrSameT: "Origin and destination must differ", v169ErrEmptyT: "Enter cargo quantity to transport", v169ErrResT: "Origin city lacks resources",
+        v169ErrEscortT: "Not enough reserves: need {n} escorts, origin has only {p}", v169ErrCityT: "Invalid city",
+        v169Need2T: "Own at least two cities to transport between them.", v169NeedBldT: "Build a Trade House to transport resources between cities here (reserve escort, 1 month transit).",
+        v169MovingT: "In transit · arrives {d}", v169EscortT: "escort {e} reserves",
+        v169ArriveStayT: "Convoy reached {d}: {s} delivered {n} goods; {e} escort reserves stay in the city.",
+        v169ArriveBackT: "Convoy reached {d}: {s} delivered {n} goods; {e} escort reserves return to {s}.",
+        v169LostT: "Destination {d} was lost; {n} goods are lost and the escort returns.",
+        v169StatusStayT: "Delivered to {d} · escort stays", v169StatusBackT: "Delivered to {d} · escort returns", v169StatusLostT: "Destination {d} lost · goods gone",
+        v169DateT: "{y}-{m}"
+      },
+      ja: {
+        v169SecT: "都市間資源輸送", v169TermT: "輸送時間 1 か月",
+        v169RuleT: "商棧で都市間の資源を輸送できます：輸送には 1 か月かかります。輸送量に応じて護衛部隊を用意——資源 100 単位ごとに予備兵 1 名が同行（例：食糧 100 万には予備兵 1 万）。到着後、護衛兵は出発城へ帰還するか、到着城に留まるかを出発前に選択できます。",
+        v169FromT: "出発城", v169ToT: "到着城", v169StayT: "到着後の護衛兵", v169StayBackT: "出発城へ帰還", v169StayKeepT: "到着城に留まる",
+        v169HaveT: "在庫", v169GoT: "🚚 輸送隊を出発", v169ListT: "輸送隊", v169EmptyT: "輸送隊なし",
+        v169HintT: "現在の入力：輸送量 {t}、必要な護衛予備兵 {n} 名（100 単位ごとに 1 名）。出発城の予備兵 {p} 名。輸送時間 1 か月。",
+        v169OkT: "輸送隊が出発：{s} → {d}、輸送量 {n}、護衛予備兵 {e} 名、1 か月後に到着。",
+        v169StartedT: "輸送隊出発：{s} → {d}、輸送量 {n}、護衛予備兵 {e} 名、1 か月後に到着。",
+        v169ErrSameT: "出発城と到着城は同じにできません", v169ErrEmptyT: "輸送する物資の数量を入力してください", v169ErrResT: "出発城の資源が不足しています",
+        v169ErrEscortT: "予備兵不足：護衛に {n} 名必要、出発城には {p} 名のみ", v169ErrCityT: "無効な都市です",
+        v169Need2T: "都市を 2 つ以上所有すると都市間輸送ができます。", v169NeedBldT: "「商棧」を建設すると、ここで都市間資源輸送ができます（予備兵護衛、1 か月で到着）。",
+        v169MovingT: "輸送中 · {d} 到着予定", v169EscortT: "護衛 {e} 予備兵",
+        v169ArriveStayT: "輸送隊が「{d}」に到着：{s} から {n} の物資、護衛予備兵 {e} 名はこの城に留まります。",
+        v169ArriveBackT: "輸送隊が「{d}」に到着：{s} から {n} の物資、護衛予備兵 {e} 名は「{s}」へ帰還。",
+        v169LostT: "到着城「{d}」が陥落、輸送中の {n} 物資は失われ護衛兵は帰還。",
+        v169StatusStayT: "「{d}」へ配送済み · 護衛留駐", v169StatusBackT: "「{d}」へ配送済み · 護衛帰還", v169StatusLostT: "「{d}」陥落 · 物資喪失",
+        v169DateT: "{y}年{m}月"
       }
     };
     if (typeof GT === "undefined") return;
@@ -27312,6 +27605,32 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var trz = transportRes(u, tfrom, tto, tamt);
         if (!trz.ok) return toast(trz.err === "same" ? T("transSame") : T("transEmpty"), "err");
         save(); closeModal(); toast(T("transOk", { n: tfrom, m: tto }), "ok"); refreshBattle(); return;
+      }
+      /* ---------- V169：商栈跨城资源运输 ---------- */
+      case "v169-go": {
+        var uT169 = me(); if (!uT169) return;
+        ensureCity(uT169);
+        var fromT169 = (document.getElementById("sgV169From") || {}).value || "";
+        var toT169 = (document.getElementById("sgV169To") || {}).value || "";
+        var stayT169 = ((document.getElementById("sgV169Stay") || {}).value || "0") === "1";
+        var amtT169 = {};
+        Array.prototype.forEach.call(document.querySelectorAll("[data-v169r]"), function (el) {
+          amtT169[el.getAttribute("data-v169r")] = +el.value || 0;
+        });
+        var rT169 = v169Transport(uT169, fromT169, toT169, amtT169, stayT169);
+        if (!rT169 || !rT169.ok) {
+          var erT169 = rT169 && rT169.err;
+          if (erT169 === "same") toast(gt("v169ErrSameT"), "err");
+          else if (erT169 === "res") toast(gt("v169ErrResT"), "err");
+          else if (erT169 === "escort") toast(gt("v169ErrEscortT", { n: fmt(rT169.need), p: fmt(rT169.pool) }), "err", 6200);
+          else if (erT169 === "city") toast(gt("v169ErrCityT"), "err");
+          else toast(gt("v169ErrEmptyT"), "err");
+          return;
+        }
+        toast(gt("v169OkT", { s: fromT169, d: toT169, n: fmt(rT169.rec.total), e: fmt(rT169.rec.escort) }), "ok", 6400);
+        try { refreshBattle(); } catch (e169r) {}
+        try { bldOpen("market2"); } catch (e169m) {}
+        return;
       }
       /* V100：点将台（armies 部队编成）已删除——army-* 处理器全部移除 */
       /* V100：编队规模切换（3/5/7 人）——缩小规模时多余槽位武将自动退编（兵回预备役） */
