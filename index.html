@@ -14671,8 +14671,14 @@ var BOTS = [
       V170_TAG: "V170_MKT_ROUND", mktRoundQuote170: mktRoundQuote170,
       mktQuoteAt170: function (p) { var r = mktRoundQuote170(p); return { p: p, buy: r.buy, sell: r.sell }; },
       mktQuoteProbe170: function () { return [0.9, 1.0, 1.1, 1.5, 2.2, 2.5, 3.2, 5.6, 7.8, 10].map(function (p) { var r = mktRoundQuote170(p); return { p: p, buy: r.buy, sell: r.sell }; }); },
-      mktSettleProbe170: function (k, q) { var qt = mktQuote(k); return { k: k, q: q, sellGain: q * qt.sell, buyCost: q * qt.buy }; }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED */
+      mktSettleProbe170: function (k, q) { var qt = mktQuote(k); return { k: k, q: q, sellGain: q * qt.sell, buyCost: q * qt.buy }; },
+      /* V171：三国经典战场事件 + 战报高光诊断句柄 */
+      V171_TAG: function () { return V171_TAG; },
+      v171Weather: v171Weather171, v171WxName: v171WxName171, v171Best: v171Best171,
+      v171Apply: v171Apply171, v171Moments: v171MomentsOf,
+      v171Sim: function (A, B, opt) { return simulate(A, B, opt); },
+      v171Report: function (f) { return warHistOpen171(f); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -15908,8 +15914,138 @@ var BOTS = [
       regPow: regPow, elPow: elPow, powSum: regPow + elPow, def: defSum, f: f,
       pct: (regCapT + elCap) ? Math.min(100, Math.round((reg + el) / (regCapT + elCap) * 100)) : 0 };
   }
+  /* ================= V171：三国经典战场事件（火攻/决堤洪水/木牛流马/雪夜袭营） =================
+     在 simulate 结算 pR/eR 之前作用于 A/B 兵力——真实影响战果；并把结构化事件写入 res.v171。
+     天气耦合：大雨→洪水、大雪/极寒→雪夜袭营、晴/酷暑→火攻、任意→木牛流马（后勤补给）。
+     诊断可用 opt.v171Force 固定事件、opt.v171NoRandom 关闭随机（配合 opt.gm 固定月份）。 */
+  var V171_TAG = "V171_BATTLE_REPORT";
+  var V171_MAX_EVENTS = 2;
+  function v171Weather171(gm) {
+    var mo = ((gameDate(gm || 0) || {}).mo) || 0, r = Math.random();
+    if (mo === 12 || mo <= 2) return r < 0.58 ? "snow" : (r < 0.72 ? "cold" : "clear");
+    if (mo >= 5 && mo <= 8) return r < 0.32 ? "rain" : (r < 0.74 ? "hot" : "clear");
+    if (mo >= 3 && mo <= 4) return r < 0.5 ? "rain" : "clear";
+    return r < 0.26 ? "rain" : "clear";
+  }
+  function v171WxName171(k) {
+    var map = { snow: "大雪", cold: "极寒", rain: "大雨", hot: "酷暑", clear: "晴" };
+    try { return gt("v171Wx_" + k) || map[k] || "晴"; } catch (e) { return map[k] || "晴"; }
+  }
+  /* 找出该阵营最符合某种类型的武将：intel=true 谋士（智力型），否则猛将（武力型） */
+  function v171Best171(list, intel) {
+    var best = null;
+    (list || []).forEach(function (u) {
+      if (!u || !u.alive || (u.troop || 0) <= 0) return;
+      var g = null; try { g = gById(u.gid); } catch (e) {}
+      var nm = (u.name || "") + ((g && g.name) || "");
+      var int_ = (Number(g && g["in"]) || 0) + (Number(u["in"]) || 0);
+      var wu_ = (Number(g && g.wu) || 0) + (Number(u.wu) || 0);
+      var sc = intel ? (int_ - wu_) : (wu_ - int_);
+      var famousI = /诸葛亮|孔明|周瑜|陆逊|庞统|黄盖|荀彧|郭嘉|贾诩|法正|徐庶|于禁/.test(nm);
+      var famousW = /关羽|张飞|赵云|吕布|马超|黄盖|许褚|典韦|张辽|夏侯/.test(nm);
+      if (intel) { if (famousI) sc += 45; }
+      else { if (famousW) sc += 45; }
+      if (!best || sc > best.score) best = { u: u, score: sc, name: u.name || (g && g.name) || "?" };
+    });
+    return best;
+  }
+  function v171Apply171(A, B, opt, log, round) {
+    opt = opt || {};
+    var aliveA = (A || []).filter(function (u) { return u && u.alive && (u.troop || 0) > 0; });
+    var aliveB = (B || []).filter(function (u) { return u && u.alive && (u.troop || 0) > 0; });
+    if (!aliveA.length || !aliveB.length) return null;
+    var gm171 = opt.gm != null ? opt.gm : (function () { try { return gMonth(me()); } catch (e) { return 0; } })();
+    var wx = opt.wxMode ? ({ heavyRain: "rain", heavySnow: "snow", extremeCold: "cold" }[opt.wxMode] || "clear")
+                        : v171Weather171(gm171);
+    var cand = [], strat = v171Best171(aliveA, true), war = v171Best171(aliveA, false);
+    if (wx !== "rain" && wx !== "snow" && wx !== "cold" && strat)
+      cand.push({ k: "fire", p: Math.min(0.52, 0.2 + Math.max(0, strat.score) / 600 + (wx === "hot" ? 0.12 : 0)), caster: strat });
+    if (wx === "rain" && strat)
+      cand.push({ k: "flood", p: Math.min(0.55, 0.24 + Math.max(0, strat.score) / 600), caster: strat });
+    if ((wx === "snow" || wx === "cold") && war)
+      cand.push({ k: "snaraid", p: Math.min(0.5, 0.22 + Math.max(0, war.score) / 700), caster: war });
+    if (strat) cand.push({ k: "woodox", p: 0.15 + Math.max(0, strat.score) / 1400, caster: strat });
+    var fk = opt.v171Force || "";
+    if (fk) cand = cand.filter(function (c) { return c.k === fk; }).map(function (c) { c.p = 1; return c; });
+    if (opt.v171NoRandom) cand.forEach(function (c) { c.p = 1; });
+    cand.sort(function (a, b) { return b.p - a.p; });
+    function cut171(t, ratio) {
+      var before = Math.max(0, Math.round(t.troop || 0));
+      var d = Math.max(1, Math.round(before * ratio));
+      t.troop = Math.max(0, before - d);
+      if (t.troop <= 0) t.alive = false;
+      return d;
+    }
+    var evs = [];
+    for (var ci = 0; ci < cand.length && evs.length < V171_MAX_EVENTS; ci++) {
+      var c = cand[ci];
+      if (Math.random() >= c.p) continue;
+      var who = c.caster.name, ev = null;
+      if (c.k === "fire") {
+        var tf = 0;
+        aliveB.slice().sort(function (x, y) { return (y.troop || 0) - (x.troop || 0); }).forEach(function (t, i) {
+          if (i >= 3 || !t.alive) return; tf += cut171(t, 0.08 + Math.random() * 0.06);
+        });
+        ev = { k: "fire", who: who, dmg: tf, wx: wx, txt: gt("v171FireT", { n: who, d: fmt(tf) }) };
+      } else if (c.k === "flood") {
+        var td = 0;
+        aliveB.slice().sort(function (x, y) { return (y.troop || 0) - (x.troop || 0); }).forEach(function (t, i) {
+          if (i >= 4 || !t.alive) return; td += cut171(t, 0.1 + Math.random() * 0.06);
+        });
+        ev = { k: "flood", who: who, dmg: td, wx: wx, txt: gt("v171FloodT", { n: who, d: fmt(td) }) };
+      } else if (c.k === "snaraid") {
+        var ts = 0;
+        aliveB.slice().sort(function (x, y) { return (y.troop || 0) - (x.troop || 0); }).forEach(function (t, i) {
+          if (i >= 2 || !t.alive) return; ts += cut171(t, 0.09 + Math.random() * 0.05);
+        });
+        ev = { k: "snaraid", who: who, dmg: ts, wx: wx, txt: gt("v171SnaraidT", { n: who, d: fmt(ts) }) };
+      } else if (c.k === "woodox") {
+        var tw = 0;
+        aliveA.forEach(function (t) {
+          if (!t.alive) return;
+          var cap = Math.max(1, Number(t.troopMax) || 1e9);
+          var add = Math.min(cap - (t.troop || 0), Math.max(1, Math.round((t.troopMax || t.troop || 1000) * 0.06)));
+          if (add > 0) { t.troop = (t.troop || 0) + add; tw += add; }
+        });
+        ev = { k: "woodox", who: who, dmg: tw, wx: wx, gain: true, txt: gt("v171WoodoxT", { n: who, d: fmt(tw) }) };
+      }
+      if (ev && (ev.dmg > 0 || ev.gain)) {
+        evs.push(ev);
+        log.push({ r: round, s: "A", v171: 1, n: who, ev: c.k, d: ev.dmg, gain: !!ev.gain, sd: ev.txt });
+      }
+    }
+    if (!evs.length) return null;
+    return { weather: wx, weatherName: v171WxName171(wx), events: evs };
+  }
+  /* 从战斗日志采集“高光时刻”：技能/特技/暴击/战法/混乱 + V171 三国事件 */
+  function v171MomentsOf(res) {
+    var out = [];
+    if (!res || !res.log) return out;
+    res.log.forEach(function (l) {
+      if (!l) return;
+      var kind = "", txt = l.sd || "";
+      if (l.v171) kind = "event";
+      else if (l.nsp) kind = "nsp";
+      else if (l.spk) kind = "sp";
+      else if (l.sk) kind = "skill";
+      else if (l.chs) kind = "chaos";
+      else if (l.cri) kind = "crit";
+      else if (l.zf) kind = "zh";
+      if (!kind || (!txt && !(l.d || l.ex))) return;
+      out.push({ k: kind, n: l.n || "", t: l.t || "", d: (l.d || l.ex || 0), txt: txt, r: l.r || 0, ev: l.ev || "", gain: !!l.gain });
+    });
+    var w = { event: 6, nsp: 5, sp: 4, zh: 3, skill: 2, crit: 1, chaos: 1 };
+    out.sort(function (a, b) {
+      var sa = (w[a.k] || 0) * 1000 + Math.min(999, a.d || 0) + (a.r || 0);
+      var sb = (w[b.k] || 0) * 1000 + Math.min(999, b.d || 0) + (b.r || 0);
+      return sb - sa;
+    });
+    return out.slice(0, 8);
+  }
+
   function simulate(A, B, opt) {
     var log = [], round = 0;
+    var v171info = null;   /* V171：本场触发的三国经典事件（首回合结算） */
     var nsp153Used = 0;   /* V153：本场战斗已触发的敌方名将特技次数（每场最多 NSP153_MAX） */
     /* V32：中军被击溃即全军败退 */
     var centerIx = (opt && opt.centerIx != null) ? opt.centerIx : -1, centerDown = false;
@@ -15925,6 +16061,8 @@ var BOTS = [
       /* V65：每回合开始全体回气（士气向基准缓慢回升）；V110：重置本回合受击计数（包围判定） */
       A.concat(B).forEach(function (u0) { if (u0.alive && u0.morale != null) u0.morale = Math.min(u0.moraleMax || 100, u0.morale + 2); u0._hitR = 0; });
       log.push({ r: round, story: true, txt: gt("storyT", { n: round }) + " " + gt(STORY[(round - 1) % STORY.length]) });
+      /* V171：三国经典战场事件——首回合触发，真实参与本场战果（火攻/洪水/雪袭/木牛流马） */
+      if (round === 1) { try { v171info = v171Apply171(A, B, opt, log, round); } catch (e171app) {} }
       var order = A.concat(B).filter(function (u) { return u.alive; }).sort(function (x, y) { return y.spd - x.spd; });
       for (var i = 0; i < order.length; i++) {
         var u = order[i]; if (!u.alive) continue;
@@ -16077,7 +16215,7 @@ var BOTS = [
     var stars = !win ? 0 : (pR / pM >= 0.6 ? 3 : pR / pM >= 0.3 ? 2 : 1);
     return { win: win, stars: stars, log: log, rounds: round, pR: pR, pM: pM, eR: eR, eM: eM, units: { A: A, B: B }, centerDown: centerDown,
       uh: { A: muA69, B: muB69, tA: totA69, tB: totB69 },
-      forms: { A: (A[0] && A[0].form) || "", B: (B[0] && B[0].form) || "" } };
+      forms: { A: (A[0] && A[0].form) || "", B: (B[0] && B[0].form) || "" }, v171: v171info };
   }
   /* ---------- 经验 / 掉落 / 结算 ---------- */
   function gainExp(c, exp, ups) {
@@ -19158,7 +19296,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     return warLogPush162(u, {
       kind: kind || "stage", title: title || foe || "",
       detail: (win ? gt("warStWinT") : gt("warStLoseT")) + " · " + (foe || "") + (extra.lv ? " Lv." + extra.lv : ""),
-      win: win, a: a, b: b, special: sp, rounds: res.rounds || 0
+      win: win, a: a, b: b, special: sp, rounds: res.rounds || 0,
+      weather: (res.v171 && res.v171.weatherName) || "", moments: v171MomentsOf(res)
     });
   }
   function warLogDate162(gm) { var d = gameDate(gm); return d.y + "年" + d.mo + "月"; }
@@ -21248,7 +21387,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       zh: {
         warStatusT: "部队战况", warStTabCityT: "🗺 天下城池", warStTabTroopT: "🎖 部队战况",
         warStExpT: "🚩 出征中", warStHuntT: "⚔ 讨伐中", warStIdleT: "🛡 驻守未出征",
-        warStHistT: "📜 战史", warStHistTitleT: "📜 战史 · 战果档案",
+        warStHistT: "📜 战报", warStHistTitleT: "📜 战报 · 战果档案",
         warStHistEmptyT: "暂无战果记录——出征、讨伐或城池攻防后自动累积",
         warStAllT: "全部", warStSpecialT: "⭐ 特殊", warStExpedT: "远征", warStHuntKindT: "讨伐",
         warStDefendT: "攻防", warStRaidT: "来袭", warStStageT: "关卡", warStPvpT: "论战", warStLegionT: "军团",
@@ -21262,7 +21401,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       en: {
         warStatusT: "Force Status", warStTabCityT: "🗺 Cities", warStTabTroopT: "🎖 Forces",
         warStExpT: "🚩 On Campaign", warStHuntT: "⚔ Hunting", warStIdleT: "🛡 Garrisoned",
-        warStHistT: "📜 War Log", warStHistTitleT: "📜 War Log · Battle Records",
+        warStHistT: "📜 Battle Report", warStHistTitleT: "📜 Battle Report · Records",
         warStHistEmptyT: "No records yet — campaigns, hunts and city battles are archived here",
         warStAllT: "All", warStSpecialT: "⭐ Special", warStExpedT: "Expedition", warStHuntKindT: "Hunt",
         warStDefendT: "Defense", warStRaidT: "Raid", warStStageT: "Stage", warStPvpT: "Duel", warStLegionT: "Legion",
@@ -21276,7 +21415,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ja: {
         warStatusT: "部隊戦況", warStTabCityT: "🗺 天下城池", warStTabTroopT: "🎖 部隊戦況",
         warStExpT: "🚩 出陣中", warStHuntT: "⚔ 討伐中", warStIdleT: "🛡 駐守",
-        warStHistT: "📜 戦史", warStHistTitleT: "📜 戦史 · 戦果記録",
+        warStHistT: "📜 戦報", warStHistTitleT: "📜 戦報 · 戦果記録",
         warStHistEmptyT: "記録なし——出陣・討伐・攻城で自動蓄積",
         warStAllT: "全て", warStSpecialT: "⭐ 特殊", warStExpedT: "遠征", warStHuntKindT: "討伐",
         warStDefendT: "攻防", warStRaidT: "襲来", warStStageT: "関卡", warStPvpT: "論戦", warStLegionT: "軍団",
@@ -21294,6 +21433,52 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     });
   })();
 
+  /* ================= V171：三国经典战场事件 + 战报 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v171ReportT: "📜 战报", v171ReportTitleT: "📜 战报 · 战果详录",
+        v171ReportSubT: "战报详录高光时刻与三国名战——武将计策、天时配合、兵损斩获皆有据可查",
+        v171Wx_clear: "晴", v171Wx_hot: "酷暑", v171Wx_rain: "大雨", v171Wx_snow: "大雪", v171Wx_cold: "极寒",
+        v171FireT: "🔥 {n} 借风纵火，火烧连营，敌军折兵 {d}",
+        v171FloodT: "🌊 {n} 掘堤放水，洪水滔天，敌军溺毙 {d}",
+        v171SnaraidT: "❄ {n} 冒雪袭营，敌军猝不及防，折兵 {d}",
+        v171WoodoxT: "🛞 {n} 献木牛流马，粮道畅通，我军补充 {d}",
+        v171EvFireT: "火攻", v171EvFloodT: "决堤洪水", v171EvSnaraidT: "雪夜袭营", v171EvWoodoxT: "木牛流马",
+        v171FilterEvT: "🔥 计策事件", v171MomT: "⚔ 高光时刻", v171WeatherT: "天时", v171NoMomT: "此战无高光片段记录",
+        v171DmgT: "歼敌 {n}", v171GainT: "补给 {n}", v171KillT: "斩", v171VST: "对阵", v171RoundsT: "{n} 回合"
+      },
+      en: {
+        v171ReportT: "📜 Battle Report", v171ReportTitleT: "📜 Battle Report · Full Record",
+        v171ReportSubT: "A detailed record of highlights and famous three-kingdoms tactics — strategies, weather synergy and casualties all documented",
+        v171Wx_clear: "Clear", v171Wx_hot: "Heat", v171Wx_rain: "Heavy Rain", v171Wx_snow: "Heavy Snow", v171Wx_cold: "Freezing",
+        v171FireT: "🔥 {n} set fire to the camp, routing the enemy and cutting {d} troops",
+        v171FloodT: "🌊 {n} breached the dam, flooding the field and drowning {d} troops",
+        v171SnaraidT: "❄ {n} raided the camp through snow, catching the enemy off guard for {d} losses",
+        v171WoodoxT: "🛞 {n} introduced wooden oxen and flowing horses, restoring supply and adding {d} troops",
+        v171EvFireT: "Fire Attack", v171EvFloodT: "Dam Breach", v171EvSnaraidT: "Snow Raid", v171EvWoodoxT: "Wooden Ox",
+        v171FilterEvT: "🔥 Tactics", v171MomT: "⚔ Highlights", v171WeatherT: "Weather", v171NoMomT: "No highlight recorded for this battle",
+        v171DmgT: "{n} slain", v171GainT: "+{n} supply", v171KillT: "slay", v171VST: "vs", v171RoundsT: "{n} rounds"
+      },
+      ja: {
+        v171ReportT: "📜 戦報", v171ReportTitleT: "📜 戦報 · 戦果詳録",
+        v171ReportSubT: "戦いのハイライトと三国の名戦を詳録——武将の計略、天時の活用、損害と戦果まで記録",
+        v171Wx_clear: "晴", v171Wx_hot: "酷暑", v171Wx_rain: "大雨", v171Wx_snow: "大雪", v171Wx_cold: "極寒",
+        v171FireT: "🔥 {n} が風を借りて火を放ち、敵陣を焼き払い {d} を討ち取った",
+        v171FloodT: "🌊 {n} が堤を切って洪水を放ち、敵兵 {d} を溺死させた",
+        v171SnaraidT: "❄ {n} が雪の中で陣を襲い、敵を不意打ちして {d} の損害を与えた",
+        v171WoodoxT: "🛞 {n} が木牛流馬を献じ、補給が通じて我が軍に {d} を補充",
+        v171EvFireT: "火攻", v171EvFloodT: "決堤洪水", v171EvSnaraidT: "雪夜襲営", v171EvWoodoxT: "木牛流馬",
+        v171FilterEvT: "🔥 計略事件", v171MomT: "⚔ ハイライト", v171WeatherT: "天候", v171NoMomT: "この戦いのハイライト記録なし",
+        v171DmgT: "{n} 討取", v171GainT: "補給 {n}", v171KillT: "斬", v171VST: "対", v171RoundsT: "{n} 回合"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V163：远征僵持阶段多种支援 三语 ================= */
   (function () {
     var ADD = {
@@ -21930,7 +22115,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       });
       m.logs.unshift({ s: 4, k: "cold164", txt: gt("v164ColdAtkT") + "（" + v164WeatherName("extremeCold") + "）" });
     }
-    var res = B.length ? simulate(A, B, null) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
+    var _v171opt159 = { gm: gMonth(u) };
+    if (m.wxMode) { _v171opt159.wxMode = ({ heavyRain: "rain", heavySnow: "snow", extremeCold: "cold" }[m.wxMode] || "clear"); }
+    var res = B.length ? simulate(A, B, _v171opt159) : { win: true, rounds: 0, log: [], pR: 0, pM: 0, eR: 0, eM: 0, units: { A: A, B: [] } };
     try { sup163ApplyFinal(u, m, res, ec); } catch (eApply163) {}   /* V163：谋略持续效果作用于决战 */
     /* V165：决战战损回填——主队与协战队卡牌同样回填，分账统计 */
     var lossA = 0, lossAlly165 = 0;
@@ -21997,7 +22184,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
           kind: "expedition", title: (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "·" + m.dst,
           detail: gt("v159WinT", { c: m.dst, t: march159Name(u, m) }) + "；" + _wl162,
           win: true, a: march159Troops(u, m) + (m.lossA || 0), b: (m.battle && m.battle.foeTot) || 0,
-          result: "capture", src: m.src, dst: m.dst
+          result: "capture", src: m.src, dst: m.dst,
+          weather: (res.v171 && res.v171.weatherName) || "", moments: v171MomentsOf(res)
         });
       } catch (eWin162) {}
       m.logs.unshift({ s: 4, k: "win", txt: gt("v159FinalWinT", { r: m.battle.rounds }) + (m.capt ? "；" + gt("v159CapT", { n: fmt(m.capt) }) : "") });
@@ -22055,7 +22243,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
           kind: "expedition", title: (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + "·" + m.dst,
           detail: gt("v159LoseT", { t: march159Name(u, m), s: m.src }) + "；" + _ll162,
           win: false, a: march159Troops(u, m) + (m.lossA || 0), b: (m.battle && m.battle.foeTot) || 0,
-          result: "lost", src: m.src, dst: m.dst
+          result: "lost", src: m.src, dst: m.dst,
+          weather: (res.v171 && res.v171.weatherName) || "", moments: v171MomentsOf(res)
         });
       } catch (eLose162) {}
       m.logs.unshift({ s: 4, k: "lose", txt: gt("v159FinalLoseT", { r: m.battle.rounds }) });
@@ -22963,7 +23152,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     h += "</div>";
     return h;
   }
-  function warHistOpen162(filter) {
+  function warHistOpen171(filter) {
     var u = me(); if (!u) return;
     var f = filter || BATUI.warHistFilter || "all";
     BATUI.warHistFilter = f;
@@ -22971,14 +23160,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var chips = [
       { k: "all", t: gt("warStAllT") }, { k: "expedition", t: gt("warStExpedT") },
       { k: "hunt", t: gt("warStHuntKindT") }, { k: "defend", t: gt("warStDefendT") },
-      { k: "special", t: gt("warStSpecialT") }
+      { k: "special", t: gt("v171FilterEvT") }
     ];
-    var bar = '<div class="sgchips" style="margin:6px 0 8px">' + chips.map(function (x) {
+    var bar = '<div class="sgchips" style="margin:6px 0 8px;flex-wrap:wrap">' + chips.map(function (x) {
       return '<button class="sgchip' + (f === x.k ? " on" : "") + '" data-bat="warhist-filter" data-k="' + x.k + '" style="font-size:11px;padding:3px 9px">' + x.t + "</button>";
     }).join("") + "</div>";
     var rows = L.filter(function (r) {
       if (f === "all") return true;
-      if (f === "special") return r.special && r.special.length;
+      if (f === "special") return (r.special && r.special.length) || (r.moments || []).some(function (m) { return m.k === "event"; });
       if (f === "defend") return r.kind === "defend" || r.kind === "raid" || r.kind === "civil";
       return r.kind === f;
     });
@@ -22986,31 +23175,93 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (!rows.length) body = '<div class="sg-note">' + gt("warStHistEmptyT") + "</div>";
     rows.slice(0, 60).forEach(function (r) {
       var sp = (r.special || []).map(function (k) {
-        return '<i class="wh162sp">' + esc(gt(WAR162_SPECIAL_KEYS.indexOf(k) >= 0 ? ("warSp" + k.charAt(0).toUpperCase() + k.slice(1) + "T") : k)) + "</i>";
+        return '<i class="wr171sp">' + esc(gt(WAR162_SPECIAL_KEYS.indexOf(k) >= 0 ? ("warSp" + k.charAt(0).toUpperCase() + k.slice(1) + "T") : k)) + "</i>";
       }).join("");
       var winCls = r.win === true ? "win" : (r.win === false ? "lose" : "");
       var winTxt = r.win === true ? gt("warStWinT") : (r.win === false ? gt("warStLoseT") : "");
-      body += '<div class="wh162 ' + winCls + (sp ? " sp" : "") + '">' +
-        '<div class="wh162hd"><b>' + warKindIcon162(r.kind) + " " + esc(r.title || "") + "</b>" +
-        '<span>' + esc(warLogDate162(r.gm)) + (winTxt ? " · " + winTxt : "") + "</span></div>" +
-        '<div class="wh162d">' + esc(r.detail || "") + "</div>" +
-        (r.a || r.b ? '<div class="wh162m">🪖 ' + fmt(r.a || 0) + " vs " + fmt(r.b || 0) + (r.rounds ? " · " + r.rounds + " 回合" : "") + "</div>" : "") +
-        (sp ? '<div class="wh162sps">' + sp + "</div>" : "") + "</div>";
+      var winBadge = r.win === true ? '<i class="wr171win w">' + esc(winTxt) + "</i>" : (r.win === false ? '<i class="wr171win l">' + esc(winTxt) + "</i>" : "");
+      var wxBadge = r.weather ? '<i class="wr171wx">🌤 ' + esc(r.weather) + "</i>" : "";
+      var aN = Math.max(0, Math.round(+r.a || 0)), bN = Math.max(0, Math.round(+r.b || 0));
+      var tot = aN + bN, aPct = tot > 0 ? Math.round(aN / tot * 100) : 50;
+      var vsBar = tot > 0
+        ? '<div class="wr171vs"><div class="wr171vsl"><b class="a">' + fmt(aN) + '</b><i style="width:' + aPct + '%"></i></div>' +
+          '<span class="wr171vsmid">' + esc(gt("v171VST")) + (r.rounds ? " · " + gt("v171RoundsT", { n: r.rounds }) : "") + "</span>" +
+          '<div class="wr171vsr"><b class="b">' + fmt(bN) + '</b><i style="width:' + (100 - aPct) + '%"></i></div></div>'
+        : "";
+      /* 三国经典事件金卡 + 高光时刻时间线 */
+      var moments = r.moments || [];
+      var evCards = moments.filter(function (m) { return m.k === "event"; }).map(function (m) {
+        var evName = gt("v171Ev" + m.ev.charAt(0).toUpperCase() + m.ev.slice(1) + "T");
+        var ic = ({ fire: "🔥", flood: "🌊", snaraid: "❄", woodox: "🛞" })[m.ev] || "⚔";
+        return '<div class="wr171ev ' + esc(m.ev) + '"><span class="wr171evic">' + ic + "</span>" +
+          '<span class="wr171evnm">' + esc(gt(evName)) + "</span>" +
+          '<span class="wr171evd">' + (m.gain ? gt("v171GainT", { n: fmt(m.d) }) : gt("v171DmgT", { n: fmt(m.d) })) + "</span></div>";
+      }).join("");
+      var timeline = moments.map(function (m) {
+        var ic = ({ event: "🌟", nsp: "✦", sp: "⚑", zh: "📯", skill: "⚔", crit: "💥", chaos: "🌀" })[m.k] || "•";
+        var cls = "wr171m " + m.k + (m.gain ? " gain" : "");
+        var who = m.n ? '<b>' + esc(m.n) + "</b>" : "";
+        var tgt = m.t ? '<span class="wr171mt">→ ' + esc(m.t) + "</span>" : "";
+        var dmg = m.d ? '<span class="wr171md">' + (m.gain ? "+" : "−") + fmt(m.d) + "</span>" : "";
+        return '<div class="' + cls + '"><span class="wr171mic">' + ic + "</span>" +
+          '<span class="wr171mtxt">' + who + tgt + (m.txt ? '<span class="wr171mdesc">' + esc(m.txt) + "</span>" : "") + "</span>" + dmg + "</div>";
+      }).join("");
+      var momHtml = evCards ? '<div class="wr171evs">' + evCards + "</div>" : "";
+      momHtml += timeline
+        ? '<div class="wr171mtlhd">' + gt("v171MomT") + "</div><div class=\"wr171mtl\">" + timeline + "</div>"
+        : '<div class="wr171mnone">' + gt("v171NoMomT") + "</div>";
+      body += '<div class="wr171 wh162 ' + winCls + (evCards ? " ev" : "") + (sp ? " sp" : "") + '">' +
+        '<div class="wr171hd"><b>' + warKindIcon162(r.kind) + " " + esc(r.title || "") + "</b>" +
+        '<span class="wr171hdmeta">' + esc(warLogDate162(r.gm)) + winBadge + wxBadge + "</span></div>" +
+        vsBar +
+        '<div class="wr171d">' + esc(r.detail || "") + "</div>" +
+        momHtml +
+        (sp ? '<div class="wr171sps">' + sp + "</div>" : "") + "</div>";
     });
-    modal('<h3>' + gt("warStHistTitleT") + "</h3>" + bar +
-      '<div class="wh162list">' + body + "</div>" +
-      '<style>' +
-      '.wh162list{max-height:56vh;overflow:auto;margin-top:4px}' +
-      '.wh162{border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(0,0,0,.24);padding:6px 9px;margin-bottom:6px}' +
-      '.wh162.win{border-left:3px solid #6fc47c}.wh162.lose{border-left:3px solid #d06a5e}.wh162.sp{border-color:rgba(232,201,136,.5);background:linear-gradient(100deg,rgba(201,164,92,.1),rgba(0,0,0,.24))}' +
-      '.wh162hd{display:flex;justify-content:space-between;gap:8px;align-items:center}.wh162hd b{font-size:12px;color:#e8dfc8}.wh162hd span{font-size:10px;color:var(--ink-3,#8b93a3)}' +
-      '.wh162d{font-size:10.8px;color:#a9b2c0;margin:3px 0;line-height:1.5}' +
-      '.wh162m{font-size:10px;color:#c9a45c}' +
-      '.wh162sps{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}' +
-      '.wh162sp{font-style:normal;font-size:9.5px;color:#10131a;background:linear-gradient(180deg,#e8c988,#c99a3e);border-radius:6px;padding:1px 6px;font-weight:700}' +
-      "</style>" +
-      '<div style="text-align:center;margin-top:10px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
+    var sub = '<div class="wr171sub">' + esc(gt("v171ReportSubT")) + "</div>";
+    var css = '<style>' +
+      '.sg-modal.wr171w{width:min(96vw,940px)!important;max-width:940px}' +
+      '.wr171sub{font-size:11px;color:var(--ink-3,#8b93a3);margin:-2px 0 6px;line-height:1.5}' +
+      '.wr171list{max-height:64vh;overflow:auto;padding-right:3px}' +
+      '.wr171{border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(0,0,0,.26);padding:8px 11px;margin-bottom:8px}' +
+      '.wr171.win{border-left:3px solid #6fc47c}.wr171.lose{border-left:3px solid #d06a5e}' +
+      '.wr171.ev{border-color:rgba(232,201,136,.55);background:linear-gradient(105deg,rgba(201,164,92,.09),rgba(0,0,0,.26) 60%)}' +
+      '.wr171.sp{border-color:rgba(201,164,92,.4)}' +
+      '.wr171hd{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}' +
+      '.wr171hd>b{font-size:12.5px;color:#e8dfc8}.wr171hdmeta{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:10px;color:var(--ink-3,#8b93a3)}' +
+      '.wr171win{font-style:normal;border-radius:5px;padding:1px 6px;font-weight:700}.wr171win.w{background:#2f6b3c;color:#d9f6dd}.wr171win.l{background:#6b2f2f;color:#f6d9d9}' +
+      '.wr171wx{font-style:normal;color:#bcd6e0;background:rgba(90,140,170,.22);border-radius:5px;padding:1px 6px}' +
+      '.wr171vs{display:flex;align-items:center;gap:7px;margin:6px 0 4px}' +
+      '.wr171vsl,.wr171vsr{flex:1;display:flex;flex-direction:column;gap:2px;font-size:10px}' +
+      '.wr171vsl b{color:#8fc4ff}.wr171vsr{text-align:right}.wr171vsr b{color:#ff9b8f}' +
+      '.wr171vsl i,.wr171vsr i{display:block;height:5px;border-radius:99px;max-width:100%}' +
+      '.wr171vsl i{background:linear-gradient(90deg,#5b8dd6,#8fc4ff)}.wr171vsr i{margin-left:auto;background:linear-gradient(90deg,#ff9b8f,#c9503f)}' +
+      '.wr171vsmid{font-size:9.5px;color:var(--ink-3,#8b93a3);white-space:nowrap}' +
+      '.wr171d{font-size:10.6px;color:#a9b2c0;line-height:1.55;margin:4px 0 6px}' +
+      '.wr171evs{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0}' +
+      '.wr171ev{display:flex;align-items:center;gap:5px;border:1px solid rgba(232,201,136,.5);border-radius:7px;padding:3px 8px;background:linear-gradient(180deg,rgba(232,201,136,.16),rgba(0,0,0,.15))}' +
+      '.wr171ev.fire{border-color:#e07f5a}.wr171ev.flood{border-color:#5aa6d6}.wr171ev.snaraid{border-color:#bcd6e0}.wr171ev.woodox{border-color:#8fd694}' +
+      '.wr171evic{font-size:13px}.wr171evnm{font-size:11px;color:#f0d69b;font-weight:700}.wr171evd{font-size:10px;color:#e8c988}' +
+      '.wr171mtlhd{font-size:10.5px;color:#e8c988;margin:5px 0 3px}' +
+      '.wr171mtl{border-left:1px dashed rgba(201,164,92,.3);padding-left:8px;display:flex;flex-direction:column;gap:3px}' +
+      '.wr171m{display:flex;align-items:flex-start;gap:6px;font-size:10.3px;line-height:1.45;color:#b9c2ce}' +
+      '.wr171m.event .wr171mic{filter:saturate(1.5)}.wr171m.crit{color:#ff9b8f}.wr171m.gain{color:#8fd694}' +
+      '.wr171mic{flex:0 0 14px;text-align:center}.wr171mtxt{flex:1}.wr171mtxt b{color:#e8dfc8}.wr171mt{color:#9fb0c4;margin-left:3px}' +
+      '.wr171mdesc{color:#9aa5b4;margin-left:4px}.wr171md{color:#e8c988;white-space:nowrap;font-weight:600}' +
+      '.wr171mnone{font-size:10px;color:var(--ink-3,#8b93a3);padding:2px 0}' +
+      '.wr171sps{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}' +
+      '.wr171sp{font-style:normal;font-size:9px;color:#101318;background:#e8c988;border-radius:4px;padding:1px 5px;font-weight:700}' +
+      "</style>";
+    var html = '<h3>' + esc(gt("v171ReportTitleT")) + "</h3>" + sub + bar +
+      '<div class="wr171list wh162list">' + body + "</div>" + css +
+      '<div style="text-align:center;margin-top:10px"><button class="sgbtn sm ghost" data-sgact="close">' + T("close") + "</button></div>";
+    modal(html, "xwide");
+    /* modal 重置了 className，这里补回宽版类 */
+    try { var _b = document.querySelector("#sgMask .sg-modal"); if (_b) _b.classList.add("wr171w"); } catch (e) {}
   }
+  /* 兼容旧调用：战史 → 战报 */
+  function warHistOpen162(filter) { return warHistOpen171(filter); }
+
   function march159PanelHTML(u) {
     if (!u) return "";
     var live = march159List(u).filter(function (m) { return m && !m.done; });
