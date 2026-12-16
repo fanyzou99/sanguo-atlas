@@ -14631,8 +14631,13 @@ var BOTS = [
       wallCost: wallCost, v166CaptureBld: v166CaptureBld, v166WallHit: v166WallHit, v166ApplyCapture: v166ApplyCapture,
       v166MarkSack: v166MarkSack, v166WallOf: v166WallOf,
       newCityObj: newCityObj, siegeCapture: siegeCapture, cityFall143: cityFall143, BUILDINGS: BUILDINGS,
-      save: save, wallOpen: wallOpen   /* V166：诊断持久化/UI */
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED */
+      save: save, wallOpen: wallOpen,   /* V166：诊断持久化/UI */
+      V167_TAG: function () { return V167_TAG; }, V167_ALONG_KM: function () { return V167_ALONG_KM; },
+      v167DistKm: v167DistKm, v167TermOf: v167TermOf, v167MarchExtra: v167MarchExtra,
+      v167Along: v167Along, v167SegDist: v167SegDist, v167RouteOf: v167RouteOf,
+      v167GarrisonN: v167GarrisonN, v167Detach: v167Detach, v167Garrison: v167Garrison,
+      v167Confirm: v167Confirm, cityMetaOf: cityMetaOf, gMonth: gMonth, march159Return159: march159Return159
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -21486,7 +21491,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   }
   function march159Left(u, m) {
     var gm = gMonth(u);
-    var extra = ((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0;
+    var extra = (((m.stage || 0) === 0 && m.kind === "attack") ? (m.months167 ? m.months167 - 4 : 0) : 0) +
+                (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0);
     var due = (m.gm0 || 0) + Math.max(0, m.stage || 0) + 1 + extra;
     return Math.max(0, due - gm);
   }
@@ -21580,8 +21586,92 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     ec.wounded = (ec.wounded || 0) + Math.round(n * (woundPct == null ? 0.5 : woundPct));
     return n;
   }
+  /* ================= V167：距离/周期/途经城核心 =================
+     坐标来自 cityMetaOf(cn) = __SGAtlas.cityData 的经纬度 x(东经)/y(北纬)。
+     距离用 Haversine 近似公里；档位：≤300km=3月、≤700km=4月、≤1400km=5月、>1400km=6月。
+     途经城：起点→目标线段的垂距 ≤180km 且投影 t∈(0.08,0.92) 的敌城，按 t 由近及远。 */
+  var V167_TAG = "V167_ROUTE_MARCH";   /* V167_A_INJECTED */
+  var V167_ALONG_KM = 180;             /* 途经判定：到行军线段的最大垂距(km) */
+  function v167Coord(cn) {
+    var m = cityMetaOf(cn);
+    return { x: +m.x || 0, y: +m.y || 0 };
+  }
+  function v167DistKm(a, b) {
+    var A = (typeof a === "string") ? v167Coord(a) : a;
+    var B = (typeof b === "string") ? v167Coord(b) : b;
+    var R = 6371, rad = Math.PI / 180;
+    var dLat = (B.y - A.y) * rad, dLon = (B.x - A.x) * rad;
+    var la1 = A.y * rad, la2 = B.y * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
+  }
+  /* 距离档位：{ months, key } —— months 为总周期(3~6)，行军额外 = months-3 */
+  function v167TermOf(km) {
+    km = Math.max(0, Math.round(+km || 0));
+    if (km <= 300) return { months: 3, key: "v167NearT" };
+    if (km <= 700) return { months: 4, key: "v167MidT" };
+    if (km <= 1400) return { months: 5, key: "v167FarT" };
+    return { months: 6, key: "v167UltraT" };
+  }
+  function v167MarchExtra(km) { return v167TermOf(km).months - 3; }  /* 0~3 追加行军月 */
+  /* 点到线段(A→B)垂距(km)与投影参数 t */
+  function v167SegDist(A, B, P) {
+    var vx = B.x - A.x, vy = B.y - A.y;
+    var wx = P.x - A.x, wy = P.y - A.y;
+    var len2 = vx * vx + vy * vy;
+    var t = len2 ? (wx * vx + wy * vy) / len2 : 0;
+    var tc = Math.max(0, Math.min(1, t));
+    var cx = A.x + vx * tc, cy = A.y + vy * tc;
+    /* 经纬度转公里：纬度每度111km，经度按平均纬度缩放 */
+    var latAvg = (A.y + B.y) / 2, kx = 111 * Math.cos(latAvg * Math.PI / 180), ky = 111;
+    return { km: Math.round(Math.sqrt(Math.pow((P.x - cx) * kx, 2) + Math.pow((P.y - cy) * ky, 2))), t: t };
+  }
+  /* 途经敌城列表：按投影 t 由近及远；排除起点/目标/己方城 */
+  function v167Along(u, src, dst) {
+    var w = warState(u), A = v167Coord(src), B = v167Coord(dst), out = [];
+    var owned = u.bat.owned || [];
+    Object.keys(w.cities).forEach(function (cn) {
+      if (cn === src || cn === dst) return;
+      if (owned.indexOf(cn) >= 0) return;
+      var P = v167Coord(cn);
+      var r = v167SegDist(A, B, P);
+      if (r.t > 0.08 && r.t < 0.92 && r.km <= V167_ALONG_KM) out.push({ cn: cn, t: r.t, km: r.km });
+    });
+    out.sort(function (a, b) { return a.t - b.t; });
+    return out;
+  }
+  /* 远征路线：途经城名数组 + 主目标（末位）。m.route167 = [途经...]，主目标存 m.dst */
+  function v167RouteOf(m) { return ((m && m.route167) || []).concat(m && m.dst ? [m.dst] : []); }
+  /* 顺道留兵驻守数：编队兵力的 18%，下限 1 上限 12000 */
+  function v167GarrisonN(sold) { return Math.max(1, Math.min(12000, Math.round(Math.max(0, +sold || 0) * 0.18))); }
+  /* V167：从远征编队按比例抽出 n 兵力（不改变 m.lossA），返回实际抽出数 */
+  function v167Detach(u, m, n) {
+    n = Math.max(0, Math.round(n || 0));
+    if (n <= 0) return 0;
+    var cards = march159Cards(u, m), tot = 0;
+    cards.forEach(function (cd) { tot += Math.max(0, Math.round(+cd.sold || 0)); });
+    if (!tot) return 0;
+    n = Math.min(tot, n);
+    var left = n;
+    cards.forEach(function (cd, i) {
+      var cur = Math.max(0, Math.round(+cd.sold || 0));
+      var cut = (i === cards.length - 1) ? Math.min(cur, left) : Math.round(n * cur / tot);
+      cut = Math.max(0, Math.min(cur, cut, left));
+      cd.sold = cur - cut; left -= cut;
+    });
+    return n - left;
+  }
+  /* V167：攻下途经城后留 18% 兵力驻守（转入该城 pool） */
+  function v167Garrison(u, m, cn) {
+    var n = v167GarrisonN(march159Troops(u, m));
+    var got = v167Detach(u, m, n);
+    var dc = cityObjOf(u, cn);
+    if (dc) { dc.pool = (dc.pool || 0) + got; return got; }
+    return 0;
+  }
   /* ---------- 出征：开始远征 ---------- */
-  function march159Start159(u, ti, dst, kind) {
+  function march159Start159(u, ti, dst, kind, along) {   /* V167：along = 途经敌城名数组 */
     u = u || me(); if (!u) return null;
     var c = ensureCity(u), t = (c.teams || [])[ti];
     if (!t) return toast(gt("v159NoTeamT"), "err"), null;
@@ -21602,6 +21692,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       kind = "attack";
       if (isOwn || !w.cities[dst]) return toast(gt("warOwnedT"), "err"), null;
     }
+    /* V167：距离/周期/途经队列（调防同样按距离计时） */
+    var _km167 = v167DistKm(src, dst);
+    var _mo167 = v167TermOf(_km167).months;
+    var _route167 = (Array.isArray(along) && along.length) ? along.slice(0, 4) : [];
     var slots = {};
     TEAM_POS.forEach(function (p) { slots[p.k] = t.slots[p.k] || null; });
     var id = "m" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
@@ -21610,7 +21704,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var m = {
       id: id, ti: ti, src: src, dst: dst, kind: kind, nm: t.nm || "", f: t.f || "yulin", sz: teamSizeOf(t),
       slots: slots, gm0: gMonth(u), stage: 0, done: false, result: "", logs: [],
-      morA: 66, morB: 60, lossA: 0, leadId: leadId, weather: "", created: Date.now()
+      morA: 66, morB: 60, lossA: 0, leadId: leadId, weather: "", created: Date.now(),
+      distKm167: _km167, months167: _mo167, route167: _route167, finalDst167: dst, origin167: src
     };
     march159List(u).unshift(m);
     warNews(u, "🚩 " + gt("v159StartedT", { t: march159Name(u, m), s: src, d: dst }), kind === "move" ? "" : "warn");
@@ -21632,7 +21727,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
          注意：due 必须在 while 条件里按当前 stage 实时计算（随 stage++ 同步增大），
          不可用缓存变量在 stage++ 之前更新——否则下一轮仍用旧 due，导致一次推进跨多个阶段。 */
       while (!m.done && (m.stage || 0) < 4 &&
-             gm >= (m.gm0 || 0) + (m.stage || 0) + 1 + (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0) &&
+             gm >= (m.gm0 || 0) + (m.stage || 0) + 1 +
+                   (((m.stage || 0) === 0 && m.kind === "attack") ? ((m.months167 ? m.months167 - 4 : 0)) : 0) +
+                   (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0) &&
              guard++ < 8) {
         m.stage = (m.stage || 0) + 1;
         if (m.stage === 1) march159Arrive159(u, m);
@@ -21843,6 +21940,22 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       };
       try { siegeCapture(u, S159, "enl"); } catch (eCap159) {}
       m.capt = (S159.vic && S159.vic.capt) || 0;
+      /* V167：途经城顺道攻占 → 留兵驻守，主力切换下一目标继续进军；任一失败在 else/各 abort 退回原城 */
+      if (m.route167 && m.route167.length) {
+        var _cnW167 = m.dst;
+        var _gr167 = v167Garrison(u, m, _cnW167);
+        var _next167 = m.route167.shift();
+        m.dst = _next167;
+        m.stage = 0; m.gm0 = gMonth(u); m.months167 = 4;   /* 途经城之间固定行军1月+攻城3月 */
+        m.extra164 = 0; m.wxMode = ""; m.weather = "";
+        m.morA = 66; m.morB = 60; m.battle = null;
+        m.logs.unshift({ s: 4, k: "way167", txt: gt("v167WayCapturedT", { c: _cnW167 }) + (_gr167 ? "（留兵 " + fmt(_gr167) + "）" : "") });
+        warNews(u, "🚩 " + gt("v167WayCapturedT", { c: _cnW167 }), "ok");
+        try { warLogPush162(u, { kind: "expedition", title: gt("v167GoAlongT", { c: _cnW167 }),
+          detail: gt("v167WayCapturedT", { c: _cnW167 }), win: true, result: "waycapture", src: m.src, dst: _cnW167 }); } catch (eW167) {}
+        save();
+        return;   /* 不驻扎主力、不清原城编队位——编队继续在外征战 */
+      }
       m.done = true; m.result = "win";
       if (!march159Station159(u, m.dst, m)) {
         /* 极小概率：新占城无空位（旧档脏数据）→ 编队退回原城 */
@@ -22234,6 +22347,49 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v166InheritHintT: "この攻略では敵の建築レベルをそのまま継承し、城壁のみ0から再建します。",
         v166CostHintT: "1段階ごとに必要資源が倍増。攻略後は0から再開します。",
         v166LvT: "Lv.{n}"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  /* ================= V167：距离/周期/顺道攻城 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v167RuleT: "远征按地图距离计时：相邻城约3个月，越远行军越久，最长6个月；途经城池会提示顺道攻打，攻下即驻军占领，任一路战败全军退回原城。",
+        v167DistT: "行军距离", v167KmT: "{n} 里", v167TermT: "预计 {n} 个月",
+        v167NearT: "相邻", v167MidT: "中距", v167FarT: "远程", v167UltraT: "超远",
+        v167AlongT: "顺道城池", v167AlongHintT: "行军路线附近有 {n} 座城池，可勾选顺道攻打（攻下即占领，战败全军退回原城）：",
+        v167AlongNoneT: "沿途无敌城，可直取目标。", v167GoAlongT: "顺道攻下「{c}」",
+        v167SkipT: "不顺道，直取目标", v167RouteT: "行军路线", v167RouteSeqT: "依次：{c}",
+        v167WayCapturedT: "顺道攻占「{c}」，留兵驻守，继续进军", v167WayRetreatT: "顺道战败，全军退回「{c}」",
+        v167ChangeDstT: "目标改取「{c}」", v167TermLongT: "路途遥远，行军延长 {n} 个月",
+        v167PickRouteHintT: "敌城 = 攻打；途经敌城可在确认时勾选顺道攻打。距离越远行军越久（3~6个月）。"
+      },
+      en: {
+        v167RuleT: "Campaigns are timed by map distance: adjacent cities ~3 months, farther marches take longer up to 6. Cities along the route prompt for opportunistic attacks; captured cities are garrisoned, and any defeat retreats the whole force to its origin.",
+        v167DistT: "March distance", v167KmT: "{n} li", v167TermT: "~{n} months",
+        v167NearT: "Adjacent", v167MidT: "Mid", v167FarT: "Far", v167UltraT: "Ultra far",
+        v167AlongT: "Cities en route", v167AlongHintT: "{n} cities lie near the march route; tick to attack en route (captured = garrisoned, defeat = full retreat):",
+        v167AlongNoneT: "No enemy city en route; march straight to the target.", v167GoAlongT: "Take {c} en route",
+        v167SkipT: "Skip, march straight", v167RouteT: "March route", v167RouteSeqT: "In order: {c}",
+        v167WayCapturedT: "Took {c} en route, left a garrison, pressing on", v167WayRetreatT: "En-route defeat, whole force retreats to {c}",
+        v167ChangeDstT: "Target switched to {c}", v167TermLongT: "Long march, extended by {n} months",
+        v167PickRouteHintT: "Enemy city = attack; cities en route can be ticked to attack opportunistically. Farther = longer march (3~6 months)."
+      },
+      ja: {
+        v167RuleT: "遠征は地図上の距離で時間が決まります：隣接城は約3か月、遠いほど行軍が長く最大6か月。経路上の城は道中攻撃の提案が出され、攻略すれば駐屯占領、いずれかで敗北すると全軍が出発城へ撤退します。",
+        v167DistT: "行軍距離", v167KmT: "{n} 里", v167TermT: "約 {n} か月",
+        v167NearT: "隣接", v167MidT: "中距離", v167FarT: "遠距離", v167UltraT: "超遠距離",
+        v167AlongT: "道中の城", v167AlongHintT: "行軍経路付近に {n} 城があります。チェックで道中攻撃（攻略＝駐屯、敗北＝全軍撤退）：",
+        v167AlongNoneT: "道中に敵城なし、目標へ直行します。", v167GoAlongT: "道中で「{c}」を攻略",
+        v167SkipT: "道中攻撃せず直行", v167RouteT: "行軍経路", v167RouteSeqT: "順に：{c}",
+        v167WayCapturedT: "道中で「{c}」を攻略、駐屯を残し進軍継続", v167WayRetreatT: "道中で敗北、全軍「{c}」へ撤退",
+        v167ChangeDstT: "目標を「{c}」に変更", v167TermLongT: "遠路のため行軍を {n} か月延長",
+        v167PickRouteHintT: "敵城＝攻撃；経路上の敵城は確認時に道中攻撃を選択可。遠いほど行軍が長い（3〜6か月）。"
       }
     };
     if (typeof GT === "undefined") return;
@@ -22737,6 +22893,35 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<button class="sgbtn ghost" data-sgact="close">' + gt("v163CancelT") + "</button>" +
       '<button class="sgbtn" data-bat="sup-confirm" data-id="' + esc(id) + '" data-ti="' + (ti == null ? "" : ti) + '" data-s="' + (isSupply ? 1 : 0) + '">' + (isSupply ? gt("v163DoSupplyT") : gt("v163DoReinfT")) + "</button></div>", "narrow");
   }
+  /* V167：出征确认——若目标有途经敌城，弹窗勾选顺道攻打后发车 */
+  function v167Confirm(u, ti, dst) {
+    u = u || me(); if (!u) return;
+    var src = u.bat.cur;
+    var along = v167Along(u, src, dst);
+    var km = v167DistKm(src, dst), tm = v167TermOf(km);
+    var head = '<h3>🛤 ' + gt("v167RouteT") + " · " + esc(dst) + "</h3>" +
+      '<div class="sg-note" style="margin-bottom:8px">' + gt("v167DistT") + " " + fmt(km * 2) + gt("v167KmT", { n: "" }).replace("{n}", "") +
+      " · " + gt("v167TermT", { n: tm.months }) + " (" + gt(tm.key) + ")</div>";
+    var body = "";
+    if (along.length) {
+      body += '<div class="sg-note" style="margin-bottom:6px">' + gt("v167AlongHintT", { n: along.length }) + "</div>";
+      body += '<div class="v167along">' + along.map(function (a, i) {
+        return '<label class="v167al"><input type="checkbox" data-v167-cn="' + esc(a.cn) + '"' + (i === 0 ? " checked" : "") + ">" +
+          " ⚔ <b>" + esc(a.cn) + "</b> <small>(" + fmt(a.km * 2) + gt("v167KmT", { n: "" }).replace("{n}", "") + ")</small></label>";
+      }).join("") + "</div>";
+    } else {
+      body += '<div class="sg-note">' + gt("v167AlongNoneT") + "</div>";
+    }
+    var seq = along.length ? gt("v167RouteSeqT", { c: esc(along.map(function (a) { return a.cn; }).join(" → ")) + " → " + esc(dst) }) : esc(dst);
+    body += '<div class="sg-note" style="margin:7px 0">' + gt("v167RouteT") + "：" + seq + "</div>";
+    var foot = '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+      '<button class="sgbtn primary" data-bat="v167-go" data-t="' + ti + '" data-n="' + esc(dst) + '">⚔ ' + gt("v159StartT") + "</button>" +
+      '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>";
+    modal(head + body + foot +
+      "<style>.v167along{display:flex;flex-direction:column;gap:6px;max-height:32vh;overflow:auto}" +
+      ".v167al{display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-size:12.5px}" +
+      ".v167al:hover{border-color:#c9a45c}.v167al small{color:var(--ink-3);font-size:10.5px}</style>", "v167confirm");
+  }
   /* 出征：选择目标（我方城 = 调防 / 敌城 = 攻打） */
   function march159Open159(ti) {
     var u = me(); if (!u) return;
@@ -22764,12 +22949,18 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       .slice(0, 16).map(function (x) {
         var ec = x.ec, be = march159OfTarget(u, x.cn);
         var archTip164 = v164ArcherGuardOf(x.cn, u) ? " · " + gt("v164ArcherGuardT") : "";
+        /* V167：按地图距离显示里数与预计月数 */
+        var _km167 = v167DistKm(cur, x.cn), _tm167 = v167TermOf(_km167);
+        var _tip167 = " · 📏 " + fmt(_km167 * 2) + gt("v167KmT", { n: "" }).replace("{n}", "") +
+                      " · 🕒 " + gt("v167TermT", { n: _tm167.months }) + "(" + gt(_tm167.key) + ")";
+        var _along167 = v167Along(u, cur, x.cn);
+        if (_along167.length) _tip167 += " · 🛤 " + _along167.length + gt("v167AlongT");
         return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack"' + (be ? " disabled" : "") + ">" +
-          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
+          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
           '<span class="go">→</span></button>';
       }).join("");
     modal("<h3>⚔ " + gt("v159PickT") + "</h3>" +
-      '<div class="sg-note" style="margin-bottom:9px">' + gt("v159PickHintT") + "</div>" +
+      '<div class="sg-note" style="margin-bottom:9px">' + gt("v167PickRouteHintT") + "</div>" +
       '<div class="m159pick"><div class="m159team"><span class="av">' + styledArtSVG(lg, null, true) + "</span>" +
       '<span class="nm"><b>' + esc(t.nm || (T("teamT") + " " + (ti + 1))) + "</b>" +
       "<small>" + gt("v159LeaderT") + " " + esc(lg.name || "?") + " Lv." + cardLv(lead) + " · " + gt("v159TroopsT") + " " + fmt(troops) + "</small>" +
@@ -26516,7 +26707,23 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "march-open": march159Open159(parseInt(t.getAttribute("data-t"), 10) || 0); return;
       case "march-go": {
         var uM159 = me(); if (!uM159) return;
-        march159Start159(uM159, parseInt(t.getAttribute("data-t"), 10) || 0, t.getAttribute("data-n"), t.getAttribute("data-k") || "attack");
+        var _ti159 = parseInt(t.getAttribute("data-t"), 10) || 0;
+        var _dst159 = t.getAttribute("data-n"), _k159 = t.getAttribute("data-k") || "attack";
+        if (_k159 === "attack") { v167Confirm(uM159, _ti159, _dst159); return; }   /* V167：途经城确认 */
+        march159Start159(uM159, _ti159, _dst159, _k159);
+        return;
+      }
+      case "v167-go": {
+        var uV167 = me(); if (!uV167) return;
+        var tiV167 = parseInt(t.getAttribute("data-t"), 10) || 0, dstV167 = t.getAttribute("data-n");
+        var alongV167 = [];
+        try {
+          var _boxes167 = document.querySelectorAll("[data-v167-cn]");
+          for (var _bi167 = 0; _bi167 < _boxes167.length; _bi167++)
+            if (_boxes167[_bi167].checked) alongV167.push(_boxes167[_bi167].getAttribute("data-v167-cn"));
+        } catch (eBox167) {}
+        closeModal();
+        march159Start159(uV167, tiV167, dstV167, "attack", alongV167);
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
