@@ -11539,10 +11539,18 @@ var BOTS = [
     function pr(k, f, seed) { return Math.round((+MKT.base[k] || 2) * f * (0.9 + 0.2 * ((hashNum("mk" + seed + "_" + m) % 1000) / 1000)) * 10) / 10; }
     return { rice: pr("rice", sf.g, "r"), wood: pr("wood", sf.g, "w"), copper: pr("copper", sf.m, "c"), iron: pr("iron", sf.m, "i") };
   }
-  /* V109：集市买入价 / 卖出价（每单位，整数钱） */
+  /* V170：买卖价取整核心（四舍五入 + 卖出下限1）；mktQuote 与诊断探针共用同一口径，避免测试与实现脱节 */
+  function mktRoundQuote170(p) {
+    return { buy: Math.max(1, Math.round(p * MKT.buyMul)), sell: Math.max(1, Math.round(p * MKT.sellMul)) };
+  }
+  /* V109：集市买入价 / 卖出价（每单位，整数钱）
+     V170：修正取整规则——原 buy=ceil / sell=floor 对低价资源(粮草 base=2)会把买卖价差放大到失真
+           （现价2.2→买3卖1、秋收现价1.1→卖出floor到0）。改为买卖均四舍五入，卖出下限=1钱，
+           保证低基准价资源买卖价差回到合理区间、且卖出永不归零。 */
   function mktQuote(k) {
     var p = marketPrices(gMonth(me()))[k] || 1;
-    return { mkt: p, buy: Math.max(1, Math.ceil(p * MKT.buyMul)), sell: Math.max(0, Math.floor(p * MKT.sellMul)) };
+    var r = mktRoundQuote170(p);
+    return { mkt: p, buy: r.buy, sell: r.sell };
   }
   /* ---------------- V49 资源悬浮信息：是什么 · 时令售价与趋势 · 本城月产出与月消耗 ---------------- */
   var RES_META = {
@@ -14658,7 +14666,12 @@ var BOTS = [
       v169EscortNeed: v169EscortNeed, v169Total: v169Total, v169List: function (uu) { return v169List(uu || me()); },
       v169Transport: v169Transport, v169Monthly: v169Monthly, v169PanelHTML: function (uu) { return v169PanelHTML(uu || me()); },
       v169ListHTML: function (uu) { return v169ListHTML(uu || me()); }, v169Preview: v169Preview, v169SyncDst: v169SyncDst,
-      transportRes: transportRes, transportOpen: transportOpen, tickMonth: tickMonth, v169CityObj: v169CityObj
+      transportRes: transportRes, transportOpen: transportOpen, tickMonth: tickMonth, v169CityObj: v169CityObj,
+      /* V170：市集买卖价取整修正调试句柄（V170_C_INJECTED） */
+      V170_TAG: "V170_MKT_ROUND", mktRoundQuote170: mktRoundQuote170,
+      mktQuoteAt170: function (p) { var r = mktRoundQuote170(p); return { p: p, buy: r.buy, sell: r.sell }; },
+      mktQuoteProbe170: function () { return [0.9, 1.0, 1.1, 1.5, 2.2, 2.5, 3.2, 5.6, 7.8, 10].map(function (p) { var r = mktRoundQuote170(p); return { p: p, buy: r.buy, sell: r.sell }; }); },
+      mktSettleProbe170: function (k, q) { var qt = mktQuote(k); return { k: k, q: q, sellGain: q * qt.sell, buyCost: q * qt.buy }; }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
