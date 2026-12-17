@@ -13112,11 +13112,21 @@ var BOTS = [
 
   var MOB_TYPES = [
     { k: "bandit", n: "山贼", nen: "山賊", en: "Bandits", icon: "🗡" },
-    { k: "huang", n: "黄巾余党", nen: "黄巾残党", en: "Yellow-Turban Remnants", icon: "🟡" },
+    { k: "huang", n: "黄巾余党", nen: "黄巾残党", en: "Yellow-Turban Remnants", icon: "🟡", elite: 1 },
     { k: "pirate", n: "水贼海盗", nen: "水賊海賊", en: "River Pirates", icon: "⛵" },
-    { k: "qiang", n: "羌兵游骑", nen: "羌兵遊騎", en: "Qiang Riders", icon: "🏹" }
+    { k: "qiang", n: "羌兵游骑", nen: "羌兵遊騎", en: "Qiang Riders", icon: "🏹" },
+    { k: "chilong", n: "赤龙军", nen: "赤龍軍", en: "Red Dragon Army", icon: "🐉", elite: 1 }
   ];
   function mobTypeName(t) { var l = lang(); return l === "zh" ? t.n : l === "ja" ? t.nen : t.en; }
+  /* V172：野外事件战力分级——
+     普通散匪（山贼/水贼/羌骑）：按本股真实兵力出战，几十万大军可碾压，不做镜像；
+     翻盘军团（黄巾/赤龙）：人多（对位我军兵力）但将弱、个别渠帅强。
+     mob.t "huangjin" 为历史夹具别名，同样视为翻盘军团。 */
+  var V172_TAG = "V172_MOB_TIER_BALANCE";
+  function mobIsElite172(mob) {
+    var t = mob && mob.t;
+    return t === "huang" || t === "huangjin" || t === "chilong";
+  }
   /* 野怪位置：均为城墙外的郊野带（% 为 .sg-field 容器坐标） */
   var MOB_SPOTS = [[12, 7], [46, 5], [82, 7], [4, 30], [95, 34], [10, 90], [47, 95], [84, 90]];
   function ensureMobs(u) {
@@ -13188,8 +13198,42 @@ var BOTS = [
   function mobEnemies(u, mob, squad) {
     var bti = (mob.ti != null) ? mob.ti : mobTierOf(mob.lv);
     var mrk = Math.min(RANKS.length - 1, Math.floor(mob.lv / 3));
-    /* V141: 动态对位——武将数量与玩家出战武将相当、各将兵力与对战武将相当（黄巾渠帅按池序对位出战强度） */
     var sq141 = (squad && squad.length) ? squad.filter(Boolean) : null;
+
+    /* ===== V172-A：普通散匪（山贼/水贼/羌骑）——按本股真实兵力出战，不做镜像对位 =====
+       旧版 V141 不分敌种地把 mob.troop 镜像成我军规模，导致"面板几千、实战几十万+张角级名将"的错乱：
+       几十万大军讨伐几千散兵竟会打不过。现散匪按 baseTroop（几千级）出战，敌将用普通池偏弱将，
+       tm 反推使实际兵力总和≈本股规模；mob.troop 回写为真实兵力，面板显示=实战。 */
+    if (!mobIsElite172(mob)) {
+      var base172 = Math.max(200, Math.round(mobBaseTroop160(mob)));
+      var pool172 = stagePool();
+      var bi172 = Math.max(0, pool172.map(function (x) { return x.id; }).indexOf(mob.gid));
+      var arr172 = [{ gid: mob.gid, lv: mob.lv, m: 0.78, ti: bti, rk: mrk, tm: 0.3 }];
+      var n172 = Math.min(2, Math.floor(mob.lv / 8));
+      for (var i172 = 0; i172 < n172; i172++) {
+        var j172 = Math.max(0, bi172 - 1 - i172), mlv172 = Math.max(1, mob.lv - 2);
+        arr172.push({ gid: pool172[j172].id, lv: mlv172, m: 0.72, ti: Math.max(0, bti - 1 - (i172 % 2)),
+          rk: Math.min(RANKS.length - 1, Math.floor(mlv172 / 3)), tm: 0.3 });
+      }
+      /* tm 反推：各敌将实际兵力之和 ≈ 本股真实兵力（不是我军几十万） */
+      try {
+        var rawSum172 = 0;
+        var rawEach172 = arr172.map(function (e172) {
+          var _p172 = unitOf({ gid: e172.gid, lv: e172.lv, t: e172.ti, rk: e172.rk }, "B", { form: formOfUnitIdx(e172.gid) });
+          var _r172 = _p172 ? Math.max(1, _p172.troopMax || 0) : 1; rawSum172 += _r172; return _r172;
+        });
+        if (rawSum172 > 0) {
+          var share172 = base172 / rawSum172;
+          arr172.forEach(function (e172) { e172.tm = Math.max(0.02, Math.min(1, share172)); });
+        }
+      } catch (e172x) {}
+      try { mob.troop = base172; } catch (e172t) {}   /* 显示=实战：本股真实兵力 */
+      return arr172;
+    }
+
+    /* ===== V141/V172-B：翻盘军团（黄巾/赤龙）——保留对位"人多"，但将弱、个别渠帅强 =====
+       人数与玩家出战编队相当（mob.troop 回写为对位总兵力）；首位渠帅（张角）保留强战力 m=0.9，
+       其余将按序递减弱化，体现"人多将弱、个别渠帅强"，避免整队都是顶级名将。 */
     if (sq141 && sq141.length >= 3) {
       var gens141 = [];
       HUANGJIN_141.forEach(function (nm141) { var gg141b = gByName(nm141); if (gg141b) gens141.push(gg141b); });
@@ -13204,7 +13248,8 @@ var BOTS = [
         for (var k141 = 0; k141 < n141; k141++) {
           var g141 = gens141[k141];
           var lv141 = Math.max(1, mob.lv - k141);
-          var e141 = { gid: g141.id, lv: lv141, m: 0.9, ti: bti, rk: Math.min(RANKS.length - 1, Math.floor(lv141 / 3)), tm: 0.3 };
+          var m141 = k141 === 0 ? 0.9 : Math.max(0.5, 0.9 - k141 * 0.15);  /* V172：个别强、多数弱 */
+          var e141 = { gid: g141.id, lv: lv141, m: m141, ti: bti, rk: Math.min(RANKS.length - 1, Math.floor(lv141 / 3)), tm: 0.3 };
           try {
             var _p141 = unitOf({ gid: g141.id, lv: lv141, t: bti, rk: e141.rk }, "B", { form: formOfUnitIdx(g141.id) });
             var _raw141 = _p141 ? Math.max(1, _p141.troopMax || 0) : 0;
@@ -13216,10 +13261,10 @@ var BOTS = [
         return out141;
       }
     }
-    var arr = [{ gid: mob.gid, lv: mob.lv, m: 0.9, ti: bti, rk: mrk, tm: 0.3 }], pool = stagePool();
+    var arr = [{ gid: mob.gid, lv: mob.lv, m: 0.78, ti: bti, rk: mrk, tm: 0.3 }], pool = stagePool();
     var bi = Math.max(0, pool.map(function (x) { return x.id; }).indexOf(mob.gid));
     var n = Math.min(2, Math.floor(mob.lv / 6));
-    for (var i = 0; i < n; i++) { var j = Math.max(0, bi - 1 - i); var mlv = Math.max(1, mob.lv - 1); arr.push({ gid: pool[j].id, lv: mlv, m: 0.75, ti: Math.max(0, bti - 1 - (i % 2)), rk: Math.min(RANKS.length - 1, Math.floor(mlv / 3)), tm: 0.3 }); }
+    for (var i = 0; i < n; i++) { var j = Math.max(0, bi - 1 - i); var mlv = Math.max(1, mob.lv - 1); arr.push({ gid: pool[j].id, lv: mlv, m: 0.7, ti: Math.max(0, bti - 1 - (i % 2)), rk: Math.min(RANKS.length - 1, Math.floor(mlv / 3)), tm: 0.3 }); }
     return arr;
   }
   /* ================= V91：城市模型（后台「城市模型」页签，云端 key = citymodel） =================
@@ -14592,6 +14637,7 @@ var BOTS = [
       coalitionMonthly: coalitionMonthly, coalResolve: coalResolve, coalOpenModal: coalOpenModal, coalDefForce: coalDefForce,
       coalState: function () { var _m = me(); return _m && _m.coal; }, randEventMonthly: randEventMonthly, evList134: function () { return EV134; },
       mobEnemies: mobEnemies, HUANGJIN: function () { return HUANGJIN_141; }, teamCards: function (uu, ti) { return teamCards(uu, ti); }, troopCapEff: function (cc, gg) { return troopCapEff(cc, gg); }, troopOfCard: function (cc, gg) { return troopOfCard(cc, gg); },   /* V141：黄巾山贼团伙调试（惰性取值） */
+      V172_TAG: function () { return V172_TAG; }, mobIsElite172: mobIsElite172, MOB_TYPES172: function () { return MOB_TYPES; },   /* V172：野外事件战力分级（哨兵惰性取值） */
       eliteAttachSquad: eliteAttachSquad, eliteLeaderOf: eliteLeaderOf, eliteLegendOf: eliteLegendOf, ensureCity: ensureCity, distPreview: distPreview,   /* V137：特种兵跨武将调试 */
       warFacTot139: function (uu) { var ww = warState(uu), tt = {}; Object.keys(ww.cities).forEach(function (cn3) { var c3 = ww.cities[cn3]; tt[c3.wlk] = (tt[c3.wlk] || 0) + (c3.troops || 0) + (c3.pool || 0) + (c3.wounded || 0); }); return tt; },
       warDefenderList: warDefenderList, warMonthly: warMonthly, warState: warState, warCityListHTML: warCityListHTML, warSquadPower: warSquadPower, HIST_ROSTERS: function () { return HIST_ROSTERS; },   /* V139：势力对抗调试（HIST_ROSTERS 惰性取值） */
@@ -18816,9 +18862,11 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var selMap = BATUI.mobTi || (BATUI.mobTi = {});
     if (selMap[idx] == null || !teamReady(u, selMap[idx]).ok) selMap[idx] = firstReadyTeam(u);
     var pick = selMap[idx];
-    /* V141: 山贼团伙动态对位——武将数量/兵力与我军出战编队相当，详情兵力实时刷新 */
+    /* V141/V172: 翻盘军团（黄巾/赤龙）动态对位——武将数量/兵力与我军出战编队相当，详情兵力实时刷新；
+       普通散匪（山贼/海盗/羌骑）不镜像，只显示本股真实兵力，不挂渠帅名单。 */
     var _sq141 = null; try { _sq141 = teamCards(u, pick); } catch (e141s) {}
-    if (_sq141 && _sq141.length >= MOB_TEAM_MIN && !mob.dead) {
+    if (!mobIsElite172(mob)) { mob._fleet141 = null; }
+    else if (_sq141 && _sq141.length >= MOB_TEAM_MIN && !mob.dead) {
       try {
         var _en141 = mobEnemies(u, mob, _sq141);
         var _nm141 = _en141.map(function (e141m) { var gg141m = gById(e141m.gid); return gg141m ? gg141m.name : ""; }).filter(Boolean);
@@ -18916,6 +18964,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="m160hd"><div class="m160ic">' + ty.icon + "</div><div style=\"min-width:0\">" +
       "<h3>" + mobTypeName(ty) + (mob.dead ? " ☠" : "") + "</h3>" +
       '<div class="m160sub"><span class="m160tag">Lv.' + mob.lv + "</span>" +
+      '<span class="m160tag ' + (mobIsElite172(mob) ? "r" : "b") + '">' + (mobIsElite172(mob) ? "👑 " + gt("m172EliteTag") : gt("m172MobTag")) + "</span>" +
       (mob.camp ? '<span class="m160tag">' + (mob.water ? "⛵" : "⛺") + " " + gt("m160CampT") + "</span>" : '<span class="m160tag">' + gt("m160FieldT") + "</span>") +
       (state160 ? '<span class="m160tag ' + stateCls + '">' + esc(state160) + "</span>" : "") +
       "</div></div></div>" +
@@ -18928,6 +18977,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="m160cell"><div class="lb">' + gt("m160RecT") + '</div><div class="vl"' + (mob.dead ? ' style="color:#7f8896"' : ' style="color:#8ed6a5"') + ">" + (mob.dead ? "—" : "+" + fmt(rec160)) + "</div></div>" +
       "</div>" +
       (mob._fleet141 && mob._fleet141.length ? '<div class="m160note">🌪 ' + gt("mobFleet141T") + " · " + esc(mob._fleet141.join("、")) + "</div>" : "") +
+      '<div class="m160note">' + (mobIsElite172(mob) ? gt("m172EliteHint") : gt("m172MobHint")) + "</div>" +
       (mob.dead ? "" :
         '<div class="m160sec">' + gt("m160ReadyT") + "<small>" + gt("m160RuleShortT") + "</small></div>" +
         (readyHTML || '<div class="m160rest" style="color:#e07f7f">' + gt("mobNoTeam") + "</div>") +
@@ -21298,6 +21348,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v159PickHintT: "敌城 = 攻打（行军 1 月 + 攻城 3 月）；我方城 = 调防（行军 1 月后驻扎）。",
         /* V160：城外贼寇确认页 */
         m160FieldT: "郊野出没", m160CampT: "营地", m160BossT: "贼首", m160PowerT: "战力",
+        /* V172：野外事件战力分级 */
+        m172EliteTag: "翻盘军团", m172MobTag: "散兵游勇",
+        m172EliteHint: "👑 黄巾/赤龙之类乱世军团——兵多将寡，仅个别渠帅悍勇；大军压境可破，但渠帅不可轻敌。",
+        m172MobHint: "⚔ 本股贼众按真实兵力迎战，不再虚张声势——大编队可径直碾压。",
         m160RecT: "预计招降", m160RecHintT: "按本股贼众兵力结算，不随我军编队膨胀",
         m160ReadyT: "可出战编队", m160LootT: "预计缴获",
         m160RestT: "另有 {n} 支编队兵力不足", m160RuleShortT: "至少 3 将 · 须含中军",
@@ -21334,6 +21388,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v159PickHintT: "Enemy city = attack (1 month march + 3 months siege); own city = redeploy (garrison after 1 month).",
         /* V160：bandit confirm page */
         m160FieldT: "In the wilds", m160CampT: "Camp", m160BossT: "Outlaw chief", m160PowerT: "Power",
+        /* V172: field-event power tiers */
+        m172EliteTag: "Rebel Host", m172MobTag: "Loose Rabble",
+        m172EliteHint: "👑 Yellow Turban / Red Dragon rebel hosts — many troops, few strong generals; only a lone chieftain is fierce. A large army can crush them, but mind the chieftain.",
+        m172MobHint: "⚔ This band fights at its true strength — no inflated numbers. A full formation can simply overwhelm it.",
         m160RecT: "Expected recruits", m160RecHintT: "scaled to this band, not to our formation",
         m160ReadyT: "Ready formations", m160LootT: "Expected loot",
         m160RestT: "{n} more formations are under strength", m160RuleShortT: "3+ generals · Center required",
@@ -21370,6 +21428,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v159PickHintT: "敵城＝攻略（行軍 1 か月＋攻城 3 か月）、自城＝移駐（行軍 1 か月後に駐屯）。",
         /* V160：城外の賊討伐・確認画面 */
         m160FieldT: "郊外に出没", m160CampT: "野営", m160BossT: "賊首", m160PowerT: "戦力",
+        /* V172：野外イベント戦力区分 */
+        m172EliteTag: "反乱軍団", m172MobTag: "雑兵集団",
+        m172EliteHint: "👑 黄巾・赤龍など乱世の軍団——兵は多く将は弱く、ただ一帥のみ勇猛。大軍で攻め破れるが、渠帥を軽視するな。",
+        m172MobHint: "⚔ この賊は実兵力で戦う——もはや見せかけの大軍ではない。正編の編成で軽く圧倒できる。",
         m160RecT: "予想投降兵", m160RecHintT: "賊の規模で決まり、我が編成では増えない",
         m160ReadyT: "出撃可能な編成", m160LootT: "予想鹵獲",
         m160RestT: "他に {n} 編成が兵力不足", m160RuleShortT: "3 将以上・中軍必須",
