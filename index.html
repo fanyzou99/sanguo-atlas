@@ -14784,8 +14784,13 @@ var BOTS = [
       march174Battle: march174Battle, march174Final: march174Final,
       v174Gauntlet: v174Gauntlet, v174OrderUnits: v174OrderUnits, v174UnitPower: v174UnitPower,
       march174CoalitionIntel: function (uu, dst) { return march174CoalitionIntel(uu || me(), dst); },
-      march159Left: function (uu, mm) { return march159Left(uu || me(), mm); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED */
+      march159Left: function (uu, mm) { return march159Left(uu || me(), mm); },
+      /* V175：城池列表实际作战兵力 / 部队数 / 伤兵 调试句柄 */
+      V175_TAG: function () { return V175_TAG; },
+      cityOwnStats175: function (uu, cn) { var u2 = uu || me(); return cityOwnStats175(u2, cityObjOf(u2, cn)); },
+      cityListHTML175: function (uu) { return cityListHTML(uu || me()); },
+      warListRowOwn175: function (uu, cn) { return warListRowOwn(uu || me(), cn); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -20189,35 +20194,57 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     return { n: sq.length, power: p };
   }
   /* ---------- 右侧：天下城池清单（V79 替换原「我的城市」） ---------- */
+  /* V175：城池列表口径修正——显示「实际作战兵力」而非「最高作战数量」：
+     旧代码用 troopOfCard(cd) 累加，那是按等级/星级/装备成长曲线算出的【带兵上限】（满编值），
+     兵员未满时虚高；现改为逐将取实际现役兵 sold（受带兵上限钳制）+ 随队特种兵。
+     同时统计部队数（非空编队 / 编队槽上限）与城中伤兵。 */
+  var V175_TAG = "V175_CITY_ACTUAL_TROOPS";
+  function cityOwnStats175(u, c) {
+    var out = { troops: 0, reg: 0, elite: 0, units: 0, unitsMax: 0, away: 0, wounded: 0, gens: 0, pool: 0 };
+    if (!u || !c) return out;
+    var teams = c.teams || [];
+    out.unitsMax = teams.length;
+    out.wounded = cityWoundN(c);
+    out.pool = c.pool || 0;
+    var byId = {};
+    (u.cards || []).forEach(function (x) { if (x) byId[x.id] = x; });
+    teams.forEach(function (t) {
+      if (!t) return;
+      if (t.m159) { out.away++; return; }   /* V159：已出征编队不计入城内驻军 */
+      var has = 0;
+      TEAM_POS.forEach(function (p) {
+        var cid = t.slots && t.slots[p.k]; if (!cid) return;
+        var cd = byId[cid]; if (!cd) return;
+        has++;
+        var cb = unitCombatOf(u, cd, c);
+        if (!cb) return;
+        out.reg += Math.max(0, Math.round(cb.reg || 0));
+        out.elite += Math.max(0, Math.round(cb.el || 0));
+      });
+      if (has) { out.units++; out.gens += has; }
+    });
+    out.troops = out.reg + out.elite;
+    return out;
+  }
   function warListRowOwn(u, cn) {
     var c = (u.bat.cur === cn) ? u.bat.city : u.bat.cities[cn];
     if (!c) return "";
     var on = cn === u.bat.cur;
-    var tcnt = 0, away159 = 0;
-    (c.teams || []).forEach(function (t) {
-      if (t && t.m159) { away159++; return; }   /* V159：已出征编队不计入城内在编/驻军 */
-      TEAM_POS.forEach(function (p) { if (t.slots[p.k]) tcnt++; });
-    });
-    var troopTotal = 0;
-    (c.teams || []).forEach(function (t) {
-      if (t && t.m159) return;
-      TEAM_POS.forEach(function (p) {
-        var cid = t.slots[p.k]; if (!cid) return;
-        var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
-        if (cd) troopTotal += troopOfCard(cd, gById(cd.gid) || {});
-      });
-    });
+    var st175 = cityOwnStats175(u, c);
+    var troopTotal = st175.troops, teamN = st175.units, teamMax = st175.unitsMax || 5;
+    var unitsTxt = gt("v175TeamsT", { a: teamN, b: teamMax });
     var house = !!c.house;
-    /* V91：hover 显示城市模型 + 预备役/伤兵 */
-    var tip91 = cityModelTip(cn, { curPop: cityPop(u, c), extra: "🏛 " + gt("poolT") + " " + fmt(c.pool || 0) + " · " + gt("infT") + " " + fmt(cityWoundN(c)) });
+    /* V91：hover 显示城市模型 + 预备役/伤兵；V175 追加实际兵/部队数 */
+    var tip91 = cityModelTip(cn, { curPop: cityPop(u, c), extra: "🏛 " + gt("poolT") + " " + fmt(st175.pool) + " · " + gt("infT") + " " + fmt(st175.wounded) + " · " + unitsTxt });
     return '<button' + (on ? "" : ' data-bat="cityswitch" data-n="' + esc(cn) + '"') +
       ' class="sg-wrow own' + (on ? " on" : "") + '" title="' + esc(tip91) + '">' +
       '<span class="sg-wbar"></span>' +
       '<span class="sg-wmain"><b>' + esc(cn) + (house ? ' <i class="sg-whouse">🏛</i>' : "") +
       ' <i class="sg-wlv">Lv.' + (c.lv || 1) + "</i></b>" +
-      '<small><span>🛡 ' + fmt(troopTotal) + "</span><span>" + (on ? "● " + gt("warCurT") : tcnt + "/25") +
-      (away159 ? ' · <em class="bad" title="' + esc(gt("v159AwayT")) + '">🚩' + away159 + "</em>" : "") +
-      (cityWoundN(c) ? ' · <em class="bad">⚕' + fmt(cityWoundN(c)) + "</em>" : "") + "</span></small></span></button>";
+      '<small><span>🛡 ' + fmt(troopTotal) + "</span><span>" + (on ? "● " + gt("warCurT") + " · " : "") +
+      "<em style=\"font-style:normal\">⚔ " + unitsTxt + "</em>" +
+      (st175.away ? ' · <em class="bad" title="' + esc(gt("v159AwayT")) + '">🚩' + st175.away + "</em>" : "") +
+      ' · <em class="bad">⚕' + fmt(st175.wounded) + "</em></span></small></span></button>";
   }
   function warListRowFoe(u, cn) {
     var w = warState(u), c = w.cities[cn];
@@ -21704,6 +21731,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         v174LoseLogT: "共同決戦（{n} 部隊）：{r} 陣の末に全滅、「{t}」敗走",
         v174LoseNewsT: "共同攻城失敗、「{c}」守備軍が {n} 部隊を撃退"
       }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  /* ================= V175：城池列表实际作战兵力 / 部队数 / 伤兵 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v175TeamsT: "部队 {a}/{b}" },
+      en: { v175TeamsT: "Units {a}/{b}" },
+      ja: { v175TeamsT: "部隊 {a}/{b}" }
     };
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
