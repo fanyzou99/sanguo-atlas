@@ -14775,8 +14775,17 @@ var BOTS = [
       /* V173：编队显示顺序（命名置顶 / 手动调序 / 空队编号）调试句柄 */
       V173_TAG: function () { return V173_TAG; }, teamNamed173: teamNamed173,
       teamOrder173Get: teamOrder173Get, teamAutoSort173: teamAutoSort173, teamMove173: teamMove173,
-      teamEnsureOrder173: teamEnsureOrder173
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED */
+      teamEnsureOrder173: teamEnsureOrder173,
+      /* V174：多城合攻 / 田忌赛马调试句柄 */
+      V174_TAG: function () { return V174_TAG; },
+      march174Coalition: function (uu, dst) { return march174Coalition(uu || me(), dst); },
+      march174Leader: function (uu, dst) { return march174Leader(uu || me(), dst); },
+      march174UseTianji: march174UseTianji,
+      march174Battle: march174Battle, march174Final: march174Final,
+      v174Gauntlet: v174Gauntlet, v174OrderUnits: v174OrderUnits, v174UnitPower: v174UnitPower,
+      march174CoalitionIntel: function (uu, dst) { return march174CoalitionIntel(uu || me(), dst); },
+      march159Left: function (uu, mm) { return march159Left(uu || me(), mm); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -20546,6 +20555,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     }).join("");
     /* V159：出兵改「选编队」——按编队显示主将 / 总兵力 / 将领，点「出征」进入行军 */
     var besieged159 = march159OfTarget(u, cn);
+    var coalN174 = besieged159 ? march174Coalition(u, cn).length : 0;
     var myRows = (ensureCity(u).teams || []).map(function (tt, ti2) {
       if (!tt || tt.m159) return "";
       var cds = teamCards(u, ti2);
@@ -20558,7 +20568,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<span class="nm"><b>' + esc(tt.nm || (T("teamT") + " " + (ti2 + 1))) + "</b>" +
         '<small>' + gt("v159LeaderT") + " " + esc(lg2.name || "?") + " Lv." + cardLv(lead2) + " · " + gt("v159TroopsT") + " " + fmt(tp2) + "</small>" +
         '<small style="opacity:.72">' + cds.map(function (cd) { var g2 = gById(cd.gid) || {}; return esc(g2.name || "?"); }).join("、") + "</small></span>" +
-        '<button class="sgbtn sm primary" data-bat="march-go" data-t="' + ti2 + '" data-n="' + esc(cn) + '" data-k="attack"' + (besieged159 ? " disabled" : "") + ">⚔ " + gt("v159StartT") + "</button></div>";
+        '<button class="sgbtn sm ' + (besieged159 ? "" : "primary") + '" data-bat="march-go" data-t="' + ti2 + '" data-n="' + esc(cn) + '" data-k="attack">' + (besieged159 ? "🛡 " + gt("v174ReinfBtn") : "⚔ " + gt("v159StartT")) + "</button></div>";
     }).join("");
     modal('<style>' +
       '.sg-siegeinfo{--wc:' + wl.color + '}' +
@@ -20594,6 +20604,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-dglist">' + defRows + "</div>" +
       '<div class="sg-panel-hd"><h3><i>·</i>' + gt("v159PickTeamT") + "</h3><span class=\"sp\"></span><small style=\"color:" + hint[0] + "\">" + hint[1] + "</small></div>" +
       '<div class="sg-note" style="margin:-2px 0 6px;line-height:1.8;font-size:11px">' + gt("v159StartHintT") + "</div>" +
+      (coalN174 ? '<div class="sg-note" style="margin:-2px 0 6px;line-height:1.8;font-size:11px;color:#e8c988">' + gt("v174CoalInfoT", { n: coalN174 }) + "</div>" : "") +
       '<div class="sg-dglist" style="grid-template-columns:1fr">' + (myRows || '<div class="sg-note">' + gt("warNoSquadT") + "</div>") + "</div>" +
       '<div class="sg-note" style="line-height:1.9">' + gt("warRuleT") + "</div>" +
       '<div style="display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap">' +
@@ -21618,6 +21629,88 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V174：多城合攻 / 田忌赛马 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v174RuleShortT: "多城可合攻同一城：进程按最先出发部队的事件节点推进，决战前可随时增援；多部队默认按战力对位，智力武将可发动田忌赛马调序；一方最后一支部队被歼灭才判负。",
+        v174CoalTitleT: "联合攻城",
+        v174CoalInfoT: "多城合攻（{n} 支）：进程按最先出发部队的节点推进，决战前可继续增援；默认按战力顺序对位，田忌赛马可调序，最后一支部队被歼方负",
+        v174CoalDoneT: "合攻决战（{n} 支部队参战）",
+        v174ReinfBtn: "增援合攻", v174JoinTagT: "合攻中 · 可增援",
+        v174LeadTagT: "主攻", v174ReinfTagT: "增援",
+        v174JoinLogT: "「{t}」增援合攻「{c}」，随主攻「{l}」的事件节点推进",
+        v174TianjiT: "田忌赛马",
+        v174TianjiHintT: "由智力型武将发动：下驷对上驷、上驷对中驷，调整部队出击顺序以改变对位与战果",
+        v174TianjiOnT: "田忌赛马·已发动",
+        v174TianjiOnTagT: "田忌赛马已发动：{n}",
+        v174TianjiLogT: "智力型武将「{n}」(智 {i}) 发动「田忌赛马」，决战按奇阵调序出击",
+        v174TianjiOkT: "「{n}」发动田忌赛马（智 {i}）",
+        v174TianjiStageT: "仅决战前可发动田忌赛马",
+        v174NoIntelT: "合攻部队中无智力型武将（智力需高于武力）",
+        v174DuelLogT: "第{r}阵：{a} 对 {b} → {w} 胜，余兵 {x}",
+        v174DuelIdxT: "第 {r} 阵",
+        v174BothDeadT: "同尽",
+        v174WinLogT: "合攻决战（{n} 支部队）：{r} 阵破敌，「{t}」入城",
+        v174WinNewsT: "合攻得胜！「{c}」已破（{n} 支合攻部队参战）",
+        v174LoseLogT: "合攻决战（{n} 支部队）：{r} 阵后我军尽没，「{t}」败退",
+        v174LoseNewsT: "合攻失利，「{c}」守军击退 {n} 支攻城部队"
+      },
+      en: {
+        v174RuleShortT: "Multiple cities may jointly attack one target: the timeline follows the earliest-departed force; reinforcements can join before the decisive battle; units pair by power by default, and an intel general may invoke Tian Ji's Horse Racing to reorder; a side loses only when its last unit is destroyed.",
+        v174CoalTitleT: "Joint Siege",
+        v174CoalInfoT: "Joint siege ({n} forces): timeline follows the earliest-departed force; join before the decisive battle; pair by power by default, Tian Ji reorders; the side whose last unit falls loses",
+        v174CoalDoneT: "Joint decisive battle ({n} forces)",
+        v174ReinfBtn: "Reinforce", v174JoinTagT: "Besieging · can reinforce",
+        v174LeadTagT: "Main force", v174ReinfTagT: "Reinforcement",
+        v174JoinLogT: "{t} joins the siege of {c}, following the timeline of main force {l}",
+        v174TianjiT: "Tian Ji's Horse Racing",
+        v174TianjiHintT: "Invoked by an intel-type general: weakest vs strongest, strongest vs second — reorder your units to change matchups and outcome",
+        v174TianjiOnT: "Tian Ji active",
+        v174TianjiOnTagT: "Tian Ji active: {n}",
+        v174TianjiLogT: "Intel general {n} (INT {i}) invokes Tian Ji's Horse Racing: reordering the battle lineup",
+        v174TianjiOkT: "{n} invokes Tian Ji's Horse Racing (INT {i})",
+        v174TianjiStageT: "Tian Ji's Horse Racing can only be invoked before the decisive battle",
+        v174NoIntelT: "No intel-type general among the joint forces (INT must exceed MIG)",
+        v174DuelLogT: "Duel {r}: {a} vs {b} → {w} wins, {x} troops left",
+        v174DuelIdxT: "Duel {r}",
+        v174BothDeadT: "both fall",
+        v174WinLogT: "Joint decisive battle ({n} forces): broke the enemy in {r} duels; {t} enters the city",
+        v174WinNewsT: "Joint victory! {c} has fallen ({n} forces took part)",
+        v174LoseLogT: "Joint decisive battle ({n} forces): after {r} duels our forces are wiped out; {t} retreats",
+        v174LoseNewsT: "Joint assault failed; the garrison of {c} repelled {n} attacking forces"
+      },
+      ja: {
+        v174RuleShortT: "複数の城から同じ城を共同攻略可能：進行は最も早く出発した部隊のイベント節点に従い、決戦前なら増援を送れる。多部隊は既定で戦力順に対位、智力型武将は田忌の賽馬で順序を変更できる。最後の一部隊が全滅するまで敗北は宣言されない。",
+        v174CoalTitleT: "共同攻城",
+        v174CoalInfoT: "共同攻城（{n} 部隊）：進行は最も早く出発した部隊の節点に従い、決戦前は増援可能。既定は戦力順対位、田忌の賽馬で変更可、最後の部隊が全滅した側が敗北",
+        v174CoalDoneT: "共同決戦（{n} 部隊参戦）",
+        v174ReinfBtn: "増援攻城", v174JoinTagT: "攻城中 · 増援可",
+        v174LeadTagT: "主攻", v174ReinfTagT: "増援",
+        v174JoinLogT: "「{t}」が「{c}」攻略に増援参加、主攻「{l}」のイベント節点に従う",
+        v174TianjiT: "田忌の賽馬",
+        v174TianjiHintT: "智力型武将が発動：下駟を上駟に、上駟を中駟に当て、部隊の出撃順を変えて対位と戦果を変える",
+        v174TianjiOnT: "田忌の賽馬・発動済み",
+        v174TianjiOnTagT: "田忌の賽馬発動済み：{n}",
+        v174TianjiLogT: "智力型武将「{n}」(智 {i}) が「田忌の賽馬」を発動、決戦は奇陣で出撃",
+        v174TianjiOkT: "「{n}」が田忌の賽馬を発動（智 {i}）",
+        v174TianjiStageT: "田忌の賽馬は決戦前のみ発動可能",
+        v174NoIntelT: "共同攻城部隊に智力型武将がいない（智力が武力を上回る必要）",
+        v174DuelLogT: "第{r}陣：{a} 対 {b} → {w} の勝ち、残兵 {x}",
+        v174DuelIdxT: "第 {r} 陣",
+        v174BothDeadT: "相討ち",
+        v174WinLogT: "共同決戦（{n} 部隊）：{r} 陣で敵を破り、「{t}」が入城",
+        v174WinNewsT: "共同攻城成功！「{c}」陥落（{n} 部隊参戦）",
+        v174LoseLogT: "共同決戦（{n} 部隊）：{r} 陣の末に全滅、「{t}」敗走",
+        v174LoseNewsT: "共同攻城失敗、「{c}」守備軍が {n} 部隊を撃退"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V163：远征僵持阶段多种支援 三语 ================= */
   (function () {
     var ADD = {
@@ -21837,6 +21930,11 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     return V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))];
   }
   function march159Left(u, m) {
+    /* V174：合攻增援部队的剩余月数跟随最先出发部队的节点 */
+    if (m && !m.done && m.kind === "attack") {
+      var _ld174x = march174Leader(u, m.dst);
+      if (_ld174x && _ld174x !== m) return march159Left(u, _ld174x);
+    }
     var gm = gMonth(u);
     var extra = (((m.stage || 0) === 0 && m.kind === "attack") ? (m.months167 ? m.months167 - 4 : 0) : 0) +
                 (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0);
@@ -22054,7 +22152,20 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       morA: 66, morB: 60, lossA: 0, leadId: leadId, weather: "", created: Date.now(),
       distKm167: _km167, months167: _mo167, route167: _route167, finalDst167: dst, origin167: src
     };
+    var _coalPre174 = (kind === "attack") ? march174Coalition(u, dst) : [];
     march159List(u).unshift(m);
+    if (kind === "attack" && _coalPre174.length) {
+      /* V174：目标城已有我军合攻部队 → 本队加入合攻，节点/进程跟随最先出发的主攻部队 */
+      var _ldPre174 = _coalPre174[0];
+      m.join174 = _ldPre174.id;
+      if (_ldPre174.gm0 != null) m.gm0 = _ldPre174.gm0;
+      m.stage = _ldPre174.stage || 0;
+      m.wxMode = _ldPre174.wxMode || "";
+      m.extra164 = _ldPre174.extra164 || 0;
+      var _jtxt174 = gt("v174JoinLogT", { t: march159Name(u, m), c: dst, l: march159Name(u, _ldPre174) });
+      m.logs.unshift({ s: m.stage || 0, k: "join174", txt: _jtxt174 });
+      warNews(u, "🛡 " + _jtxt174, "ok");
+    }
     warNews(u, "🚩 " + gt("v159StartedT", { t: march159Name(u, m), s: src, d: dst }), kind === "move" ? "" : "warn");
     save();
     try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p) {}
@@ -22069,6 +22180,10 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var hits = 0;
     list.forEach(function (m) {
       if (!m || m.done) return;
+      if (m.kind === "attack") {
+        var _ld174 = march174Leader(u, m.dst);
+        if (_ld174 && _ld174 !== m) return;   /* V174：合攻增援部队不单独推节点，随最先出发部队进程 */
+      }
       var guard = 0;
       /* V164：恶劣天气拉长围城周期——stage>=2（僵持及以后）每阶段需额外满足 extra164 个月。
          注意：due 必须在 while 条件里按当前 stage 实时计算（随 stage++ 同步增大），
@@ -22087,6 +22202,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       }
       if (m.done) hits++;
     });
+    /* V174：合攻增援部队的阶段/事件节点始终与最先出发部队同步（进程只看主攻） */
+    var _synced174 = false;
+    list.forEach(function (m) {
+      if (!m || m.done || m.kind !== "attack") return;
+      var _ld = march174Leader(u, m.dst);
+      if (_ld && _ld !== m && !_ld.done) {
+        if ((m.stage || 0) !== (_ld.stage || 0)) { m.stage = _ld.stage || 0; _synced174 = true; }
+        if (_ld.gm0 != null) m.gm0 = _ld.gm0;
+        m.wxMode = _ld.wxMode || "";
+        m.extra164 = _ld.extra164 || 0;
+      }
+    });
+    if (_synced174) hits++;
     if (list.length > V159_MAX_DONE * 2) {
       var live = list.filter(function (x) { return x && !x.done; });
       var done = list.filter(function (x) { return x && x.done; }).slice(0, V159_MAX_DONE);
@@ -22218,6 +22346,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   }
   /* ④ 决战：沿用 simulate 引擎一次性决战；胜则占城驻扎，败则残部逃回原城 */
   function march159Final159(u, m) {
+    /* V174：多城合攻（或已发动田忌赛马）→ 多部队轮战结算（按战力对位/调序、末部队尽灭定胜负） */
+    var _coal174 = march174Coalition(u, m.dst);
+    var _tianji174 = !!((m.tianji174 && m.tianji174.on) || (_coal174[0] && _coal174[0].tianji174 && _coal174[0].tianji174.on));
+    if (_coal174.length > 1 || _tianji174) {
+      return march174Final(u, _coal174.length ? _coal174[0] : m);
+    }
     var w = warState(u), ec = w.cities[m.dst];
     /* V166：每次远征决战削目标城防 1 级（无论胜负） */
     try { v166WallHit(u, ec, m.dst); } catch (e166wh2) {}
@@ -22391,6 +22525,283 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       toast("🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "err", 9000);
     }
     try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p3) {}
+  }
+
+  /* ================= V174：多城合攻（联合攻城） =================
+     需求：攻打某城时允许多个城池的部队共同攻打同一目标；战斗进程以「最先出发」部队的事件节点为准；
+     决战前仍可派其他城池军队增援（加入合攻）；多部队作战默认按战力顺序分别对位；
+     智力型武将可发动「田忌赛马」调整出击顺序以改变对位/战果；双方最后一支部队被消灭才宣告失败。
+     实现：march174Coalition 归集合攻部队（不改 m159 结构），主攻 = created 最早（并列取列表更早入列者）；
+     v174Gauntlet 以单部队对决逐阵淘汰，败方部队兵归零离场，直到一方无存活部队；田忌顺序=把最弱部队提到首位。 */
+  var V174_TAG = "V174_COALITION_SIEGE";
+  function march174Coalition(u, dst) {
+    var L = march159List(u), tmp = [];
+    for (var i = 0; i < L.length; i++) {
+      var m = L[i];
+      if (m && !m.done && m.kind === "attack" && m.dst === dst) tmp.push({ m: m, i: i });
+    }
+    tmp.sort(function (a, b) {
+      var ca = +a.m.created || 0, cb = +b.m.created || 0;
+      if (ca !== cb) return ca - cb;
+      return b.i - a.i;   /* 同一毫秒入列：列表 unshift，下标更大者更早出发 */
+    });
+    return tmp.map(function (x) { return x.m; });
+  }
+  function march174Leader(u, dst) {
+    var c = march174Coalition(u, dst);
+    return c.length ? c[0] : null;
+  }
+  function march174IntelOf(u, m) {
+    var arr = [];
+    try { arr = sup163IntelCards(u, m) || []; } catch (eI174) { arr = []; }
+    return arr.length ? arr[0] : null;
+  }
+  function march174CoalitionIntel(u, dst) {
+    var coal = march174Coalition(u, dst), best = null;
+    coal.forEach(function (m) {
+      var ic = march174IntelOf(u, m);
+      if (ic && (!best || ic.intel > best.intel)) best = { cd: ic.cd, g: ic.g, intel: ic.intel, march: m };
+    });
+    return best;
+  }
+  /* 发动「田忌赛马」：合攻部队中智力型武将（智力>武力）调序，决战按奇阵出击（可改变对位与战果） */
+  function march174UseTianji(u, id) {
+    u = u || me(); if (!u) return { err: gt("v174TianjiStageT") };
+    var m = march159ById(u, id);
+    if (!m || m.kind !== "attack") return { err: gt("v174TianjiStageT") };
+    if (m.done || (m.stage || 0) >= 4) return { err: gt("v174TianjiStageT") };
+    var lead = march174Leader(u, m.dst) || m;
+    if (lead.tianji174 && lead.tianji174.on) {
+      return { ok: 1, already: 1, by: lead.tianji174.name || "?", intel: lead.tianji174.intel || 0 };
+    }
+    var ic = march174CoalitionIntel(u, m.dst);
+    if (!ic) return { err: gt("v174NoIntelT") };
+    lead.tianji174 = { on: 1, cardId: ic.cd.id, name: (ic.g && ic.g.name) || "?", intel: Math.round(ic.intel || 0), src: ic.march.src || "", gm: gMonth(u) };
+    var txt = gt("v174TianjiLogT", { n: lead.tianji174.name, i: lead.tianji174.intel });
+    lead.logs.unshift({ s: lead.stage || 1, k: "tianji174", txt: txt });
+    warNews(u, "🐴 " + txt, "ok");
+    try { warLogPush162(u, { kind: "expedition", title: gt("v174TianjiT") + "·" + m.dst, detail: txt, win: null, a: 0, b: 0, result: "tianji", src: ic.march.src || "", dst: m.dst }); } catch (eTJ174) {}
+    save();
+    return { ok: 1, by: lead.tianji174.name, intel: lead.tianji174.intel };
+  }
+  function v174UnitPower(un) {
+    if (!un) return 0;
+    var tr = Math.max(0, Math.round(un.troop != null ? +un.troop : +(un.troopMax || 0)));
+    var atk = Math.max(1, +(un.atk0 || un.atk) || 1), def = Math.max(1, +(un.def) || 1);
+    return Math.max(1, Math.round(tr * (atk + def) * (un.kp || 1)));
+  }
+  /* 默认：战力降序；田忌赛马：把最弱部队提到首位（下驷对上驷，上驷对中驷） */
+  function v174OrderUnits(units, tianji) {
+    var arr = (units || []).filter(function (x) { return x && x.alive !== false && (x.troop || 0) > 0; });
+    arr.sort(function (a, b) { return v174UnitPower(b) - v174UnitPower(a); });
+    if (tianji && arr.length >= 2) arr.unshift(arr.pop());
+    return arr;
+  }
+  /* 单部队对决：复用 simulate 引擎；败方部队被歼灭（兵归零离场），胜方带余兵继续 */
+  function v174Duel(ua, ub, gm) {
+    ua.side = "A"; ub.side = "B";
+    ua.alive = (ua.troop || 0) > 0; ub.alive = (ub.troop || 0) > 0;
+    if (!ua.sk) ua.sk = { n: "" }; if (!ub.sk) ub.sk = { n: "" };
+    if (ua.morale == null) ua.morale = 60; if (ub.morale == null) ub.morale = 60;
+    if (ua.moraleMax == null) ua.moraleMax = 100; if (ub.moraleMax == null) ub.moraleMax = 100;
+    if (ua.spd == null) ua.spd = 50; if (ub.spd == null) ub.spd = 50;
+    if (ua.kp == null) ua.kp = 1; if (ub.kp == null) ub.kp = 1;
+    if (ua.trig == null) ua.trig = 0; if (ub.trig == null) ub.trig = 0;
+    if (ua.troopMax == null) ua.troopMax = ua.troop || 0;
+    if (ub.troopMax == null) ub.troopMax = ub.troop || 0;
+    var res;
+    try { res = simulate([ua], [ub], { gm: gm }); }
+    catch (eSim174) { res = { win: (ua.troop || 0) >= (ub.troop || 0), pR: ua.troop || 0, eR: ub.troop || 0, rounds: 1 }; }
+    var aLeft = Math.max(0, Math.round(res && res.pR != null ? +res.pR : +(ua.troop || 0)));
+    var bLeft = Math.max(0, Math.round(res && res.eR != null ? +res.eR : +(ub.troop || 0)));
+    var aWin = !!(res && res.win);
+    if (aWin && aLeft > 0) { ua.troop = aLeft; ua.alive = true; ub.troop = 0; ub.alive = false; }
+    else if (!aWin && bLeft > 0) { ub.troop = bLeft; ub.alive = true; ua.troop = 0; ua.alive = false; }
+    else { ua.troop = 0; ua.alive = false; ub.troop = 0; ub.alive = false; }   /* 同归于尽 */
+    return { win: aWin, rounds: (res && res.rounds) || 1, aLeft: ua.troop || 0, bLeft: ub.troop || 0 };
+  }
+  /* 多部队轮战：每回合双方存活部队按当前战力/调序列阵，逐位分别对决；败者部队被歼离场，一方部队尽灭才判负 */
+  function v174Gauntlet(Aunits, Bunits, tianji, gm) {
+    var A = Aunits || [], B = Bunits || [];
+    A.concat(B).forEach(function (x) {
+      if (!x) return;
+      if (x.alive == null) x.alive = (x.troop || 0) > 0;
+      if (x.troopMax == null) x.troopMax = x.troop || 0;
+      if (x.morale == null) x.morale = 60;
+      if (x.moraleMax == null) x.moraleMax = 100;
+      if (!x.sk) x.sk = { n: "" };
+      if (x.trig == null) x.trig = 0;
+      if (x.kp == null) x.kp = 1;
+      if (x.spd == null) x.spd = 50;
+    });
+    var aStart = 0, bStart = 0;
+    A.forEach(function (x) { aStart += Math.max(0, Math.round(x.troopMax != null ? +x.troopMax : +(x.troop || 0))); });
+    B.forEach(function (x) { bStart += Math.max(0, Math.round(x.troopMax != null ? +x.troopMax : +(x.troop || 0))); });
+    var duels = [], logs = [], rounds = 0;
+    while (rounds < 16) {
+      var aliveA = A.filter(function (x) { return x && x.alive !== false && (x.troop || 0) > 0; });
+      var aliveB = B.filter(function (x) { return x && x.alive !== false && (x.troop || 0) > 0; });
+      if (!aliveA.length || !aliveB.length) break;
+      rounds++;
+      var oa = v174OrderUnits(aliveA, !!tianji);
+      var ob = v174OrderUnits(aliveB, false);
+      var n = Math.min(oa.length, ob.length);
+      for (var i = 0; i < n; i++) {
+        var ua = oa[i], ub = ob[i];
+        if (!ua || !ub || (ua.troop || 0) <= 0 || (ub.troop || 0) <= 0) continue;
+        var du = v174Duel(ua, ub, gm);
+        var aAlive = (ua.troop || 0) > 0, bAlive = (ub.troop || 0) > 0;
+        var wName = aAlive && !bAlive ? (ua.name || "?") : (bAlive && !aAlive ? (ub.name || "?") : (gt("v174BothDeadT") || "—"));
+        var xLeft = Math.max(0, Math.round(ua.troop || 0), Math.round(ub.troop || 0));
+        duels.push({ round: rounds, a: ua.name || "?", b: ub.name || "?", w: wName, x: xLeft, aWin: aAlive && !bAlive, rounds: du.rounds });
+        logs.push(gt("v174DuelLogT", { r: rounds, a: ua.name || "?", b: ub.name || "?", w: wName, x: fmt(xLeft) }));
+      }
+    }
+    var aliveA2 = A.filter(function (x) { return x && x.alive !== false && (x.troop || 0) > 0; });
+    var aliveB2 = B.filter(function (x) { return x && x.alive !== false && (x.troop || 0) > 0; });
+    var aLeft = aliveA2.reduce(function (s, x) { return s + Math.max(0, Math.round(x.troop || 0)); }, 0);
+    var bLeft = aliveB2.reduce(function (s, x) { return s + Math.max(0, Math.round(x.troop || 0)); }, 0);
+    var win;
+    if (aliveA2.length && !aliveB2.length) win = true;
+    else if (!aliveA2.length) win = false;
+    else {
+      /* 极罕见回合上限未分胜负：比剩余比例，败方残部全歼（直到最后一支部队被消灭） */
+      win = (aLeft * (bStart || 1)) >= (bLeft * (aStart || 1));
+      (win ? B : A).forEach(function (x) { x.troop = 0; x.alive = false; });
+    }
+    if (win) B.forEach(function (x) { x.troop = 0; x.alive = false; });
+    else A.forEach(function (x) { x.troop = 0; x.alive = false; });
+    var pR = A.reduce(function (s, x) { return s + Math.max(0, Math.round(x.troop || 0)); }, 0);
+    var eR = B.reduce(function (s, x) { return s + Math.max(0, Math.round(x.troop || 0)); }, 0);
+    return { win: !!win, rounds: rounds, duels: duels, logs: logs, A: A, B: B,
+      pR: pR, pM: aStart || 1, eR: eR, eM: bStart || 1, tianji: !!tianji };
+  }
+  /* 合攻决战：汇集全部合攻部队（各城编队卡牌）为 A 军部队，守军为 B 军部队，按 V174 轮战规则 */
+  function march174Battle(u, leader, coal) {
+    var gm = gMonth(u), Aunits = [];
+    (coal || []).forEach(function (m2) {
+      var cards = march159Cards(u, m2);
+      var ctx = { form: m2.f || "yulin", mates: cards };
+      cards.forEach(function (cd) {
+        var un = null;
+        try { un = unitOf(cd, "A", ctx); } catch (eU174) {}
+        if (!un) return;
+        if (leader.wxMode === "extremeCold") {
+          un.atk = Math.round(un.atk * 0.88);
+          if (un.atk0) un.atk0 = Math.round(un.atk0 * 0.88);
+          un.morale = Math.max(20, (un.morale || 60) - 8);
+        }
+        un._cd174 = cd; un._m174 = m2;
+        Aunits.push(un);
+      });
+    });
+    var Bunits = [];
+    try { Bunits = warDefenderUnits(leader.dst, u) || []; } catch (eB174) {}
+    Bunits.forEach(function (un) { un.side = "B"; });
+    var tianji = !!(leader.tianji174 && leader.tianji174.on);
+    var res = v174Gauntlet(Aunits, Bunits, tianji, gm);
+    res.coalN = (coal || []).length;
+    return res;
+  }
+  /* 合攻决战结算：胜则各部队分别驻扎攻下的城；败则各自退回原城；双方最后一支部队被歼灭定胜负 */
+  function march174Final(u, leader) {
+    var w = warState(u), dst = leader && leader.dst;
+    var ec = w.cities[dst];
+    var coal = march174Coalition(u, dst);
+    if (!coal.length) coal = (leader ? [leader] : []);
+    if (!coal.length) return null;
+    leader = coal[0];
+    try { v166WallHit(u, ec, dst); } catch (eWH174) {}
+    if (!ec) {
+      coal.forEach(function (m2) {
+        m2.done = true; m2.result = "abort"; m2.stage = 4;
+        m2.logs.unshift({ s: 4, k: "abort", txt: gt("v159AbortT", { c: dst }) });
+        try { march159Return159(u, m2); } catch (eAb174) {}
+      });
+      return null;
+    }
+    var res = march174Battle(u, leader, coal);
+    var lossBy = {};
+    coal.forEach(function (m2) { lossBy[m2.id] = 0; });
+    res.A.forEach(function (un) {
+      var cd = un._cd174, m2 = un._m174;
+      if (!cd || !m2) return;
+      var prev = Math.max(0, Math.round(+cd.sold || 0));
+      var left = Math.max(0, Math.min(prev, Math.round(un.troop || 0)));
+      if (prev > left) lossBy[m2.id] = (lossBy[m2.id] || 0) + (prev - left);
+      cd.sold = left;
+    });
+    var foeTot = res.B.reduce(function (s, b) { return s + Math.max(0, Math.round(b.troopMax || b.troop || 0)); }, 0);
+    var foeLeft = res.win ? 0 : Math.max(0, Math.round(res.eR || 0));
+    coal.forEach(function (m2) {
+      var la = lossBy[m2.id] || 0;
+      m2.lossA = (m2.lossA || 0) + la;
+      m2.coalN174 = coal.length;
+      m2.leader174 = leader.id;
+      m2.battle = { rounds: res.rounds || 0, win: !!res.win, lossA: la, foeTot: foeTot, foeLeft: foeLeft,
+        pR: res.win ? Math.round(res.pR || 0) : 0, pM: res.pM || 0, eR: foeLeft, eM: res.eM || 0 };
+      m2.stage = 4;
+    });
+    leader.battle174 = { rounds: res.rounds || 0, win: !!res.win, duels: (res.duels || []).slice(0, 30), logs: (res.logs || []).slice(0, 30),
+      tianji: !!res.tianji, n: coal.length, foeTot: foeTot, foeLeft: foeLeft, pR: Math.round(res.pR || 0), eR: Math.round(res.eR || 0) };
+    if (res.win) {
+      var lostFoe = Math.max(0, foeTot - foeLeft);
+      var cap = ec.cap || 5000;
+      var S174 = {
+        cn: dst, ec: ec, lord: ec.lord, vlord: ec.lord,
+        vic: { kill: lostFoe, capt: Math.max(0, Math.round((ec.wounded || 0) + lostFoe * 0.18)),
+          loot: { coin: Math.round(cap * 0.22), rice: Math.round(cap * 0.35), wood: Math.round(cap * 0.12), copper: Math.round(cap * 0.08), iron: Math.round(cap * 0.08) } }
+      };
+      try { siegeCapture(u, S174, "enl"); } catch (eCap174) {}
+      var capt = (S174.vic && S174.vic.capt) || 0;
+      coal.forEach(function (m2) {
+        m2.done = true; m2.result = "win"; m2.stage = 4; m2.capt = capt;
+        var wtxt = gt("v174WinLogT", { r: res.rounds, n: coal.length, t: march159Name(u, m2) });
+        m2.logs.unshift({ s: 4, k: "final174win", txt: wtxt });
+        if (march159Troops(u, m2) > 0) {
+          if (!march159Station159(u, dst, m2)) {
+            try { march159Station159(u, mainCityOf(u), m2) || march159Return159(u, m2); } catch (eSt174) {}
+            try { march159ClearSrc159(u, m2); } catch (eCl174) {}
+          } else {
+            try { march159ClearSrc159(u, m2); } catch (eCl174b) {}
+          }
+        } else {
+          try { march159Return159(u, m2); } catch (eRw174) {}
+          try { march159ClearSrc159(u, m2); } catch (eCl174c) {}
+        }
+        try {
+          var _wl174 = (m2.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
+          warLogPush162(u, { kind: "expedition", title: gt("v174CoalTitleT") + "·" + dst,
+            detail: wtxt + "；" + _wl174, win: true,
+            a: march159Troops(u, m2) + (m2.lossA || 0), b: foeTot, result: "capture", src: m2.src, dst: dst,
+            weather: "", moments: [] });
+        } catch (eWL174) {}
+      });
+      warNews(u, "🏆 " + gt("v174WinNewsT", { c: dst, n: coal.length }), "ok");
+      toast("🏆 " + gt("v174WinNewsT", { c: dst, n: coal.length }), "ok", 9000);
+    } else {
+      ec.troops = Math.max(0, Math.round(res.eR || 0));
+      ec.wounded = (ec.wounded || 0) + Math.round(Math.max(0, foeTot - foeLeft) * 0.4);
+      ec.morale = Math.min(100, (ec.morale || 60) + 6);
+      ec.prof = Math.min(99, (ec.prof || 50) + 1);
+      coal.forEach(function (m2) {
+        m2.done = true; m2.result = "lose"; m2.stage = 4;
+        try { march159Return159(u, m2); } catch (eRet174) {}
+        var ltxt = gt("v174LoseLogT", { r: res.rounds, n: coal.length, t: march159Name(u, m2) });
+        m2.logs.unshift({ s: 4, k: "final174lose", txt: ltxt });
+        try {
+          var _wl174b = (m2.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
+          warLogPush162(u, { kind: "expedition", title: gt("v174CoalTitleT") + "·" + dst,
+            detail: ltxt + "；" + _wl174b, win: false,
+            a: march159Troops(u, m2) + (m2.lossA || 0), b: foeTot, result: "lost", src: m2.src, dst: dst,
+            weather: "", moments: [] });
+        } catch (eWL174b) {}
+      });
+      warNews(u, "🏳 " + gt("v174LoseNewsT", { c: dst, n: coal.length }), "bad");
+      toast("🏳 " + gt("v174LoseNewsT", { c: dst, n: coal.length }), "bad", 9000);
+    }
+    try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (ePush174) {}
+    return res;
   }
 
   /* ================= V163：远征僵持阶段多种支援（数据层） =================
@@ -23407,10 +23818,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (!live.length) return "";
     var rows = live.map(function (m) {
       var lead = march159Lead(u, m);
+      /* V174：合攻标识 / 主攻增援 / 田忌赛马 */
+      var coal174 = (m.kind === "attack" && !m.done) ? march174Coalition(u, m.dst) : [];
+      var lead174 = coal174.length ? coal174[0] : null;
+      var isLead174 = !!(lead174 && lead174.id === m.id);
+      var tianjiOn174 = !!(lead174 && lead174.tianji174 && lead174.tianji174.on);
+      var canTianji174 = !!(m.kind === "attack" && !m.done && (m.stage || 0) < 4 && isLead174 && !tianjiOn174 && march174CoalitionIntel(u, m.dst));
       return '<div class="m159row">' +
         '<div class="m159hd"><b>🚩 ' + esc(march159Name(u, m)) + "</b>" +
         '<small>' + (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + " → 「" + esc(m.dst) + "」</small>" +
+        (coal174.length > 1 ? '<span class="m174tag">' + (isLead174 ? "⚔ " + gt("v174LeadTagT") : "🛡 " + gt("v174ReinfTagT")) + " ×" + coal174.length + "</span>" : "") +
+        (tianjiOn174 ? '<span class="m174tag on">🐴 ' + gt("v174TianjiOnT") + "</span>" : "") +
         '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
+        (canTianji174 ? '<button class="sgbtn sm ghost" data-bat="march-tianji174" data-id="' + esc(m.id) + '" title="' + esc(gt("v174TianjiHintT")) + '">🐴 ' + gt("v174TianjiT") + "</button>" : "") +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
         '<div class="m159sub"><span>' + gt("v159LeaderT") + " <b>" + esc(lead.name) + "</b></span><span>" + gt("v159TroopsT") + " <b>" + fmt(march159Troops(u, m)) + "</b></span>" +
         "<span>" + gt("v159LossT") + " <b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></span>" +
@@ -23429,6 +23849,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ".m159hd{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#e8c988;flex-wrap:wrap}.m159hd small{color:var(--ink-3,#8b93a3);font-size:10.5px}.m159hd .sp{flex:1}" +
       ".m159sub{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:#a9b2c0;margin-top:3px}.m159sub b{color:#e8dfc8}" +
       ".sg-team2.m159away{border-color:rgba(224,99,90,.45);background:linear-gradient(180deg,rgba(180,60,50,.10),rgba(0,0,0,.24))}" +
+      ".m174tag{font-size:10px;border:1px solid rgba(201,164,92,.45);border-radius:99px;padding:1px 7px;color:#e8c988;background:rgba(201,164,92,.10);white-space:nowrap}" +
+      ".m174tag.on{color:#10131a;background:linear-gradient(180deg,#e8c988,#b98d3e);border-color:#e8c988;font-weight:700}" +
       "</style></div>";
   }
   function march159ReportOpen159(id) {
@@ -23446,6 +23868,45 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       : m.result === "lose" ? "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src })
         : m.result === "move" ? "🚩 " + gt("v159MovedT", { t: march159Name(u, m), c: m.dst })
           : "⚠ " + gt("v159AbortT", { c: m.dst })) : gt("v159RemainT", { n: march159Left(u, m) });
+    /* V174：联合攻城态势 / 田忌赛马 / 车轮战逐阵对决记录（修复：原占位变量 coal174Html/tianji174Html/duel174Html 未定义导致打开战报报错） */
+    var coal174Html = "", tianji174Html = "", duel174Html = "";
+    if (m.kind === "attack") {
+      var _coalA174 = march174Coalition(u, m.dst);
+      var _leadA174 = _coalA174.length ? _coalA174[0] : null;
+      if (!_leadA174 && m.leader174) { try { _leadA174 = march159ById(u, m.leader174) || null; } catch (eLd174) {} }
+      var _nCoal174 = Math.max(_coalA174.length, m.coalN174 || 0, (m.battle174 && m.battle174.n) || 0);
+      if (_nCoal174 > 1) {
+        var _cs174;
+        if (_coalA174.length > 1) {
+          _cs174 = _coalA174.map(function (mm) {
+            var isL = !!(_leadA174 && mm.id === _leadA174.id);
+            return '<span class="m174tagm' + (isL ? " on" : "") + '">' + esc(march159Name(u, mm)) + " · " + (isL ? gt("v174LeadTagT") : gt("v174ReinfTagT")) + "</span>";
+          }).join(" ");
+        } else {
+          _cs174 = '<span class="m174tagm on">' + gt("v174LeadTagT") + '</span> <span class="m174tagm">' + gt("v174ReinfTagT") + " ×" + (_nCoal174 - 1) + "</span>";
+        }
+        coal174Html = '<div class="sg-note" style="margin:6px 0;font-size:11px;line-height:1.8">🤝 <b>' + gt("v174CoalTitleT") + "（" + _nCoal174 + "）</b> " + _cs174 +
+          '<div style="font-size:10.5px;opacity:.82;margin-top:2px">' + gt("v174CoalInfoT", { n: _nCoal174 }) + "</div></div>" +
+          "<style>.m174tagm{display:inline-block;font-size:10px;border:1px solid rgba(201,164,92,.45);border-radius:99px;padding:1px 7px;margin:1px 2px;color:#e8c988;background:rgba(201,164,92,.10)}.m174tagm.on{color:#10131a;background:linear-gradient(180deg,#e8c988,#b98d3e);border-color:#e8c988;font-weight:700}</style>";
+      }
+      var _tj174 = (m.tianji174 && m.tianji174.on) ? m.tianji174
+        : ((_leadA174 && _leadA174.tianji174 && _leadA174.tianji174.on) ? _leadA174.tianji174 : null);
+      if (_tj174) {
+        tianji174Html = '<div class="sg-note" style="margin:5px 0;font-size:11px;color:#e8c988">🐴 <b>' + gt("v174TianjiOnTagT") + "</b> · " + esc(_tj174.name || "?") + "（" + gt("v174TianjiT") + "）</div>";
+      }
+      var _bt174 = m.battle174 || (_leadA174 && _leadA174.battle174) || null;
+      if (_bt174 && _bt174.duels && _bt174.duels.length) {
+        var _dl174 = (_bt174.logs && _bt174.logs.length ? _bt174.logs : _bt174.duels.map(function (d) {
+          return gt("v174DuelLogT", { r: d.round, a: d.a, b: d.b, w: d.w, x: fmt(d.x) });
+        })).map(function (ln) {
+          return '<div class="rl"><span>⚔</span><b>' + esc(ln) + "</b></div>";
+        }).join("");
+        duel174Html = '<div class="m159rep" style="margin-top:6px">' +
+          '<div class="rl"><span>⚔ ' + gt("v174CoalDoneT", { n: _bt174.n || 1 }) + "</span><b>" +
+          (_bt174.tianji ? "🐴 " + gt("v174TianjiOnT") + " · " : "") + gt("v159FinalWinT", { r: _bt174.rounds || 0 }) + "</b></div>" +
+          _dl174 + "</div>";
+      }
+    }
     modal("<h3>⚔ " + gt("v159ReportT") + " · " + esc(m.dst) + "</h3>" +
       '<style>.m159rep{max-height:52vh;overflow:auto;margin-top:8px}' +
       ".m159rep .rl{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#c8d0dc;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.08)}" +
@@ -23453,6 +23914,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       ".m159rep .m159row{border:1px solid rgba(201,164,92,.28);border-radius:10px;padding:6px 9px;margin-bottom:6px;background:rgba(0,0,0,.3)}</style>" +
       '<div class="sg-note" style="margin-bottom:8px">' + act + " · " + esc(march159Name(u, m)) + "</div>" +
       march159BarHTML(m) +
+      coal174Html + tianji174Html +
       (m.kind === "attack" ? '<div class="sg-note" style="margin:6px 0;font-size:11px;color:' + (m.wxMode ? "#e0a86a" : "#9fb0c0") + '">🌦 ' + gt("v164WeatherT") + "：<b>" + v164WeatherName(m.wxMode) + "</b>" + ((m.extra164 || 0) > 0 ? " · " + gt("v164DelayLogT", { w: "", n: m.extra164 }).replace(/^[^：]*：/, "") : "") + "</div>" : "") +
       '<div class="m159rep"><div class="rl"><span>' + gt("v159LeaderT") + "</span><b>" + esc(lead.name) + " Lv." + lead.lv + "</b></div>" +
       '<div class="rl"><span>' + gt("v159TroopsT") + "</span><b>🪖 " + fmt(march159Troops(u, m)) + "</b></div>" +
@@ -23461,6 +23923,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="rl"><span>' + gt("v159StationT") + "</span><b>" + esc(m.done && m.result === "win" ? m.dst : m.src) + "</b></div>" +
       bt + "</div>" +
       (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
+      duel174Html +
       sup163PanelHTML(u, m) +
     '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
       '<div style="text-align:center;margin-top:11px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
@@ -23650,12 +24113,14 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
                       " · 🕒 " + gt("v167TermT", { n: _tm167.months }) + "(" + gt(_tm167.key) + ")";
         var _along167 = v167Along(u, cur, x.cn);
         if (_along167.length) _tip167 += " · 🛤 " + _along167.length + gt("v167AlongT");
-        return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack"' + (be ? " disabled" : "") + ">" +
-          '<span class="nm"><b>⚔ ' + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + (be ? " · " + gt("v159AwayT") : "") + "</small></span>" +
+        var _coalN174 = be ? march174Coalition(u, x.cn).length : 0;
+        return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack">' +
+          '<span class="nm"><b>' + (be ? "🛡 " : "⚔ ") + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + (be ? " · " + gt("v174JoinTagT") + (_coalN174 > 1 ? "×" + _coalN174 : "") : "") + "</small></span>" +
           '<span class="go">→</span></button>';
       }).join("");
     modal("<h3>⚔ " + gt("v159PickT") + "</h3>" +
-      '<div class="sg-note" style="margin-bottom:9px">' + gt("v167PickRouteHintT") + "</div>" +
+      '<div class="sg-note" style="margin-bottom:6px">' + gt("v167PickRouteHintT") + "</div>" +
+      '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#e8c988">' + gt("v174RuleShortT") + "</div>" +
       '<div class="m159pick"><div class="m159team"><span class="av">' + styledArtSVG(lg, null, true) + "</span>" +
       '<span class="nm"><b>' + esc(t.nm || (T("teamT") + " " + (ti + 1))) + "</b>" +
       "<small>" + gt("v159LeaderT") + " " + esc(lg.name || "?") + " Lv." + cardLv(lead) + " · " + gt("v159TroopsT") + " " + fmt(troops) + "</small>" +
@@ -27432,6 +27897,17 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
+      /* ---------- V174：田忌赛马（智力型武将调整多部队作战顺序） ---------- */
+      case "march-tianji174": {
+        var uTJ174 = me(); if (!uTJ174) return;
+        var rTJ174 = march174UseTianji(uTJ174, t.getAttribute("data-id"));
+        if (rTJ174 && rTJ174.err) toast(rTJ174.err, "err");
+        else {
+          toast(gt("v174TianjiOkT", { n: (rTJ174 && rTJ174.by) || "?", i: (rTJ174 && rTJ174.intel) || 0 }) + (rTJ174 && rTJ174.already ? "（" + gt("v174TianjiOnT") + "）" : ""), "ok", 6200);
+          try { refreshBattle(); } catch (eTJr174) {}
+        }
+        return;
+      }
       /* ---------- V163：远征僵持阶段多种支援 ---------- */
       case "sup-reinf-open": sup163OpenDraw(t.getAttribute("data-id"), parseInt(t.getAttribute("data-ti"), 10) || 0, parseInt(t.getAttribute("data-max"), 10) || 0, false); return;
       case "sup-supply-open": sup163OpenDraw(t.getAttribute("data-id"), null, parseInt(t.getAttribute("data-max"), 10) || 0, true); return;
