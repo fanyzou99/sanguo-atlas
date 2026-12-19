@@ -14449,6 +14449,8 @@ var BOTS = [
       try { coalitionMonthly(u, gm); } catch (eC134m) {}
       /* V177：NPC 行军可视化阶段推进（与 coalResolve 结算并行，仅展示） */
       try { foeMarchMonthly177(u, gm); } catch (eF177m) {}
+      /* V181：敌方编队攻城（势力互攻生成）+ 我军袭击收编结算 */
+      try { v181Monthly(u, gm); } catch (eF181m) {}
       /* V134：随机意外事件（月度判定） */
       try { randEventMonthly(u, gm); } catch (eE134m) {}
       /* V127：季度政绩汇报（每跨 3 个月结算一次：经验升级 + 主属性 +1，幂等 offQ.k） */
@@ -14926,8 +14928,23 @@ var BOTS = [
       v180ReplayLast: function (uu) { return v180ReplayLast(uu || me()); },
       v180Play: v180Play,
       V180_KINDS: function () { return V180_KINDS.slice(); },
-      V180_MUSIC: function () { return Object.keys(V180_MUSIC); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED */
+      V180_MUSIC: function () { return Object.keys(V180_MUSIC); },
+      V181_TAG: function () { return V181_TAG; },
+      v181FoeById: function (uu, id) { return v181FoeById(uu || me(), id); },
+      v181KindOf: function (uu, m) { return v181KindOf(uu || me(), m); },
+      v181Targets: function (uu) { return v181Targets(uu || me()); },
+      v181Teams: function (uu) { return v181Teams(uu || me()); },
+      v181CanStrike: function (uu, mOrId) { var _u = uu || me(); return v181CanStrike(_u, (mOrId && typeof mOrId === "object") ? mOrId : v181FoeById(_u, mOrId)); },
+      v181MakeFactionMarch: function (uu, gm) { return v181MakeFactionMarch(uu || me(), gm == null ? gMonth(uu || me()) : gm); },
+      v181Monthly: function (uu, gm) { return v181Monthly(uu || me(), gm == null ? gMonth(uu || me()) : gm); },
+      v181FactionSettle: function (uu, id, gm) { var _u = uu || me(); return v181FactionSettle(_u, v181FoeById(_u, id), gm == null ? gMonth(_u) : gm); },
+      v181Strike: function (uu, id, ti) { return v181Strike(uu || me(), id, ti); },
+      v181StrikeHTML: function (uu, id) { return v181StrikeHTML(uu || me(), id); },
+      v181ResultHTML: function (uu, r) { return v181ResultHTML(uu || me(), r); },
+      v181MyUnits: function (uu, ti) { return v181MyUnits(uu || me(), ti); },
+      v181FoeUnits: v181FoeUnits,
+      V181_ABSORB_R: function () { return V181_ABSORB_R; }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18711,6 +18728,257 @@ var BOTS = [
       ((m.stage >= 2) ? ((m.standMonths || 2) - 1) : 0);
     return Math.max(0, due - gMonth(u));
   }
+  /* ================= V181：敌方编队攻城 + 我军袭击收编 =================
+     ① 敌方编队：V134 联军进犯我方城已由 V177 可视化（kind181="player"）；本版月度按概率
+        另生成「势力间编队攻打其他城池」（kind181="faction"），同构入 u.war.foeMarches[]，
+        复用 foeMarchMonthly177 推进 stage0~4；到 stage4 轻量结算敌方城兵力并落战史，
+        不改城池归属（避免破坏 V143/V147 的势力结算）。
+     ② 我军袭击：「各势力动向」卡片 → v181StrikeHTML 选驻城编队 → v181Strike 复用
+        unitOf + v174Gauntlet 真实轮战；胜则歼灭该股敌军，按比例收编（refillLowestSoldier
+        补武将 + 余入 c.pool），同时削弱对应的 u.coal 联军；败则卡牌按战损回写 sold、
+        敌军折兵续进，可再次袭击（上限 3 次）。
+     ③ 全部为叠加层：不改 coalResolve / v177AddMarch / foeMarchMonthly177 本体。
+     ④ 坑：队列/钩子函数不调用 ensureBat（其 V83 initCardCaps 会钳制卡牌 sold）。 */
+  var V181_TAG = "V181_FOE_RAID_ABSORB";
+  var V181_FACTION_P = 0.42;      /* 每月生成势力互攻的概率 */
+  var V181_ABSORB_R = 0.55;      /* 袭破后收编敌军兵力比例 */
+  var V181_MAX_RAIDS = 3;        /* 同一股敌军可袭击次数 */
+  var V181_POOL_CAP = 1000000;   /* 预备役上限（V147-157 口径） */
+  var V181_RETREAT_R = 0.35;      /* 袭击失利收拢残兵比例（与 V178 退兵口径一致） */
+
+  function v181FoeById(u, id) {
+    var arr = foeMarches177(u);
+    for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].id === id) return arr[i];
+    return null;
+  }
+  /* 补全类型：打我方城 = player（V134 联军 / V177 行军），打敌方城 = faction（V181 势力互攻） */
+  function v181KindOf(u, m) {
+    if (!m) return "";
+    if (m.kind181) return m.kind181;
+    var k = ((u && u.bat && u.bat.owned) || []).indexOf(m.dst) >= 0 ? "player" : "faction";
+    m.kind181 = k;
+    return k;
+  }
+  function v181Targets(u) {
+    return foeMarches177(u).filter(function (m) {
+      return m && !m.done && (m.troops || 0) > 0 && (m.stage || 0) < 4 && (m.raids181 || 0) < V181_MAX_RAIDS;
+    });
+  }
+  /* 可出击的驻城编队（远征在外的 t.m159 不可出战） */
+  function v181Teams(u) {
+    u = u || me(); if (!u || !u.bat) return [];
+    var c = u.bat.city || (u.bat.cities || {})[u.bat.cur] || null;
+    if (!c) return [];
+    var out = [];
+    (c.teams || []).forEach(function (t, ti) {
+      if (!t || t.m159) return;
+      var cards = teamCards(u, ti), n = 0;
+      cards.forEach(function (cd) { n += Math.max(0, Math.round(+cd.sold || 0)); });
+      if (cards.length && n > 0) out.push({ ti: ti, nm: t.nm || (gt("teamT") + " " + (ti + 1)), n: cards.length, troops: n });
+    });
+    return out;
+  }
+  function v181CanStrike(u, m) {
+    if (!m || m.done) return { ok: false, why: gt("v181NoFoeT") };
+    if ((m.stage || 0) >= 4) return { ok: false, why: gt("v181LateT") };
+    if ((m.troops || 0) < 1000) return { ok: false, why: gt("v181NoFoeT") };
+    if ((m.raids181 || 0) >= V181_MAX_RAIDS) return { ok: false, why: gt("v181DoneT") };
+    var teams = v181Teams(u);
+    if (!teams.length) return { ok: false, why: gt("v181NoTeamT") };
+    return { ok: true, teams: teams };
+  }
+  /* 我军单位：复用正式 unitOf（属性/品级/阵形/装备/副将全参与），_cd181 用于战后回写 sold */
+  function v181MyUnits(u, ti) {
+    var c = u.bat.city || (u.bat.cities || {})[u.bat.cur] || null;
+    var t = c && (c.teams || [])[ti];
+    var cards = teamCards(u, ti), out = [];
+    cards.forEach(function (cd) {
+      var un = null;
+      try { un = unitOf(cd, "A", { form: (t && t.f) || "yulin", mates: cards }); } catch (eU181) {}
+      if (!un) return;
+      un._cd181 = cd;
+      un._start181 = Math.max(0, Math.round(un.troop || 0));
+      if ((un.troop || 0) > 0) { un.alive = true; out.push(un); }
+    });
+    return out;
+  }
+  /* 敌军单位：按行军总兵力拆 1~3 支，交由 v174Gauntlet 逐对轮战 */
+  function v181FoeUnits(m) {
+    var tot = Math.max(0, Math.round(+m.troops || 0));
+    var n = Math.max(1, Math.min(3, Math.ceil(tot / 40000)));
+    var per = Math.max(1, Math.round(tot / n)), out = [];
+    for (var i = 0; i < n; i++) {
+      var tr = (i === n - 1) ? Math.max(1, tot - per * (n - 1)) : per;
+      out.push({
+        side: "B", name: (m.lord || gt("v181FoeT")) + "·" + (i + 1) + gt("v181ForceT"),
+        troop: tr, troopMax: tr, atk: 58, atk0: 58, def: 52, spd: 46,
+        morale: 60, moraleMax: 100, sk: { n: "" }, kp: 1, trig: 0, alive: true
+      });
+    }
+    return out;
+  }
+  /* 袭击结算：真实轮战 + 收编 + 削弱联军 + 战史 */
+  function v181Strike(u, id, ti) {
+    u = u || me(); if (!u) return { err: gt("v181NoTeamT") };
+    var m = v181FoeById(u, id);
+    var chk = v181CanStrike(u, m);
+    if (!chk.ok) return { err: chk.why };
+    var A = v181MyUnits(u, ti);
+    if (!A.length) return { err: gt("v181NoTeamT") };
+    var B = v181FoeUnits(m), gm = gMonth(u);
+    var myStart = 0, foeStart = Math.max(0, Math.round(+m.troops || 0));
+    A.forEach(function (x) { myStart += Math.max(0, Math.round(x.troop || 0)); });
+    var res, win;
+    try { res = v174Gauntlet(A, B, false, gm); win = !!res.win; }
+    catch (eG181) {
+      win = myStart >= foeStart;
+      res = { win: win, duels: [], logs: [], pR: win ? Math.round(myStart * 0.6) : 0, eR: win ? 0 : Math.round(foeStart * 0.6) };
+      if (win) B.forEach(function (x) { x.troop = 0; }); else A.forEach(function (x) { x.troop = 0; });
+    }
+    /* 战损回写卡牌 */
+    var myLeft = 0;
+    A.forEach(function (un) {
+      var left = Math.max(0, Math.round(un.troop || 0));
+      /* 袭击失利按 35% 收拢残兵，避免一次失利全军覆没（与 V178 退兵口径一致） */
+      if (!win && left <= 0 && un._start181) left = Math.round(un._start181 * V181_RETREAT_R);
+      un.troop = left; myLeft += left;
+      if (un._cd181) un._cd181.sold = left;
+    });
+    var curName = u.bat.cur || (u.bat.city && u.bat.city.nm) || "";
+    var c = u.bat.city || (u.bat.cities || {})[curName] || null;
+    m.raids181 = (m.raids181 || 0) + 1;
+    var absorb = 0, drafted = 0, toPool = 0, coalCut = 0, txt = "";
+    if (win) {
+      absorb = Math.max(0, Math.round(foeStart * V181_ABSORB_R * (0.85 + Math.random() * 0.3)));
+      try { drafted = refillLowestSoldier(u, absorb, curName); } catch (eD181) { drafted = 0; }
+      toPool = Math.max(0, absorb - drafted);
+      if (c) c.pool = Math.min(V181_POOL_CAP, (c.pool || 0) + toPool);
+      /* 打我方城的联军（V134 u.coal）被截击 → 兵力锐减，守城结算仍按原流程走 */
+      if (v181KindOf(u, m) === "player" && u.coal && !u.coal.done && u.coal.target === m.dst) {
+        var before = Math.max(0, Math.round(+u.coal.troops || 0));
+        u.coal.troops = Math.round(before * 0.12);
+        coalCut = before - u.coal.troops;
+      }
+      m.done = true; m.result = "struck181"; m.troops = 0;
+      txt = gt("v181WinT", { l: m.lord || gt("v181FoeT"), t: m.dst || "", a: fmt(absorb), d: fmt(coalCut) });
+    } else {
+      m.troops = Math.max(0, Math.round(foeStart * 0.7));
+      txt = gt("v181LoseT", { l: m.lord || gt("v181FoeT"), n: fmt(Math.max(0, myStart - myLeft)) });
+    }
+    m.logs.unshift({ s: m.stage || 0, k: "strike181", txt: txt });
+    m.strike181 = { win: win, gm: gm, ti: ti, raids: m.raids181, absorb: absorb,
+      drafted: drafted, pool: toPool, coalCut: coalCut, myStart: myStart, myLeft: myLeft,
+      foeStart: foeStart, duels: (res.duels || []).length, rounds: (res.rounds || res.duels || []).length || 1 };
+    var detail = txt + " · " + gt("v181AbsorbT") + " " + fmt(absorb) + "（" + gt("v181DraftT") + " " + fmt(drafted) + " / " + gt("v181PoolT") + " " + fmt(toPool) + "）";
+    try {
+      warLogPush162(u, { kind: "expedition", title: gt("v181StrikeT") + "·" + (m.dst || ""), detail: detail,
+        win: win, a: myStart, b: foeStart, result: "strike181", src: curName, dst: m.dst || "" });
+    } catch (eL181) {}
+    try { warNews(u, "🗡 " + txt, win ? "ok" : "warn"); } catch (eN181) {}
+    try { save(); } catch (eS181) {}
+    return { ok: 1, win: win, id: id, ti: ti, absorb: absorb, drafted: drafted, pool: toPool,
+      coalCut: coalCut, myStart: myStart, myLeft: myLeft, foeStart: foeStart,
+      duels: (res.duels || []).length, detail: detail, txt: txt };
+  }
+  /* 势力互攻行军：从某势力城抽兵，攻另一势力的城（不打我方城） */
+  function v181MakeFactionMarch(u, gm) {
+    u = u || me(); if (!u || !u.war) return null;
+    var w = warState(u), owned = (u.bat.owned || []), cns = Object.keys(w.cities);
+    if (cns.length < 2) return null;
+    var pool = cns.filter(function (cn) { return w.cities[cn] && (w.cities[cn].troops || 0) >= 5000; });
+    if (pool.length < 2) return null;
+    var dst = pool[Math.floor(Math.random() * pool.length)], dec = w.cities[dst] || {};
+    var srcs = pool.filter(function (cn) { return cn !== dst && (w.cities[cn].wlk || "") !== (dec.wlk || ""); });
+    if (!srcs.length) return null;
+    var src = srcs[Math.floor(Math.random() * srcs.length)], sc = w.cities[src];
+    var wl = warlordByKey(sc.wlk) || warlordOf(src) || { k: sc.wlk || "", lord: gt("v181FoeT"), color: "#b06a5a" };
+    var force = Math.max(3000, Math.min(120000, Math.round((sc.troops || 0) * (0.20 + Math.random() * 0.12))));
+    var km = v167DistKm(src, dst), grain = Math.round(force * 0.06);
+    var m = {
+      id: "fm181_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      src: src, dst: dst, wlk: sc.wlk || wl.k || "", lord: wl.lord || gt("v181FoeT"), color: wl.color || "#b06a5a",
+      troops: force, distKm: km, marchMonths: v177MarchMonths(km), grain: grain,
+      standMonths: v177StandMonths(force, dec.troops || 0, grain),
+      gm0: gm, stage: 0, done: false, result: "", logs: [],
+      kind181: "faction", raids181: 0, v181: 1
+    };
+    var arr = foeMarches177(u);
+    arr.unshift(m);
+    if (arr.length > 24) arr.length = 24;
+    try { warNews(u, "⚔ " + gt("v181FactionT", { l: m.lord, s: src, d: dst, n: fmt(force) }), "warn"); } catch (eF181n) {}
+    return m;
+  }
+  /* 势力交兵落幕：轻量结算敌城兵力（不改归属），避免破坏 V143/V147 */
+  function v181FactionSettle(u, m, gm) {
+    if (!m || m.settled181) return false;
+    m.settled181 = 1; m.done = true; m.result = m.result || "resolved";
+    try {
+      var w = warState(u), ec = w.cities[m.dst], sc = w.cities[m.src];
+      var cut = Math.round((m.troops || 0) * (0.25 + Math.random() * 0.2));
+      if (ec) ec.troops = Math.max(0, (ec.troops || 0) - cut);
+      if (sc) sc.troops = Math.max(0, (sc.troops || 0) - Math.round(cut * 0.8));
+      warNews(u, "⚔ " + gt("v181FactionDoneT", { l: m.lord || gt("v181FoeT"), d: m.dst, n: fmt(cut) }), "");
+    } catch (eF181s) {}
+    return true;
+  }
+  /* 月度：补全类型 → 生成势力互攻 → 已到决战的势力行军结算 */
+  function v181Monthly(u, gm) {
+    u = u || me(); if (!u || !u.war) return { made: 0, settled: 0 };
+    gm = gm == null ? gMonth(u) : gm;
+    var arr = foeMarches177(u), made = 0, settled = 0;
+    arr.forEach(function (m) { if (m) v181KindOf(u, m); });
+    var live = arr.filter(function (m) { return m && m.kind181 === "faction" && !m.done; });
+    if (live.length < 3 && ((u.bat.owned || []).length >= 2 || gm >= 6) && Math.random() < V181_FACTION_P) {
+      if (v181MakeFactionMarch(u, gm)) made++;
+    }
+    arr.forEach(function (m) {
+      if (m && m.kind181 === "faction" && !m.settled181 && (m.stage || 0) >= 4 && m.result !== "struck181") {
+        if (v181FactionSettle(u, m, gm)) settled++;
+      }
+    });
+    return { made: made, settled: settled };
+  }
+  /* 卡片上的袭击按钮 */
+  function v181CardBtnHTML(u, fm) {
+    if (!v181CanStrike(u, fm).ok) return "";
+    return '<button class="sgbtn sm ghost" data-bat="v181-strike" data-id="' + esc(fm.id) + '" style="margin-top:4px;border-color:#e2635a88;color:#ffb0a6">🗡 ' +
+      esc(gt("v181StrikeT")) + "</button>";
+  }
+  /* 选编队弹窗 */
+  function v181StrikeHTML(u, id) {
+    u = u || me(); if (!u) return "";
+    var m = v181FoeById(u, id), chk = v181CanStrike(u, m);
+    var h = '<div class="sgwrap"><div class="sghd">🗡 ' + esc(gt("v181StrikeT")) + '</div>' +
+      '<div class="sgsub">' + esc(gt("v181PickT")) + '</div>';
+    if (!m) return h + '<div class="sgempty">' + esc(gt("v181NoFoeT")) + "</div></div>";
+    h += '<div class="m162card" style="margin:6px 0"><div class="m162row"><b style="color:#ffb0a6">🚩 ' +
+      esc(m.lord || gt("v181FoeT")) + '</b><span>' + esc(m.src) + " → " + esc(m.dst) + "</span></div>" +
+      '<div class="m162meta"><span>' + esc(gt("v181FoeT")) + " " + fmt(m.troops || 0) + "</span><span>📏 " +
+      fmt(m.distKm || 0) + 'km</span><span>🛡 ' + esc(gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))])) + "</span></div></div>";
+    if (!chk.ok) return h + '<div class="sgempty">' + esc(chk.why) + "</div></div>";
+    h += '<div class="m162lb" style="margin:8px 0 5px">⚔ ' + esc(gt("v181PickSubT")) + "</div>";
+    chk.teams.forEach(function (t) {
+      h += '<button class="sgbtn sm" data-bat="v181-strike-go" data-id="' + esc(id) + '" data-t="' + t.ti + '" style="display:block;width:100%;margin:4px 0;text-align:left">⚔ ' +
+        esc(t.nm) + " · " + t.n + " " + esc(gt("v181TeamT")) + " · 🪖 " + fmt(t.troops) + "</button>";
+    });
+    h += '<button class="sgbtn sm ghost" data-sgact="close" style="margin-top:8px">' + esc(gt("v181CancelT")) + "</button></div>";
+    return h;
+  }
+  /* 袭击结果弹窗（四格战果 + 对决轮数） */
+  function v181ResultHTML(u, r) {
+    if (!r) return "";
+    var box = function (lb, v) { return '<div class="m162card" style="flex:1;min-width:110px"><div class="m162lb">' + esc(lb) + '</div><div style="font-size:15px;color:#e8c988">' + esc(v) + "</div></div>"; };
+    return '<div class="sgwrap"><div class="sghd">' + (r.win ? "🏆 " : "🏳 ") +
+      esc(r.txt || r.detail || gt("v181StrikeT")) + "</div>" +
+      '<div class="sgsub">' + esc(gt("v181DuelsT") + " " + fmt(r.duels) + " · " + gt("v181FoeLossT") + " " + fmt(r.foeStart)) + "</div>" +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' +
+      box(gt("v181AbsorbT"), fmt(r.absorb)) + box(gt("v181DraftT"), fmt(r.drafted)) +
+      box(gt("v181PoolT"), fmt(r.pool)) + box(gt("v181DuelsT"), fmt(r.duels)) + "</div>" +
+      '<div class="m162meta"><span>' + esc(gt("v181MyLossT")) + " " + fmt(Math.max(0, r.myStart - r.myLeft)) +
+      "</span><span>" + esc(gt("v181FoeLossT")) + " " + fmt(r.foeStart) + "</span></div>" +
+      '<button class="sgbtn sm" data-sgact="close" style="margin-top:10px">' + esc(gt("v180ContinueT")) + "</button></div>";
+  }
+
   /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
      days178[] 记录每个战斗节点的双方兵力快照（d 日号 / st 阶段 / a 我军 / b 守军 / morA/morB / note）；
      战报弹窗按天逐行渲染双色兵力条与当日折损，形成「按天兵力消耗变化」视图。
@@ -22484,6 +22752,51 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V181：敌方攻城 + 袭击收编 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v181StrikeT: "袭击", v181PickT: "🗡 截击行军中的敌方编队", v181PickSubT: "选择一支驻城编队开拔截击",
+        v181FactionT: "{l} 自{s}进军「{d}」，兵力 {n}", v181FactionDoneT: "{l} 攻「{d}」落幕，守军折损 {n}",
+        v181FoeT: "敌军", v181ForceT: "军", v181TeamT: "将", v181TroopsT: "兵力",
+        v181WinT: "袭破 {l} 进军「{t}」之敌，收编 {a}，联军折损 {d}",
+        v181LoseT: "袭击 {l} 失利，我军折损 {n}",
+        v181AbsorbT: "收编", v181DraftT: "补入编队", v181PoolT: "入预备役",
+        v181DuelsT: "对决轮数", v181MyLossT: "我军折损", v181FoeLossT: "敌军折损",
+        v181CoalT: "联军溃散", v181NoFoeT: "暂无可袭击的敌军", v181NoTeamT: "暂无可出战的驻城编队",
+        v181LateT: "敌军已抵决战，无法截击", v181DoneT: "此股敌军已被多次袭击", v181CancelT: "取消", v181GoT: "出击"
+      },
+      en: {
+        v181StrikeT: "Raid", v181PickT: "🗡 Intercept a marching enemy formation", v181PickSubT: "Pick a garrisoned team to sally out",
+        v181FactionT: "{l} marches from {s} to {d} with {n} troops", v181FactionDoneT: "{l}'s assault on {d} ends, defenders lose {n}",
+        v181FoeT: "Enemy", v181ForceT: " Corps", v181TeamT: " gens", v181TroopsT: "Troops",
+        v181WinT: "Routed {l}'s march on {t}; absorbed {a}, coalition lost {d}",
+        v181LoseT: "Raid on {l} failed; our losses {n}",
+        v181AbsorbT: "Absorbed", v181DraftT: "To teams", v181PoolT: "To reserve",
+        v181DuelsT: "Duels", v181MyLossT: "Our losses", v181FoeLossT: "Enemy losses",
+        v181CoalT: "Coalition scattered", v181NoFoeT: "No enemy column to raid", v181NoTeamT: "No garrisoned team available",
+        v181LateT: "Enemy already at the final battle", v181DoneT: "This column has been raided too many times",
+        v181CancelT: "Cancel", v181GoT: "Sally"
+      },
+      ja: {
+        v181StrikeT: "襲撃", v181PickT: "🗡 行軍中の敵編隊を迎撃", v181PickSubT: "出撃する駐城編隊を選択",
+        v181FactionT: "{l} が{s}より「{d}」へ進軍、兵 {n}", v181FactionDoneT: "{l} の「{d}」攻め終結、守軍損耗 {n}",
+        v181FoeT: "敵軍", v181ForceT: "軍", v181TeamT: "将", v181TroopsT: "兵力",
+        v181WinT: "{l} の「{t}」進軍を撃破、{a} を収編、連合軍損耗 {d}",
+        v181LoseT: "{l} への襲撃失利、我军損耗 {n}",
+        v181AbsorbT: "収編", v181DraftT: "編隊へ補充", v181PoolT: "予備役へ",
+        v181DuelsT: "対決回数", v181MyLossT: "我军損耗", v181FoeLossT: "敵軍損耗",
+        v181CoalT: "連合軍潰走", v181NoFoeT: "襲撃可能な敵軍なし", v181NoTeamT: "出撃可能な駐城編隊なし",
+        v181LateT: "敵は既に決戦段階", v181DoneT: "この敵軍は襲撃上限に達した",
+        v181CancelT: "取消", v181GoT: "出撃"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V180：过场画面 三语 ================= */
   (function () {
     var ADD = {
@@ -24545,7 +24858,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<div class="m162meta"><span>' + esc(gt("v177FoeForceT")) + " " + fmt(fm.troops || 0) + "</span>" +
         "<span>📏 " + fmt(fm.distKm || 0) + "km</span><span>🛡 " + esc(gt(stageKey)) + "</span>" +
         "<span>" + esc(gt("v159RemainT", { n: foeMarchLeft177(u, fm) })) + "</span></div>" +
-        '<div class="m162track hot"><i style="width:' + pct + '%"></i></div></div>';
+        '<div class="m162track hot"><i style="width:' + pct + '%"></i></div>' +
+        v181CardBtnHTML(u, fm) + '</div>';
     });
     h += "</div>";
     /* ② 讨伐山贼（秒级进度条） */
@@ -28792,6 +29106,23 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
+      /* ---------- V181：袭击敌方行军并收编 ---------- */
+      case "v181-strike": {
+        var uV181 = me(); if (!uV181) return;
+        modal(v181StrikeHTML(uV181, id), "march");
+        return;
+      }
+      case "v181-strike-go": {
+        var uV181g = me(); if (!uV181g) return;
+        var tiV181 = parseInt(t.getAttribute("data-t"), 10);
+        var rV181 = v181Strike(uV181g, id, tiV181);
+        if (rV181 && rV181.err) { toast(rV181.err, "err"); return; }
+        try { closeModal(); } catch (eV181c) {}
+        try { modal(v181ResultHTML(uV181g, rV181), "march"); } catch (eV181m) {}
+        try { toast((rV181.win ? "🏆 " : "🏳 ") + rV181.txt, rV181.win ? "ok" : "warn", 6800); } catch (eV181t) {}
+        try { refreshBattle(); } catch (eV181r) {}
+        return;
+      }
       /* ---------- V178：僵持/决战阶段退兵回原城 ---------- */
       case "march-retreat178": {
         var uR178 = me(); if (!uR178) return;
