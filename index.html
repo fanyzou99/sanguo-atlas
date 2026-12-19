@@ -14943,8 +14943,21 @@ var BOTS = [
       v181ResultHTML: function (uu, r) { return v181ResultHTML(uu || me(), r); },
       v181MyUnits: function (uu, ti) { return v181MyUnits(uu || me(), ti); },
       v181FoeUnits: v181FoeUnits,
-      V181_ABSORB_R: function () { return V181_ABSORB_R; }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED */
+      V181_ABSORB_R: function () { return V181_ABSORB_R; },
+      /* V182：战报宽版 + 全过程详情 调试句柄 */
+      V182_TAG: function () { return V182_TAG; },
+      v182ReportData: function (uu, id) { var _u = uu || me(); return v182ReportData(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v182ReportHTML: function (uu, id) { var _u = uu || me(); return v182ReportHTML(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v182StatHTML: function (uu, id) { var _u = uu || me(); return v182StatHTML(_u, march159ById(_u, id)); },
+      v182RosterHTML: function (uu, id) { var _u = uu || me(); return v182RosterHTML(_u, march159ById(_u, id)); },
+      v182FoeHTML: function (uu, id) { var _u = uu || me(); return v182FoeHTML(_u, march159ById(_u, id)); },
+      v182EventsHTML: function (uu, id) { var _u = uu || me(); return v182EventsHTML(_u, march159ById(_u, id)); },
+      v182TimelineHTML: function (uu, id) { var _u = uu || me(); return v182TimelineHTML(_u, march159ById(_u, id)); },
+      v182DailyDetailHTML: function (uu, id) { var _u = uu || me(); return v182DailyDetailHTML(_u, march159ById(_u, id)); },
+      v182CSS: function () { return v182CSS(); },
+      v182Open: function (uu, id) { return v182Open(uu || me(), id); },
+      V182_LOG_MAX: function () { return V182_LOG_MAX; }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -22752,6 +22765,94 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V182：战报宽版 + 全过程详情 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v182TitleT: "部队战报 · 全过程详情", v182SubT: "{n} · {s} → {d} · 全程记录",
+        v182StatT: "战况总览", v182RosterT: "参战武将名册", v182RosterSubT: "{n} 员将领 / 兵力 {t}",
+        v182FoeInfoT: "敌城与守军情报", v182DailyT: "逐日战况明细",
+        v182DailySubT: "共 {n} 个战斗节点 · 累计折损 我军 {a} / 守军 {b}",
+        v182TimelineT: "完整过程时间线", v182TimelineSubT: "共 {n} 条记录（按时间正序）",
+        v182EventsT: "过程事件统计", v182EventsSubT: "日志 {n} 条",
+        v182LeadT: "主将", v182TroopsT: "我军兵力", v182FoeTroopsT: "守军兵力",
+        v182DistT: "行军距离", v182LeftT: "剩余月数", v182MonthUnitT: "月",
+        v182WxT: "天气", v182MorAT: "我军士气", v182MorBT: "守军士气",
+        v182LossT: "累计折损", v182RoundsT: "决战回合",
+        v182SlotT: "阵位", v182NameT: "武将", v182LvT: "等级", v182WuT: "武", v182ZhT: "智",
+        v182ArmT: "兵种", v182SoldT: "领兵 / 占比",
+        v182LordT: "守主", v182CityLvT: "城格", v182WallT: "城墙", v182PoolT: "预备",
+        v182WoundedT: "伤兵", v182ProfT: "精锐",
+        v182DayT: "日", v182StageT: "阶段", v182NoteT: "节点记事",
+        v182OurT: "我军", v182EnemyT: "守军", v182DayLossT: "当日折损",
+        v182CumLossT: "累计折损", v182RatioT: "兵力比", v182BattleT: "兵力对比",
+        v182EvCoalT: "合攻", v182EvReinfT: "增援", v182EvSupplyT: "补给",
+        v182EvArtT: "谋略", v182EvGrainT: "兵粮", v182EvAllyT: "协战",
+        v182EvDuelT: "单挑", v182EvBreachT: "破城", v182EvRetreatT: "退兵",
+        v182EvStrikeT: "袭击", v182EvWxT: "天候", v182EvCoalNT: "合攻编队",
+        v182EvTianjiT: "田忌赛马", v182EvSupTotalT: "支援次数", v182EvFinalT: "决战",
+        v182NoRosterT: "暂无参战武将", v182NoFoeT: "目标城已无守军记录",
+        v182NoEventsT: "暂无过程事件", v182NoLogT: "暂无过程日志"
+      },
+      en: {
+        v182TitleT: "Unit Report · Full Campaign Log", v182SubT: "{n} · {s} → {d} · complete record",
+        v182StatT: "Campaign Overview", v182RosterT: "Officer Roster", v182RosterSubT: "{n} officers / {t} troops",
+        v182FoeInfoT: "Enemy City & Garrison", v182DailyT: "Daily Battle Detail",
+        v182DailySubT: "{n} nodes · total losses ours {a} / defenders {b}",
+        v182TimelineT: "Complete Timeline", v182TimelineSubT: "{n} entries (chronological)",
+        v182EventsT: "Event Summary", v182EventsSubT: "{n} log entries",
+        v182LeadT: "Commander", v182TroopsT: "Our Troops", v182FoeTroopsT: "Defenders",
+        v182DistT: "March Distance", v182LeftT: "Months Left", v182MonthUnitT: "m",
+        v182WxT: "Weather", v182MorAT: "Our Morale", v182MorBT: "Foe Morale",
+        v182LossT: "Total Losses", v182RoundsT: "Final Rounds",
+        v182SlotT: "Slot", v182NameT: "Officer", v182LvT: "Lv", v182WuT: "WU", v182ZhT: "INT",
+        v182ArmT: "Arm", v182SoldT: "Troops / Share",
+        v182LordT: "Lord", v182CityLvT: "City", v182WallT: "Wall", v182PoolT: "Reserve",
+        v182WoundedT: "Wounded", v182ProfT: "Veteran",
+        v182DayT: "Day", v182StageT: "Stage", v182NoteT: "Node Note",
+        v182OurT: "Ours", v182EnemyT: "Defenders", v182DayLossT: "Daily Loss",
+        v182CumLossT: "Cum. Loss", v182RatioT: "Ratio", v182BattleT: "Balance",
+        v182EvCoalT: "Coalition", v182EvReinfT: "Reinforce", v182EvSupplyT: "Supply",
+        v182EvArtT: "Stratagem", v182EvGrainT: "Rations", v182EvAllyT: "Ally",
+        v182EvDuelT: "Duel", v182EvBreachT: "Breach", v182EvRetreatT: "Retreat",
+        v182EvStrikeT: "Raid", v182EvWxT: "Weather", v182EvCoalNT: "Coalition Teams",
+        v182EvTianjiT: "Tianji Order", v182EvSupTotalT: "Support Acts", v182EvFinalT: "Final Battle",
+        v182NoRosterT: "No officers in this formation", v182NoFoeT: "No garrison record for target",
+        v182NoEventsT: "No campaign events yet", v182NoLogT: "No campaign log yet"
+      },
+      ja: {
+        v182TitleT: "部隊戦報 · 全経過詳細", v182SubT: "{n} · {s} → {d} · 全記録",
+        v182StatT: "戦況総覧", v182RosterT: "参戦武将名簿", v182RosterSubT: "{n} 名 / 兵 {t}",
+        v182FoeInfoT: "敵城・守軍情報", v182DailyT: "日別戦況明細",
+        v182DailySubT: "全 {n} 節点 · 累計損耗 我軍 {a} / 守軍 {b}",
+        v182TimelineT: "全経過タイムライン", v182TimelineSubT: "全 {n} 件（時系列）",
+        v182EventsT: "経過イベント集計", v182EventsSubT: "記録 {n} 件",
+        v182LeadT: "主将", v182TroopsT: "我軍兵力", v182FoeTroopsT: "守軍兵力",
+        v182DistT: "行軍距離", v182LeftT: "残り月数", v182MonthUnitT: "月",
+        v182WxT: "天候", v182MorAT: "我軍士気", v182MorBT: "守軍士気",
+        v182LossT: "累計損耗", v182RoundsT: "決戦回合",
+        v182SlotT: "陣位", v182NameT: "武将", v182LvT: "等級", v182WuT: "武", v182ZhT: "智",
+        v182ArmT: "兵種", v182SoldT: "兵数 / 割合",
+        v182LordT: "城主", v182CityLvT: "城格", v182WallT: "城壁", v182PoolT: "予備",
+        v182WoundedT: "傷兵", v182ProfT: "精鋭",
+        v182DayT: "日", v182StageT: "段階", v182NoteT: "節点記事",
+        v182OurT: "我軍", v182EnemyT: "守軍", v182DayLossT: "当日損耗",
+        v182CumLossT: "累計損耗", v182RatioT: "兵力比", v182BattleT: "兵力対比",
+        v182EvCoalT: "合攻", v182EvReinfT: "増援", v182EvSupplyT: "補給",
+        v182EvArtT: "謀略", v182EvGrainT: "兵糧", v182EvAllyT: "協戦",
+        v182EvDuelT: "一騎討", v182EvBreachT: "落城", v182EvRetreatT: "退兵",
+        v182EvStrikeT: "襲撃", v182EvWxT: "天候", v182EvCoalNT: "合攻編隊",
+        v182EvTianjiT: "田忌賽馬", v182EvSupTotalT: "支援回数", v182EvFinalT: "決戦",
+        v182NoRosterT: "参戦武将なし", v182NoFoeT: "目標城の守軍記録なし",
+        v182NoEventsT: "経過イベントなし", v182NoLogT: "経過ログなし"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V181：敌方攻城 + 袭击收编 三语 ================= */
   (function () {
     var ADD = {
@@ -24761,6 +24862,313 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<button class="sgbtn" data-bat="sup-ally-confirm" data-id="' + esc(id) + '" data-t="' + ti + '">' + gt("v165DoJoinT") + "</button></div>", "narrow");
   }
   /* ---------- 远征界面：阶段条 / 军情面板 / 战报 ---------- */
+  /* ================= V182：战报宽版 + 全过程详情 =================
+     ① 叠加展示层：只读 u.war.cities / march159Cards / m.logs / m.days178，
+        绝不调用 ensureCity / warState / ensureBat（V180 坑：初始化会钳制卡牌 sold）。
+     ② v182ReportData 把远征全过程聚合成结构化对象，供诊断与 UI 共用。
+     ③ 宽版双栏：左栏 战况指标/参战武将/敌城情报/事件统计，右栏 完整过程时间线（全量日志），
+        下方全宽逐日明细（兵力/士气/当日折损/累计折损/兵力对比条）。
+     ④ march159ReportOpen159 改 modal("xwide v182w")，宽 min(97vw,1180px)。 */
+  var V182_TAG = "V182_REPORT_DETAIL";
+  var V182_LOG_MAX = 80;
+  var V182_DAY_MAX = 24;
+  var V182_ICONS = {
+    join174: "🤝", move: "🚩", arrive: "📍", wx164: "🌦", stand: "⏳", assault: "🛡",
+    breach178: "🏆", retreat178: "🏳", duel179: "⚔", duel179final: "⚔",
+    reinf163: "🚩", supply163: "📦", art163: "✦", grain164: "🌾", ally165: "🛡",
+    allyfinal165: "🛡", cover165: "🛡", win: "🏆", lose: "🏳", cold164: "❄",
+    way167: "🚩", strike181: "🗡", abort: "⚠", final: "⚔", other: "•"
+  };
+  var V182_EV_KEYS = {
+    join174: "v182EvCoalT", reinf163: "v182EvReinfT", supply163: "v182EvSupplyT",
+    art163: "v182EvArtT", grain164: "v182EvGrainT", ally165: "v182EvAllyT",
+    duel179: "v182EvDuelT", duel179final: "v182EvDuelT", breach178: "v182EvBreachT",
+    retreat178: "v182EvRetreatT", strike181: "v182EvStrikeT", wx164: "v182EvWxT"
+  };
+  function v182Num(n) { return Math.max(0, Math.round(+n || 0)); }
+  function v182Pct(a, b) {
+    var t = v182Num(a) + v182Num(b);
+    return t > 0 ? Math.round(v182Num(a) / t * 100) : 50;
+  }
+  function v182PosOf(m, id) {
+    var nm = "";
+    try {
+      TEAM_POS.forEach(function (p) { if (!nm && m.slots && m.slots[p.k] === id) nm = posName(p); });
+    } catch (eP182) {}
+    return nm || "—";
+  }
+  /* 结构化全过程数据（纯读，不写状态） */
+  function v182ReportData(u, m) {
+    u = u || me();
+    if (!u || !m) return null;
+    var ec = ((u.war && u.war.cities) || {})[m.dst] || null;
+    var cards = [];
+    try { cards = march159Cards(u, m); } catch (eC182) { cards = []; }
+    var troops = 0;
+    var roster = cards.map(function (cd, i) {
+      var g = gById(cd.gid) || {};
+      var sold = v182Num(cd.sold); troops += sold;
+      return { id: cd.id, name: g.name || "?", lv: cardLv(cd),
+        wu: Math.round(g.wu || 0), st: Math.round(g.st || 0), zh: Math.round(g.zh || 0),
+        arm: cd.arm || "", sold: sold, pos: v182PosOf(m, cd.id),
+        lead: (m.leadId && cd.id === m.leadId) || (!m.leadId && i === 0) };
+    });
+    roster.forEach(function (r) { r.pct = troops > 0 ? Math.round(r.sold / troops * 100) : 0; });
+    var lead = null;
+    try { var _ld = march159Lead(u, m); lead = { name: _ld.name, lv: _ld.lv, cd: _ld.cd ? _ld.cd.id : "" }; } catch (eL182) { lead = { name: "—", lv: 0, cd: "" }; }
+    var distKm = 0;
+    try { distKm = v167DistKm(m.src, m.dst) || 0; } catch (eD182) {}
+    var left = 0;
+    try { left = march159Left(u, m) || 0; } catch (eM182) {}
+    var wx = "";
+    try { wx = v164WeatherName(m.wxMode); } catch (eW182) { wx = ""; }
+    var days = [];
+    try { days = v178Days(m); } catch (eDay182) { days = []; }
+    if (!days.length && m.kind === "attack") {
+      try { var _ld182 = march174Leader(u, m.dst); if (_ld182 && _ld182 !== m) days = v178Days(_ld182); } catch (eDL182) {}
+    }
+    days = days.slice(-V182_DAY_MAX);
+    var cumA = 0, cumB = 0;
+    var daily = days.map(function (r, i) {
+      var pv = i ? days[i - 1] : r;
+      var aLoss = Math.max(0, v182Num(pv.a) - v182Num(r.a));
+      var bLoss = Math.max(0, v182Num(pv.b) - v182Num(r.b));
+      cumA += aLoss; cumB += bLoss;
+      return { d: r.d || i + 1, st: r.st || 0, note: r.note || "",
+        a: v182Num(r.a), b: v182Num(r.b), morA: v182Num(r.morA), morB: v182Num(r.morB),
+        aLoss: aLoss, bLoss: bLoss, cumA: cumA, cumB: cumB,
+        morDeltaA: i ? v182Num(r.morA) - v182Num(pv.morA) : 0,
+        morDeltaB: i ? v182Num(r.morB) - v182Num(pv.morB) : 0,
+        pa: v182Pct(r.a, r.b) };
+    });
+    var logs = ((m.logs || []) || []).map(function (l, i) {
+      l = l || {};
+      return { i: i, s: l.s || 0, k: l.k || "other", txt: l.txt || "",
+        icon: V182_ICONS[l.k || "other"] || V182_ICONS.other,
+        stage: gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, (l.s || 1) - 1))]) };
+    });
+    var kinds = {};
+    logs.forEach(function (l) { kinds[l.k] = (kinds[l.k] || 0) + 1; });
+    var evChips = [];
+    Object.keys(V182_EV_KEYS).forEach(function (k) {
+      if (kinds[k]) evChips.push({ k: k, n: kinds[k], t: gt(V182_EV_KEYS[k]) });
+    });
+    var coal = 0;
+    try { coal = (march174Coalition(u, m.dst) || []).length; } catch (eCo182) {}
+    var bt = m.battle || m.battle174 || null;
+    var battle = bt ? { rounds: v182Num(bt.rounds), win: bt.win !== false,
+      lossA: v182Num(bt.lossA), foeTot: v182Num(bt.foeTot), foeLeft: v182Num(bt.foeLeft),
+      pR: v182Num(bt.pR), pM: v182Num(bt.pM), breach: !!bt.breach178 } : null;
+    var meta = null;
+    try { meta = cityMetaOf(m.dst); } catch (eMeta182) { meta = null; }
+    var foe = { exists: !!ec, name: m.dst || "", lord: (ec && ec.lord) || "", wlk: (ec && ec.wlk) || "",
+      color: (ec && ec.color) || "", lv: v182Num(ec && ec.lv), cap: v182Num(ec && ec.cap),
+      troops: v182Num(ec && ec.troops), pool: v182Num(ec && ec.pool),
+      wounded: v182Num(ec && ec.wounded), morale: v182Num(ec && ec.morale),
+      prof: v182Num(ec && ec.prof), wall: v182Num((ec && ec.bld && ec.bld.wall) != null ? ec.bld.wall : (ec && ec.wall)),
+      cityLv: meta ? (meta.lv || "") : "", faction: meta ? (meta.f || "") : "",
+      who: (meta && meta.who || []).slice(0, 6) };
+    var sup = m.sup163 || null, ally = m.ally165 || null, duel = m.duel179 || null;
+    return { tag: V182_TAG, id: m.id || "", name: march159Name(u, m),
+      src: m.src || "", dst: m.dst || "", kind: m.kind || "",
+      stage: m.stage || 0, stageKey: V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))],
+      phase: gt(march159PhaseKey(m)), done: !!m.done, result: m.result || "",
+      gm0: m.gm0 || 0, month: gMonth(u), left: left,
+      distKm: distKm, months: m.months167 || 0, extra164: m.extra164 || 0,
+      weather: wx, wxMode: m.wxMode || "", morA: v182Num(m.morA), morB: v182Num(m.morB),
+      lossA: v182Num(m.lossA), lossB: v182Num(m.lossB),
+      lead: lead, roster: roster, cardCount: roster.length, troops: troops,
+      foe: foe, days: days, daily: daily, logs: logs, logCount: logs.length,
+      kinds: kinds, evChips: evChips, coal: coal, battle: battle,
+      tianji: !!(m.tianji174 && m.tianji174.on), sup: sup, ally: ally, duel: duel,
+      breach: !!m.breach178, cap: v182Num(m.capt),
+      cine: ((u.bat && u.bat.cine180) || []).length };
+  }
+  function v182CSS() {
+    return '<style>' +
+      '.sg-modal.v182w{width:min(97vw,1180px)!important;max-width:1180px;max-height:92vh;overflow:auto}' +
+      '.v182wrap{margin-top:8px}' +
+      '.v182hd{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;border-bottom:1px solid rgba(201,164,92,.3);padding-bottom:5px;margin-bottom:8px}' +
+      '.v182hd b{font-size:13px;color:#e8c988;letter-spacing:.05em}.v182hd small{font-size:10px;color:#8b93a3}' +
+      '.v182grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:9px;align-items:start}' +
+      '@media(max-width:900px){.v182grid{grid-template-columns:1fr}}' +
+      '.v182col{display:flex;flex-direction:column;gap:8px;min-width:0}' +
+      '.v182card{border:1px solid rgba(201,164,92,.26);border-radius:10px;background:rgba(0,0,0,.28);padding:7px 9px;min-width:0}' +
+      '.v182ct{font-size:11.5px;color:#e8c988;margin-bottom:6px;display:flex;justify-content:space-between;gap:6px;align-items:baseline}' +
+      '.v182ct small{font-size:9.5px;color:#8b93a3;font-weight:400}' +
+      '.v182stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}' +
+      '@media(max-width:700px){.v182stats{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
+      '.v182st{border:1px solid rgba(255,255,255,.08);border-radius:7px;background:rgba(0,0,0,.24);padding:4px 6px;min-width:0}' +
+      '.v182st b{display:block;font-size:12px;color:#e8dfc8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.v182st span{display:block;font-size:9px;color:#8b93a3;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.v182st.hot b{color:#ffb0a3}.v182st.good b{color:#9fd6a4}' +
+      '.v182th,.v182tr{display:grid;gap:4px;align-items:center;font-size:10px;color:#b9c2ce;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.07)}' +
+      '.v182tr:last-child{border:0}.v182th{color:#8b93a3;font-size:9.5px;border-bottom:1px solid rgba(201,164,92,.28)}' +
+      '.v182rgrid{grid-template-columns:42px minmax(0,1fr) 32px 30px 30px 38px minmax(0,1.15fr)}' +
+      '.v182rgrid .v182nm{color:#e8dfc8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v182rgrid .v182lead{color:#e8c988}' +
+      '.v182bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}' +
+      '.v182bar i{display:block;height:100%;background:linear-gradient(90deg,#5b8dd6,#8fc4ff);border-radius:99px}' +
+      '.v182bar.foe i{background:linear-gradient(90deg,#e07f5a,#c9503f)}' +
+      '.v182kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}' +
+      '.v182kv>div{font-size:10px;color:#a9b2c0;background:rgba(0,0,0,.22);border-radius:6px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.v182kv b{color:#e8dfc8}' +
+      '.v182whos{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}' +
+      '.v182who{font-size:9.5px;color:#e8c988;border:1px solid rgba(201,164,92,.35);border-radius:99px;padding:1px 6px;background:rgba(201,164,92,.08)}' +
+      '.v182chips{display:flex;gap:4px;flex-wrap:wrap}' +
+      '.v182chip{font-size:9.5px;color:#e8c988;border:1px solid rgba(201,164,92,.4);border-radius:6px;padding:2px 6px;background:rgba(201,164,92,.1)}' +
+      '.v182chip i{font-style:normal;color:#fff;font-weight:700;margin-left:3px}' +
+      '.v182none{font-size:10px;color:#8b93a3;padding:3px 0}' +
+      '.v182tl{max-height:54vh;overflow:auto;padding-right:3px;border-left:1px dashed rgba(201,164,92,.32);padding-left:8px}' +
+      '.v182ti{display:flex;align-items:flex-start;gap:6px;font-size:10.4px;line-height:1.5;color:#b9c2ce;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.05)}' +
+      '.v182ti:last-child{border:0}.v182tic{flex:0 0 15px;text-align:center}' +
+      '.v182tis{flex:0 0 44px;font-size:9px;color:#8b93a3;padding-top:1px;white-space:nowrap;overflow:hidden}' +
+      '.v182tit{flex:1;min-width:0;word-break:break-word}.v182tin{font-size:9px;color:#e8c988;flex:0 0 22px;text-align:right}' +
+      '.v182ti.k-win .v182tit,.v182ti.k-breach178 .v182tit{color:#9fd6a4}' +
+      '.v182ti.k-lose .v182tit,.v182ti.k-retreat178 .v182tit,.v182ti.k-abort .v182tit{color:#ffb0a3}' +
+      '.v182full{margin-top:9px}' +
+      '.sg-modal.v182w .d178wrap{max-height:150px;overflow:auto}' +
+      '.v182dwrap{max-height:40vh;overflow:auto;padding-right:3px}' +
+      '.v182dh,.v182dr{display:grid;grid-template-columns:32px 58px minmax(0,1.15fr) 66px 66px 44px 44px 68px 68px 72px minmax(0,.8fr);gap:5px;align-items:center;font-size:9.6px;color:#b9c2ce;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.06)}' +
+      '.v182dh{position:sticky;top:0;background:#12151c;color:#8b93a3;font-size:9.2px;border-bottom:1px solid rgba(201,164,92,.3);z-index:1}' +
+      '.v182dr:last-child{border:0}.v182dr .v182note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8b93a3}' +
+      '.v182dr .v182red{color:#ffb0a3}.v182dr .v182blue{color:#8fc4ff}.v182dr .v182orange{color:#ff9b8f}' +
+      '.v182mini{display:flex;align-items:center;gap:3px}.v182mini .v182bar{flex:1}' +
+      '</style>';
+  }
+  /* 顶部战况指标（10 格） */
+  function v182StatHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d) return "";
+    var box = function (label, val, cls) {
+      return '<div class="v182st ' + (cls || "") + '"><b>' + esc(val) + '</b><span>' + esc(label) + "</span></div>";
+    };
+    var h = '<div class="v182card"><div class="v182ct">📊 ' + esc(gt("v182StatT")) +
+      '<small>' + esc(d.name) + " · " + esc(gt(d.stageKey)) + "</small></div>" +
+      '<div class="v182stats">' +
+      box(gt("v182LeadT"), d.lead.name + " Lv." + d.lead.lv) +
+      box(gt("v182TroopsT"), fmt(d.troops), "good") +
+      box(gt("v182FoeTroopsT"), fmt(d.foe.troops), "hot") +
+      box(gt("v182DistT"), fmt(d.distKm) + "km") +
+      box(gt("v182LeftT"), d.done ? "—" : d.left + gt("v182MonthUnitT")) +
+      box(gt("v182WxT"), d.weather || gt("v164WxNoneT")) +
+      box(gt("v182MorAT"), d.morA) +
+      box(gt("v182MorBT"), d.morB) +
+      box(gt("v182LossT"), fmt(d.lossA), "hot") +
+      box(gt("v182RoundsT"), d.battle ? d.battle.rounds : "—") +
+      "</div></div>";
+    return h;
+  }
+  /* 参战武将名册 */
+  function v182RosterHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d) return "";
+    var head = '<div class="v182th v182rgrid"><span>' + esc(gt("v182SlotT")) + '</span><span>' + esc(gt("v182NameT")) +
+      '</span><span>Lv</span><span>' + esc(gt("v182WuT")) + '</span><span>' + esc(gt("v182ZhT")) +
+      '</span><span>' + esc(gt("v182ArmT")) + '</span><span>' + esc(gt("v182SoldT")) + "</span></div>";
+    var rows = d.roster.map(function (r) {
+      return '<div class="v182tr v182rgrid"><span>' + esc(r.pos) + '</span>' +
+        '<span class="v182nm' + (r.lead ? " v182lead" : "") + '">' + (r.lead ? "★ " : "") + esc(r.name) + "</span>" +
+        "<span>" + r.lv + "</span><span>" + r.wu + "</span><span>" + r.zh + "</span>" +
+        '<span>' + esc(armName(r.arm) || "—") + "</span>" +
+        '<span class="v182mini"><span style="color:#8fc4ff;font-size:9.5px">' + fmt(r.sold) + '</span>' +
+        '<span class="v182bar"><i style="width:' + r.pct + '%"></i></span></span></div>';
+    }).join("");
+    return '<div class="v182card"><div class="v182ct">🪖 ' + esc(gt("v182RosterT")) +
+      '<small>' + esc(gt("v182RosterSubT", { n: d.cardCount, t: fmt(d.troops) })) + "</small></div>" +
+      head + (rows || '<div class="v182none">' + esc(gt("v182NoRosterT")) + "</div>") + "</div>";
+  }
+  /* 敌城 / 守军情报（只读 u.war.cities） */
+  function v182FoeHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d || d.kind !== "attack") return "";
+    var f = d.foe;
+    if (!f.exists) return '<div class="v182card"><div class="v182ct">🏰 ' + esc(gt("v182FoeInfoT")) +
+      '</div><div class="v182none">' + esc(gt("v182NoFoeT")) + "</div></div>";
+    var kv = '<div class="v182kv">' +
+      '<div>' + esc(gt("v182LordT")) + ' <b>' + esc(f.lord || "—") + "</b></div>" +
+      '<div>' + esc(gt("v182CityLvT")) + ' <b>' + esc(f.cityLv || "Lv." + f.lv) + "</b></div>" +
+      '<div>' + esc(gt("v182WallT")) + ' <b>' + f.wall + "</b></div>" +
+      '<div>' + esc(gt("v182MorBT")) + ' <b>' + f.morale + "</b></div>" +
+      '<div>' + esc(gt("v182FoeTroopsT")) + ' <b>' + fmt(f.troops) + "</b></div>" +
+      '<div>' + esc(gt("v182PoolT")) + ' <b>' + fmt(f.pool) + "</b></div>" +
+      '<div>' + esc(gt("v182WoundedT")) + ' <b>' + fmt(f.wounded) + "</b></div>" +
+      '<div>' + esc(gt("v182ProfT")) + ' <b>' + f.prof + "</b></div></div>";
+    var whos = f.who.length ? '<div class="v182whos">' + f.who.map(function (n) {
+      return '<span class="v182who">' + esc(n) + "</span>"; }).join("") + "</div>" : "";
+    return '<div class="v182card"><div class="v182ct">🏰 ' + esc(gt("v182FoeInfoT")) +
+      '<small>' + esc(f.name) + " · " + esc(f.faction || "") + "</small></div>" + kv + whos + "</div>";
+  }
+  /* 过程事件统计 chips */
+  function v182EventsHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d) return "";
+    var chips = d.evChips.map(function (e) {
+      return '<span class="v182chip">' + esc(e.t) + "<i>×" + e.n + "</i></span>";
+    }).join("");
+    if (d.coal > 1) chips += '<span class="v182chip">' + esc(gt("v182EvCoalNT")) + "<i>×" + d.coal + "</i></span>";
+    if (d.tianji) chips += '<span class="v182chip">' + esc(gt("v182EvTianjiT")) + "</span>";
+    if (d.sup) {
+      var sp = d.sup;
+      chips += '<span class="v182chip">' + esc(gt("v182EvSupTotalT")) + "<i>" + ((sp.reinf || []).length + (sp.arts || []).length) + "</i></span>";
+    }
+    if (d.ally) chips += '<span class="v182chip">' + esc(gt("v182EvAllyT")) + "</span>";
+    if (d.duel) chips += '<span class="v182chip">' + esc(gt("v182EvDuelT")) + '<i>' + esc(d.duel.winner || "") + "</i></span>";
+    if (d.battle) chips += '<span class="v182chip">' + esc(gt("v182EvFinalT")) + "<i>" + (d.battle.win ? "✓" : "✗") + "</i></span>";
+    return '<div class="v182card"><div class="v182ct">✦ ' + esc(gt("v182EventsT")) +
+      '<small>' + esc(gt("v182EventsSubT", { n: d.logCount })) + "</small></div>" +
+      '<div class="v182chips">' + (chips || '<span class="v182none">' + esc(gt("v182NoEventsT")) + "</span>") + "</div></div>";
+  }
+  /* 完整过程时间线：日志按时间正序全量输出（原战报仅 8 条） */
+  function v182TimelineHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d) return "";
+    var arr = d.logs.slice(0, V182_LOG_MAX).reverse();
+    var rows = arr.map(function (l, i) {
+      return '<div class="v182ti k-' + esc(l.k) + '"><span class="v182tic">' + l.icon + '</span>' +
+        '<span class="v182tis">' + esc(gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, (l.s || 1) - 1))])) + '</span>' +
+        '<span class="v182tit">' + esc(l.txt || "—") + '</span><span class="v182tin">' + (i + 1) + "</span></div>";
+    }).join("");
+    return '<div class="v182card"><div class="v182ct">📜 ' + esc(gt("v182TimelineT")) +
+      '<small>' + esc(gt("v182TimelineSubT", { n: d.logCount })) + "</small></div>" +
+      '<div class="v182tl">' + (rows || '<div class="v182none">' + esc(gt("v182NoLogT")) + "</div>") + "</div></div>";
+  }
+  /* 全宽逐日明细：兵力 / 士气 / 当日折损 / 累计折损 / 对比条 / 备注 */
+  function v182DailyDetailHTML(u, m, d) {
+    d = d || v182ReportData(u, m); if (!d || !d.daily.length) return "";
+    var head = '<div class="v182dh"><span>' + esc(gt("v182DayT")) + '</span><span>' + esc(gt("v182StageT")) +
+      '</span><span>' + esc(gt("v182NoteT")) + '</span><span>' + esc(gt("v182OurT")) +
+      '</span><span>' + esc(gt("v182EnemyT")) + '</span><span>' + esc(gt("v182MorAT")) +
+      '</span><span>' + esc(gt("v182MorBT")) + '</span><span>' + esc(gt("v182DayLossT")) +
+      '</span><span>' + esc(gt("v182CumLossT")) + '</span><span>' + esc(gt("v182RatioT")) +
+      '</span><span>' + esc(gt("v182BattleT")) + "</span></div>";
+    var mx = 1;
+    d.daily.forEach(function (r) { mx = Math.max(mx, r.a, r.b); });
+    var rows = d.daily.map(function (r) {
+      var stg = gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, Math.max(0, r.st - 0)))]) || gt(V159_STAGE_KEYS[0]);
+      return '<div class="v182dr"><span>' + r.d + '</span><span>' + esc(stg) + '</span>' +
+        '<span class="v182note" title="' + esc(r.note) + '">' + esc(r.note || "—") + '</span>' +
+        '<span class="v182blue">' + fmt(r.a) + '</span><span class="v182orange">' + fmt(r.b) + '</span>' +
+        '<span>' + r.morA + (r.morDeltaA ? '<small style="color:' + (r.morDeltaA > 0 ? "#9fd6a4" : "#ffb0a3") + '">(' + (r.morDeltaA > 0 ? "+" : "") + r.morDeltaA + ")</small>" : "") + '</span>' +
+        '<span>' + r.morB + (r.morDeltaB ? '<small style="color:' + (r.morDeltaB > 0 ? "#9fd6a4" : "#ffb0a3") + '">(' + (r.morDeltaB > 0 ? "+" : "") + r.morDeltaB + ")</small>" : "") + '</span>' +
+        '<span class="v182red">-' + fmt(r.aLoss) + ' / -' + fmt(r.bLoss) + '</span>' +
+        '<span class="v182red">' + fmt(r.cumA) + ' / ' + fmt(r.cumB) + '</span>' +
+        '<span>' + r.pa + '%</span>' +
+        '<span class="v182mini"><span class="v182bar"><i style="width:' + Math.round(r.a / mx * 100) + '%"></i></span>' +
+        '<span class="v182bar foe"><i style="width:' + Math.round(r.b / mx * 100) + '%"></i></span></span></div>';
+    }).join("");
+    return '<div class="v182card v182full"><div class="v182ct">📅 ' + esc(gt("v182DailyT")) +
+      '<small>' + esc(gt("v182DailySubT", { n: d.daily.length, a: fmt(d.daily[d.daily.length - 1].cumA), b: fmt(d.daily[d.daily.length - 1].cumB) })) +
+      "</small></div>" + '<div class="v182dwrap">' + head + rows + "</div></div>";
+  }
+  /* 宽版双栏总装 */
+  function v182ReportHTML(u, m) {
+    var d = v182ReportData(u || me(), m);
+    if (!d) return "";
+    var left = v182StatHTML(u, m, d) + v182RosterHTML(u, m, d) +
+      v182FoeHTML(u, m, d) + v182EventsHTML(u, m, d);
+    var right = v182TimelineHTML(u, m, d);
+    return '<div class="v182wrap" data-v182="1">' +
+      '<div class="v182hd"><b>📜 ' + esc(gt("v182TitleT")) + "</b><small>" +
+      esc(gt("v182SubT", { n: d.name, s: d.src, d: d.dst })) + "</small></div>" +
+      '<div class="v182grid"><div class="v182col">' + left + '</div><div class="v182col">' + right + "</div></div>" +
+      v182DailyDetailHTML(u, m, d) + v182CSS() + "</div>";
+  }
+  function v182Open(u, id) { return march159ReportOpen159(id); }
   function march159BarHTML(m) {
     var st = m.done ? 4 : (m.stage || 0);
     return '<div class="m159bar">' + [0, 1, 2, 3].map(function (i) {
@@ -25062,9 +25470,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (!m) return toast(gt("v159NoneT"), "err");
     var lead = march159Lead(u, m);
     var act = (m.kind === "move" ? gt("v159MoveT") : gt("v159AttackT")) + " → 「" + esc(m.dst) + "」";
-    var logs = (m.logs || []).slice(0, 8).map(function (l) {
-      return '<div class="rl"><span>' + gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, (l.s || 1) - 1))]) + "</span><b>" + esc(l.txt || "") + "</b></div>";
-    }).join("");
+    var logs = "";   /* V182：日志改由 v182TimelineHTML 全量输出（原仅 8 条） */
     var bt = m.battle ? ('<div class="rl"><span>' + gt("v159FinalT") + "</span><b>" + gt("v159FinalWinT", { r: m.battle.rounds }) + "</b></div>") : "";
     if (m.battle && !m.battle.win) bt = '<div class="rl"><span>' + gt("v159FinalT") + '</span><b style="color:#e79a9a">' + gt("v159FinalLoseT", { r: m.battle.rounds }) + "</b></div>";
     var res = m.done ? (m.result === "win" ? "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) })
@@ -25125,7 +25531,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="rl"><span>' + gt("v159LossT") + "</span><b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></div>" +
       '<div class="rl"><span>' + gt("v159StationT") + "</span><b>" + esc(m.done && m.result === "win" ? m.dst : m.src) + "</b></div>" +
       bt + "</div>" +
-      (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
+      v182ReportHTML(u, m) +
       duel174Html +
       v178DailyHTML(u, m) +
       v179DuelHTML(u, m) +
@@ -25135,7 +25541,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
       (v179CanChallenge(u, m) ? '<button class="sgbtn sm" data-bat="march-duel179" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
       '<button class="sgbtn sm" data-bat="v180-replay" style="margin-right:8px;border-color:rgba(155,180,220,.5);color:#bcd0f0">🎬 ' + gt("v180ReplayT") + "</button>" +
-      '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
+      '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "xwide v182w");
   }
 
   /* ================= V163：出征详情内的多种支援操作 UI ================= */
