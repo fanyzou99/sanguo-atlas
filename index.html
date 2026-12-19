@@ -14965,7 +14965,22 @@ var BOTS = [
       v183VoidBadgeHTML: function (uu, m) { var _u = uu || me(); return v183VoidBadgeHTML(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m)); },
       v183BalanceHTML: function (uu, m) { var _u = uu || me(); return v183BalanceHTML(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m)); },
       v183CSS: function () { return v183CSS(); },
-      V183_CONST: function () { return { DRAFT_MIN: V183_DRAFT_MIN, RETURN_R: V183_RETURN_R }; }
+      V183_CONST: function () { return { DRAFT_MIN: V183_DRAFT_MIN, RETURN_R: V183_RETURN_R }; },
+      /* V184：按日围城战报系统 调试句柄 */
+      V184_TAG: function () { return V184_TAG; },
+      V184_CONST: function () { return { MIN: V184_MIN, MAX: V184_MAX, DECAY: V184_DECAY, RATIO_MAX_WALL: V184_RATIO_MAX_WALL }; },
+      v184Days: function (uu, id) { var _u = uu || me(); return v184Days((id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v184WallRatio: v184WallRatio,
+      v184GarrisonLoss: v184GarrisonLoss,
+      v184IntelOf: function (uu, id) { var _u = uu || me(); return v184IntelOf(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v184GenDay: function (uu, id, opt) { var _u = uu || me(); return v184GenDay(_u, (id && typeof id === "object") ? id : march159ById(_u, id), opt); },
+      v184ApplyDay: function (uu, id, rec) { var _u = uu || me(); return v184ApplyDay(_u, (id && typeof id === "object") ? id : march159ById(_u, id), rec); },
+      v184CheckCapture: function (uu, id, rec) { var _u = uu || me(); return v184CheckCapture(_u, (id && typeof id === "object") ? id : march159ById(_u, id), rec); },
+      v184DailyTick: function (uu) { return v184DailyTick(uu || me()); },
+      v184Data: function (uu, id) { var _u = uu || me(); return v184Data(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v184ReportHTML: function (uu, id) { var _u = uu || me(); return v184ReportHTML(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v184DayDetailHTML: function (uu, id, idx) { var _u = uu || me(); return v184DayDetailHTML(_u, (id && typeof id === "object") ? id : march159ById(_u, id), idx); },
+      v184CSS: function () { return v184CSS(); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -19086,6 +19101,292 @@ var BOTS = [
            ".v183row{display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #ffffff14;font-size:12px}";
   }
 
+  /* ================= V184：按日围城战报系统（每日消耗 + 攻守比 + 施法 + 带兵战报 + 下钻） =================
+     ① 围城阶段(stage2/3)按日历每日0点生成一条 m.daily184[] 记录：守军日耗 500~3000（概率随天数递减）、
+        我军日耗 = 守军日耗 × 攻守消耗比（城墙耐久越高我军消耗越大，1:1~1:3），并落到真实兵力。
+     ② 智力最高武将施法（fire/sow/chaos/tire）造成守军兵力减少，单独记录；每队带兵战报文案
+        「X 带兵攻打东城，Y 在西城策应，守军损失 N，俘获 M，我军损失 K」。
+     ③ 守军当日耗尽 → 立即宣告城破（复用 v178BreachWin）+ 公共区域公告「XXX城已被XXX攻陷」。
+     ④ 联合作战：攻方所有部队(march174Coalition)合并统计，消耗按各队兵力比例分摊。
+     ⑤ 最终决战(stage4)沿用剩余兵力 simulate 直接交锋，本层不改决战本体。
+     ⑥ 日历每日0点（gameNow().d 变化）经 v184DailyTick 幂等推进；纯展示函数不调用 ensureBat。 */
+  var V184_TAG = "V184_DAILY_SIEGE";
+  var V184_MIN = 500, V184_MAX = 3000, V184_DECAY = 0.97, V184_MAX_ROWS = 60;
+  var V184_RATIO_MAX_WALL = 24;
+  var V184_DIRS = ["东城", "西城", "南城", "北城"];
+  var V184_SPELLS = [
+    { k: "fire",  key: "v184SpellFireT",  w: 0.28 },
+    { k: "sow",   key: "v184SpellSowT",   w: 0.24 },
+    { k: "chaos", key: "v184SpellChaosT", w: 0.26 },
+    { k: "tire",  key: "v184SpellTireT",  w: 0.22 }
+  ];
+
+  function v184Days(m) {
+    if (!m) return [];
+    if (!Array.isArray(m.daily184)) m.daily184 = [];
+    return m.daily184;
+  }
+  /* 攻守消耗比：城墙耐久越高我军消耗越大（1:1 ~ 1:3），返回 1~3 */
+  function v184WallRatio(ec) {
+    var wall = 0;
+    if (ec) wall = Math.max(0, Math.round(ec.wall == null ? (ec.lv || 4) * 0.8 : +ec.wall || 0));
+    return Math.max(1, Math.min(3, 1 + 2 * Math.min(1, wall / V184_RATIO_MAX_WALL)));
+  }
+  /* 守军日耗：500~3000，随天数概率递减（低日更可能高耗），下限 500 上限 3000 */
+  function v184GarrisonLoss(idx) {
+    var decay = Math.pow(V184_DECAY, Math.max(0, idx | 0));
+    var base = V184_MIN + Math.random() * (V184_MAX - V184_MIN);
+    return Math.max(V184_MIN, Math.min(V184_MAX, Math.round(base * Math.max(0.34, decay))));
+  }
+  /* 智力最高武将（我方攻城队），返回 {name, i, gid, card} */
+  function v184IntelOf(u, m) {
+    var best = null;
+    var cards = march159Cards(u, m);
+    cards.forEach(function (cd) {
+      var g = null; try { g = gById(cd.gid); } catch (e) {}
+      var intel = Math.max(0, +((g && g["in"]) || 0)) + Math.max(0, +((cd && cd["in"]) || 0));
+      if (!best || intel > best.i) best = { name: (g && g.name) || "?", i: intel, gid: cd.gid || "", card: cd };
+    });
+    return best;
+  }
+  /* 施法记录：智力武将概率施法，造成守军兵力减少（计入 gLoss 的明细拆分，不额外叠加） */
+  function v184Spells(u, m, gLoss, opt) {
+    opt = opt || {};
+    var out = [];
+    if (opt.noSpell) return out;
+    var strat = v184IntelOf(u, m);
+    if (!strat || strat.i <= 0) return out;
+    var chance = Math.min(0.82, 0.30 + strat.i / 120);
+    if (opt.forceSpell !== true && Math.random() >= chance) return out;
+    var pool = V184_SPELLS.slice();
+    if (opt.spellKind) pool = pool.filter(function (x) { return x.k === opt.spellKind; });
+    var pick = pool[Math.floor(Math.random() * pool.length)] || V184_SPELLS[0];
+    var dmg = Math.max(1, Math.min(gLoss, Math.round(gLoss * (0.14 + Math.random() * 0.20))));
+    out.push({ who: strat.name, kind: pick.k, intel: strat.i, dmg: dmg,
+      txt: gt(pick.key, { n: strat.name, d: fmt(dmg) }) });
+    return out;
+  }
+  /* 带兵战报文案：逐队生成「X 带兵攻打东城，Y 在西城策应，守军损失 N，俘获 M，我军损失 K」 */
+  function v184OpLines(u, m, aLoss, bLoss, capt, coalition) {
+    var lines = [], coalition = coalition || [m];
+    var total = 0, parts = [];
+    coalition.forEach(function (mm) {
+      var nm = march159Name(u, mm), tp = march159Troops(u, mm);
+      total += tp; parts.push({ nm: nm, tp: tp });
+    });
+    if (!parts.length) return lines;
+    var n = Math.min(parts.length, 3);
+    for (var i = 0; i < n; i++) {
+      var p = parts[i];
+      var leadName = p.nm;
+      try { var ld = march159Lead(u, coalition[i]); if (ld && ld.name && ld.name !== "—") leadName = ld.name; } catch (e) {}
+      var sup = parts[(i + 1) % parts.length];
+      var supName = sup.nm;
+      if (parts.length > 1 && sup.nm !== p.nm) {
+        try { var sl = march159Lead(u, coalition[(i + 1) % coalition.length]); if (sl && sl.name && sl.name !== "—") supName = sl.name; } catch (e2) {}
+      }
+      var dir = V184_DIRS[i % V184_DIRS.length], dir2 = V184_DIRS[(i + 2) % V184_DIRS.length];
+      var share = total ? aLoss * p.tp / total : 0;
+      var shareB = total ? bLoss * p.tp / total : 0;
+      var shareC = total ? capt * p.tp / total : 0;
+      lines.push(gt("v184OpLineT", { who: leadName, dir: dir, sup: parts.length > 1 ? supName : "—", dir2: dir2,
+        b: fmt(Math.round(shareB)), c: fmt(Math.round(shareC)), a: fmt(Math.round(share)) }));
+    }
+    return lines;
+  }
+  /* 生成一天记录（纯读状态，不改兵力；opt 用于诊断确定性注入） */
+  function v184GenDay(u, m, opt) {
+    opt = opt || {};
+    var days = v184Days(m), dn = days.length + 1;
+    var w = warState(u), ec = w.cities[m.dst];
+    var coalition = march174Coalition(u, m.dst);
+    if (!coalition.length) coalition = [m];
+    var atkBefore = 0;
+    coalition.forEach(function (mm) { atkBefore += march159Troops(u, mm); });
+    var defBefore = ec ? Math.max(0, Math.round(ec.troops || 0)) : 0;
+    var wall = ec ? Math.max(0, Math.round(ec.wall == null ? (ec.lv || 4) * 0.8 : +ec.wall || 0)) : 0;
+    var ratio = v184WallRatio(ec);
+    var gLoss = opt.gLoss != null ? opt.gLoss : v184GarrisonLoss(dn - 1);
+    gLoss = Math.max(0, Math.min(defBefore, Math.round(gLoss)));
+    var aLoss = opt.aLoss != null ? opt.aLoss : Math.round(gLoss * ratio);
+    aLoss = Math.max(0, Math.min(atkBefore, Math.round(aLoss)));
+    var capt = Math.max(0, Math.min(defBefore - gLoss, Math.round(gLoss * (0.06 + Math.random() * 0.08))));
+    var spells = v184Spells(u, m, gLoss, opt);
+    var ops = v184OpLines(u, m, aLoss, gLoss, capt, coalition);
+    var now = gameNow(u);
+    var cumA = (m.lossA || 0) + aLoss;
+    var cumB = 0; days.forEach(function (r) { cumB += (r.defLoss || 0); }); cumB += gLoss;
+    return {
+      d: dn, day: now.d, gm: now.mi, date: now.y + "年" + now.mo + "月" + now.d + "日",
+      st: m.stage || 0, coalN: coalition.length,
+      atkBefore: atkBefore, atkAfter: atkBefore - aLoss, atkLoss: aLoss,
+      defBefore: defBefore, defAfter: defBefore - gLoss, defLoss: gLoss,
+      ratio: ratio, wall: wall, capt: capt, spells: spells, ops: ops,
+      cumA: cumA, cumB: cumB, breach: (defBefore - gLoss) <= 0 && defBefore > 0,
+      final: (m.stage || 0) >= 4
+    };
+  }
+  /* 把一天消耗落到真实兵力：守军经 march159HurtCity159，我军按各队兵力比例分摊 */
+  function v184ApplyAtkLoss(u, coalition, n) {
+    n = Math.max(0, Math.round(n));
+    var total = 0, pools = [];
+    coalition.forEach(function (mm) {
+      var cards = march159Cards(u, mm), t = 0;
+      cards.forEach(function (cd) { t += Math.max(0, Math.round(+cd.sold || 0)); });
+      if (t > 0) { total += t; pools.push({ mm: mm, cards: cards, t: t }); }
+    });
+    if (!total || n <= 0) return 0;
+    n = Math.min(n, total);
+    var left = n;
+    pools.forEach(function (p, i) {
+      var cut = (i === pools.length - 1) ? Math.min(p.t, left) : Math.round(n * p.t / total);
+      cut = Math.max(0, Math.min(p.t, cut, left));
+      var rem = cut;
+      p.cards.forEach(function (cd, j) {
+        var cur = Math.max(0, Math.round(+cd.sold || 0));
+        var c = (j === p.cards.length - 1) ? Math.min(cur, rem) : Math.min(cur, Math.round(cut * cur / p.t));
+        c = Math.max(0, Math.min(cur, c, rem));
+        cd.sold = cur - c; rem -= c;
+      });
+      p.mm.lossA = (p.mm.lossA || 0) + cut;
+      left -= cut;
+    });
+    return n;
+  }
+  function v184ApplyDay(u, m, rec) {
+    if (!rec) return null;
+    var w = warState(u), ec = w.cities[m.dst];
+    var coalition = march174Coalition(u, m.dst);
+    if (!coalition.length) coalition = [m];
+    if (ec && rec.defLoss > 0) {
+      try { march159HurtCity159(ec, rec.defLoss, 0.35); } catch (e) { ec.troops = Math.max(0, (ec.troops || 0) - rec.defLoss); }
+    }
+    if (rec.atkLoss > 0) v184ApplyAtkLoss(u, coalition, rec.atkLoss);
+    var days = v184Days(m);
+    days.push(rec);
+    if (days.length > V184_MAX_ROWS) days.shift();
+    return rec;
+  }
+  /* 城破判定：守军耗尽 → 复用 v178BreachWin + 公共区域公告 */
+  function v184CheckCapture(u, m, rec) {
+    if (!rec || !rec.breach || m.done) return false;
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec || Math.max(0, ec.troops || 0) > 0) {
+      /* 守军仍>0 说明已由其他流程结算，仅记公告不改状态 */
+      return false;
+    }
+    var who = march159Name(u, m);
+    try { var ld = march159Lead(u, m); if (ld && ld.name && ld.name !== "—") who = ld.name + "·" + who; } catch (e) {}
+    var txt = gt("v184BreachPublicT", { city: m.dst, who: who });
+    try { v178BreachWin(u, m, ec); } catch (eB184) {}
+    try { warNews(u, "🚩 " + txt, "ok", { kind: "attack", title: gt("v184PublicT"), win: true, dst: m.dst, result: "breach184" }); } catch (eN184) {}
+    try { toast("🚩 " + txt, "ok", 9000); } catch (eT184) {}
+    return true;
+  }
+  /* 日历每日0点推进（幂等）：仅供 setInterval 心跳调用，不调用 ensureBat */
+  function v184DailyTick(u) {
+    if (!u || !u.bat) return 0;
+    var now = gameNow(u), key = now.mi + "-" + now.d;
+    if (u.bat._d184day === key) return 0;
+    u.bat._d184day = key;
+    var list = march159List(u), hits = 0;
+    list.forEach(function (m) {
+      if (!m || m.done || m.kind !== "attack") return;
+      var st = m.stage || 0;
+      if (st < 2 || st > 3) return;
+      try { var ld = march174Leader(u, m.dst); if (ld && ld !== m) return; } catch (eL) {}
+      if (march159Troops(u, m) <= 0) return;
+      try {
+        var rec = v184GenDay(u, m, {});
+        v184ApplyDay(u, m, rec);
+        m.logs.unshift({ s: st, k: "daily184", txt: gt("v184DayLineT", { d: rec.d, a: fmt(rec.atkLoss), b: fmt(rec.defLoss), c: fmt(rec.capt) }) });
+        try { v184CheckCapture(u, m, rec); } catch (eC184) {}
+        hits++;
+      } catch (eD184) {}
+    });
+    return hits;
+  }
+  /* 结构化聚合数据（纯读）：供报告使用 */
+  function v184Data(u, m) {
+    if (!m) return null;
+    var days = v184Days(m);
+    var coalition = march174Coalition(u, m.dst);
+    if (!coalition.length) coalition = [m];
+    var atk = 0; coalition.forEach(function (mm) { atk += march159Troops(u, mm); });
+    var w = warState(u), ec = w.cities[m.dst];
+    var def = ec ? Math.max(0, Math.round(ec.troops || 0)) : 0;
+    var cumA = 0, cumB = 0, capt = 0;
+    days.forEach(function (r) { cumA += (r.atkLoss || 0); cumB += (r.defLoss || 0); capt += (r.capt || 0); });
+    return { days: days, atk: atk, def: def, cumA: cumA, cumB: cumB, capt: capt,
+      coalN: coalition.length, ratio: v184WallRatio(ec), wall: ec ? Math.max(0, Math.round(ec.wall == null ? (ec.lv || 4) * 0.8 : +ec.wall || 0)) : 0 };
+  }
+  /* 逐日明细（含下钻按钮）：累计伤亡 vs 现存 对比 */
+  function v184ReportHTML(u, m) {
+    if (!m || m.kind !== "attack") return "";
+    var d = v184Data(u, m);
+    if (!d || !d.days.length) return "";
+    var head = '<div class="v184hd"><b>📆 ' + esc(gt("v184TitleT")) + '</b><small>' +
+      esc(gt("v184SubT", { n: march159Name(u, m), c: d.coalN })) + "</small></div>" +
+      '<div class="v184sum"><span>' + esc(gt("v184CumT")) + ' <b class="v184red">' + fmt(d.cumA) + ' / ' + fmt(d.cumB) +
+      '</b></span><span>' + esc(gt("v184RemainT")) + ' <b>' + fmt(d.atk) + ' / ' + fmt(d.def) +
+      '</b></span><span>' + esc(gt("v184CaptT")) + ' <b class="v184gold">' + fmt(d.capt) +
+      '</b></span><span>' + esc(gt("v184RatioT")) + ' <b>1:' + (Math.round(d.ratio * 10) / 10) + "</b></span></div>";
+    var rows = d.days.map(function (r) {
+      var stg = gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, Math.max(0, r.st - 2)))]);
+      var sp = (r.spells || []).length;
+      return '<div class="v184r"><span class="v184day">' + esc(gt("v184DayT", { n: r.d })) + "</span>" +
+        '<span class="v184date">' + esc(r.date) + "</span>" +
+        '<span class="v184st">' + esc(stg) + "</span>" +
+        '<span class="v184a">' + fmt(r.atkBefore) + " → " + fmt(r.atkAfter) + ' <i>-' + fmt(r.atkLoss) + "</i></span>" +
+        '<span class="v184b">' + fmt(r.defBefore) + " → " + fmt(r.defAfter) + ' <i>-' + fmt(r.defLoss) + "</i></span>" +
+        '<span class="v184ra">1:' + (Math.round(r.ratio * 10) / 10) + "</span>" +
+        '<span class="v184sp">' + (sp ? "✨" + sp : "—") + "</span>" +
+        '<span class="v184cap">+' + fmt(r.capt || 0) + "</span>" +
+        (r.breach ? '<span class="v184br">🏆' + esc(gt("v184BreachT")) + "</span>" : "") +
+        '<button class="v184drill" data-bat="v184-day" data-id="' + esc(m.id) + '" data-idx="' + r.d + '">' + esc(gt("v184DrillT")) + "</button></div>";
+    }).join("");
+    return '<div class="v184wrap">' + head + '<div class="v184tbl">' + rows + "</div>" + v184CSS() + "</div>";
+  }
+  /* 下钻：某日详情（施法记录 + 带兵战报 + 消耗拆分） */
+  function v184DayDetailHTML(u, m, idx) {
+    if (!m) return "";
+    var days = v184Days(m);
+    var r = null;
+    days.forEach(function (x) { if (x.d === +idx) r = x; });
+    if (!r) return '<div class="v184none">' + esc(gt("v184NoDataT")) + "</div>";
+    var spHtml = (r.spells || []).length
+      ? (r.spells || []).map(function (p) { return '<div class="v184spl">✨ <b>' + esc(p.txt) + '</b> <small>(' + esc(gt("v184IntelT")) + " " + p.intel + ")</small></div>"; }).join("")
+      : '<div class="v184spl">' + esc(gt("v184NoSpellT")) + "</div>";
+    var opHtml = (r.ops || []).map(function (ln) { return '<div class="v184op">🪖 ' + esc(ln) + "</div>"; }).join("");
+    return '<div class="v184dl"><h3>📆 ' + esc(gt("v184DetailT")) + " · " + esc(r.date) + " · " + esc(gt("v184DayT", { n: r.d })) + "</h3>" +
+      '<div class="v184dlg"><span>' + esc(gt("v184AtkT")) + '</span><b>' + fmt(r.atkBefore) + ' → ' + fmt(r.atkAfter) + ' <i>-' + fmt(r.atkLoss) + "</i></b></div>" +
+      '<div class="v184dlg"><span>' + esc(gt("v184DefT")) + '</span><b>' + fmt(r.defBefore) + ' → ' + fmt(r.defAfter) + ' <i>-' + fmt(r.defLoss) + "</i></b></div>" +
+      '<div class="v184dlg"><span>' + esc(gt("v184RatioT")) + '</span><b>1:' + (Math.round(r.ratio * 10) / 10) + " · " + esc(gt("v184WallT")) + " " + r.wall + "</b></div>" +
+      '<div class="v184dlg"><span>' + esc(gt("v184CaptT")) + '</span><b>+' + fmt(r.capt || 0) + "</b></div>" +
+      '<div class="v184sect">✨ ' + esc(gt("v184SpellT")) + "</div>" + spHtml +
+      '<div class="v184sect">🪖 ' + esc(gt("v184OpsT")) + "</div>" + opHtml +
+      (r.breach ? '<div class="v184brbig">🏆 ' + esc(gt("v184BreachDayT", { n: r.d })) + "</div>" : "") +
+      '<div style="text-align:center;margin-top:10px"><button class="sgbtn sm" data-sgact="close">' + T("close") + "</button></div>" + v184CSS() + "</div>";
+  }
+  function v184CSS() {
+    return "<style>" +
+      ".v184wrap{border:1px solid rgba(201,164,92,.3);border-radius:10px;padding:7px 9px;margin-top:8px;background:rgba(0,0,0,.28)}" +
+      ".v184hd{display:flex;justify-content:space-between;align-items:center;color:#e8c988;font-size:12px;margin-bottom:5px}.v184hd small{color:#8b93a3;font-size:10px}" +
+      ".v184sum{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:#9aa6b6;margin-bottom:6px}.v184sum b{color:#e8dfc8}.v184red b,.v184red{color:#ff9d94}.v184gold{color:#f0cf7a}" +
+      ".v184tbl{max-height:230px;overflow:auto}" +
+      ".v184r{display:grid;grid-template-columns:34px 74px 42px 1fr 1fr 40px 26px 42px 58px;gap:4px;align-items:center;font-size:10px;color:#b6c0cd;padding:3px 2px;border-bottom:1px dashed rgba(255,255,255,.06)}" +
+      ".v184r:last-child{border:0}.v184day{color:#e8dfc8}.v184date{color:#7f8a99;font-size:9px}.v184st{color:#c9a45c}.v184a i,.v184b i{font-style:normal;color:#ff9d94}.v184b{color:#e8a58a}" +
+      ".v184ra{color:#9fb0c0}.v184sp{color:#d7b7ff}.v184cap{color:#9fd6a4}.v184br{color:#ffcf6a;font-weight:700}" +
+      ".v184drill{font-size:9.5px;border:1px solid rgba(155,180,220,.4);background:rgba(155,180,220,.12);color:#bcd0f0;border-radius:4px;padding:2px 4px;cursor:pointer}" +
+      ".v184dl{max-height:70vh;overflow:auto;font-size:12px;color:#c8d0dc}.v184dl h3{color:#e8c988;font-size:14px;margin:0 0 8px}" +
+      ".v184dlg{display:flex;justify-content:space-between;padding:4px 6px;border-bottom:1px dashed rgba(255,255,255,.08)}.v184dlg span{color:#9aa6b6}.v184dlg b{color:#e8dfc8}.v184dlg i{font-style:normal;color:#ff9d94}" +
+      ".v184sect{color:#c9a45c;font-size:11.5px;margin:9px 0 3px;font-weight:700}" +
+      ".v184spl{background:rgba(215,183,255,.08);border-left:2px solid #b78de0;padding:4px 7px;margin:2px 0;font-size:11px;color:#e6d3f7}.v184spl small{color:#9a8bbb}" +
+      ".v184op{background:rgba(0,0,0,.3);border:1px solid rgba(201,164,92,.18);border-radius:5px;padding:5px 7px;margin:3px 0;font-size:11px;line-height:1.5;color:#d8cba8}" +
+      ".v184brbig{background:rgba(255,207,106,.12);border:1px solid #ffcf6a66;border-radius:6px;padding:7px;text-align:center;color:#ffcf6a;font-weight:700;margin-top:8px}" +
+      ".v184none{color:#8b93a3;padding:8px;text-align:center}" +
+      "</style>";
+  }
   /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
      days178[] 记录每个战斗节点的双方兵力快照（d 日号 / st 阶段 / a 我军 / b 守军 / morA/morB / note）；
      战报弹窗按天逐行渲染双色兵力条与当日折损，形成「按天兵力消耗变化」视图。
@@ -22978,6 +23279,58 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V184：按日围城战报系统 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v184TitleT: "按日围城战报", v184SubT: "{n} · 联军 {c} 路", v184DayT: "第{n}日",
+        v184StageT: "阶段", v184AtkT: "我军(联军)", v184DefT: "守军", v184RatioT: "消耗比",
+        v184GarrisonLossT: "守军日耗", v184AtkLossT: "我军日耗", v184CaptT: "俘获", v184WallT: "城防",
+        v184SpellT: "施法记录", v184OpsT: "带兵战报", v184CumT: "累计伤亡(我/敌)", v184RemainT: "现存(我/敌)",
+        v184DetailT: "当日明细", v184DrillT: "详情", v184NoDataT: "尚无按日围城记录（进入僵持/攻坚后逐日生成）",
+        v184BreachPublicT: "{city}已被{who}攻陷！", v184BreachT: "城破", v184PublicT: "城破公告",
+        v184SpellFireT: "{n}施展火计，烧营折敌 {d}", v184SpellSowT: "{n}反间离间，守军自损 {d}",
+        v184SpellChaosT: "{n}施扰乱计，守军溃散 {d}", v184SpellTireT: "{n}疲军之策，守军耗损 {d}",
+        v184OpLineT: "{who}带兵攻打{dir}，{sup}在{dir2}策应，守军损失{b}，俘获{c}，我军损失{a}",
+        v184FinalT: "决战：剩余兵力直接交锋", v184NoSpellT: "当日无施法记录", v184IntelT: "智力",
+        v184BreachDayT: "第{n}日守军耗尽，城池陷落", v184DayLineT: "第{d}日：我军 -{a} / 守军 -{b} / 俘获 {c}",
+        v184DecayT: "日耗递减", v184CoalT: "联军合计"
+      },
+      en: {
+        v184TitleT: "Daily Siege Log", v184SubT: "{n} · {c} allied forces", v184DayT: "Day {n}",
+        v184StageT: "Stage", v184AtkT: "Ours (coalition)", v184DefT: "Garrison", v184RatioT: "Loss ratio",
+        v184GarrisonLossT: "Garrison/day", v184AtkLossT: "Ours/day", v184CaptT: "Captured", v184WallT: "Wall",
+        v184SpellT: "Spell records", v184OpsT: "Command reports", v184CumT: "Cumulative losses (us/foe)", v184RemainT: "Remaining (us/foe)",
+        v184DetailT: "Day detail", v184DrillT: "Detail", v184NoDataT: "No daily siege record yet (generated from standoff/assault)",
+        v184BreachPublicT: "{city} has been captured by {who}!", v184BreachT: "Breached", v184PublicT: "Capture notice",
+        v184SpellFireT: "{n} sets fire, cutting {d} foe", v184SpellSowT: "{n} sows discord, {d} foe lost",
+        v184SpellChaosT: "{n} casts chaos, {d} foe routed", v184SpellTireT: "{n} wearies the foe, {d} lost",
+        v184OpLineT: "{who} attacks {dir}, {sup} supports at {dir2}; foe -{b}, captured {c}, ours -{a}",
+        v184FinalT: "Final: remaining forces clash", v184NoSpellT: "No spells this day", v184IntelT: "INT",
+        v184BreachDayT: "Day {n}: garrison depleted, city falls", v184DayLineT: "Day {d}: ours -{a} / foe -{b} / captured {c}",
+        v184DecayT: "Daily decay", v184CoalT: "Coalition total"
+      },
+      ja: {
+        v184TitleT: "日別攻城戦報", v184SubT: "{n} · 連合 {c} 隊", v184DayT: "第{n}日",
+        v184StageT: "段階", v184AtkT: "我军(連合)", v184DefT: "守備", v184RatioT: "消耗比",
+        v184GarrisonLossT: "守備日耗", v184AtkLossT: "我军日耗", v184CaptT: "捕虜", v184WallT: "城壁",
+        v184SpellT: "術法記録", v184OpsT: "指揮戦報", v184CumT: "累計損耗(我/敵)", v184RemainT: "残存(我/敵)",
+        v184DetailT: "当日明細", v184DrillT: "詳細", v184NoDataT: "日別記録なし（敵対・攻撃で生成）",
+        v184BreachPublicT: "{city}は{who}に攻略された！", v184BreachT: "落城", v184PublicT: "落城公告",
+        v184SpellFireT: "{n}が火計を放ち敵 {d} を焼く", v184SpellSowT: "{n}が離間し守備 {d} を減らす",
+        v184SpellChaosT: "{n}が撹乱し守備 {d} を崩す", v184SpellTireT: "{n}が疲軍策で守備 {d} を耗す",
+        v184OpLineT: "{who}が{dir}を攻め、{sup}が{dir2}で策応。守備損{b}、捕虜{c}、我军損{a}",
+        v184FinalT: "決戦：残兵で直接激突", v184NoSpellT: "当日の術法記録なし", v184IntelT: "知力",
+        v184BreachDayT: "第{n}日守備尽き、落城", v184DayLineT: "第{d}日：我军 -{a} / 守備 -{b} / 捕虜 {c}",
+        v184DecayT: "日耗減少", v184CoalT: "連合合計"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V181：敌方攻城 + 袭击收编 三语 ================= */
   (function () {
     var ADD = {
@@ -25657,6 +26010,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="rl"><span>' + gt("v159StationT") + "</span><b>" + esc(m.done && m.result === "win" ? m.dst : m.src) + "</b></div>" +
       bt + "</div>" +
       v182ReportHTML(u, m) +
+      v184ReportHTML(u, m) +
       duel174Html +
       v178DailyHTML(u, m) +
       v179DuelHTML(u, m) +
@@ -30153,6 +30507,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "v180-replay": { try { v180ReplayLast(me()); } catch (eRp180) {} return; }
+      case "v184-day": {
+        var _u184 = me(), _m184 = _u184 && march159ById(_u184, id);
+        if (_m184) modal(v184DayDetailHTML(_u184, _m184, t.getAttribute("data-idx")), "v184modal");
+        return;
+      }
       case "march-go": marchGo(); return;
       case "mob": mobOpen(+t.getAttribute("data-i")); return;
       case "mob-fight": {
@@ -30843,6 +31202,8 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         /* V38：用户开着弹窗或在战斗页时只结算不强制重渲染（refreshBattle 会 closeModal，跨月不应吞掉弹窗） */
         if (!document.getElementById("sgMask") && !BATUI.fight) refreshBattle();
       }
+      /* V184：日历每日0点推进按日围城消耗（幂等，_d184day 锚点；僵持/攻坚阶段生效） */
+      try { v184DailyTick(u); } catch (eD184Tick) {}
       /* V110：旬心跳——跨旬自动结算兵粮消耗 / 士气 / 断粮状态机 / 伤兵康复（幂等，jxGm 锚点） */
       try {
         var _xs110 = tickXun(u);
