@@ -15012,7 +15012,22 @@ var BOTS = [
       v186Raid: function (uu, id, cardId) { return v186Raid(uu || me(), id, cardId); },
       v186RaidPlan: function (uu, id, cardId) { var _u = uu || me(); var d = v186Data(_u, id); if (!d) return null; var g = d.roster.filter(function (x) { return x.cardId === cardId; })[0]; return v186RaidPlan(_u, d, g); },
       v186CSS: function () { return v186CSS(); },
-      v186Open: function (uu, id) { return v185Open(uu || me(), id); }
+      v186Open: function (uu, id) { return v185Open(uu || me(), id); },
+      V187_TAG: function () { return V187_TAG; },
+      V187_BALANCE: function () { return V187_BALANCE; },
+      v187OwnerOf: function (uu, cn) { return v187OwnerOf(uu || me(), cn); },
+      v187CityColor: function (uu, cn) { return v187CityColor(uu || me(), cn); },
+      v187TerritorySVG: function (uu) { return v187TerritorySVG(uu || me()); },
+      v187LegendHTML: function (uu) { return v187LegendHTML(uu || me()); },
+      v187AllTeams: function (uu) { return v187AllTeams(uu || me()); },
+      v187CanStrike: function (uu, id) { var _u = uu || me(); return v187CanStrike(_u, (id && typeof id === "object") ? id : v181FoeById(_u, id)); },
+      v187FoeRoster: function (uu, id) { var _u = uu || me(); return v187FoeRoster(_u, (id && typeof id === "object") ? id : v181FoeById(_u, id)); },
+      v187FoeUnits: function (uu, id) { var _u = uu || me(); return v187FoeUnits(_u, (id && typeof id === "object") ? id : v181FoeById(_u, id)); },
+      v187Strike: function (uu, id, key, opt) { return v187Strike(uu || me(), id, key, opt); },
+      v187StrikeHTML: function (uu, id) { return v187StrikeHTML(uu || me(), id); },
+      v187ResultHTML: function (uu, r) { return v187ResultHTML(uu || me(), r); },
+      v187ZeroCapture: function (uu, id) { var _u = uu || me(); return v187ZeroCapture(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
+      v187CSS: function () { return v187CSS(); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -17657,6 +17672,7 @@ var BOTS = [
       var x = p[0], y = p[1];
       var isOwn = owned.indexOf(ct.n) >= 0, isCur = ct.n === cur;
       var col = FC[ct.f] || "#b9a44c";
+      try { var _c187 = v187CityColor(u, ct.n); if (_c187) col = _c187; } catch (e187c) {}
       var isCap = ct.lv === "都城", isState = ct.lv === "州治";
       var r = isCap ? 7.2 : isState ? 5.6 : ct.lv === "关城" ? 5.0 : ct.lv === "塞" ? 4.6 : 4.8;
       var fs = isCap ? 12.8 : isState ? 11.6 : 10.6;
@@ -17678,6 +17694,7 @@ var BOTS = [
     opt = opt || {};
     var s = '<svg viewBox="0 0 ' + PANO168_W + ' ' + PANO168_H + '" preserveAspectRatio="xMidYMid meet" class="sg-pano sg-pano168" style="display:block;width:100%;height:auto;border-radius:12px">';
     s += '<image href="' + PANO168_SRC + '" x="0" y="0" width="' + PANO168_W + '" height="' + PANO168_H + '" preserveAspectRatio="none"/>';
+    s += v187TerritorySVG(u);
     s += pano168Cities(u, opt);
     s += '</svg>';
     return '<div class="sg-pano-wrap" style="position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(232,201,136,.3);box-shadow:0 12px 32px rgba(0,0,0,.5);background:#0f1e2c">' + s + '</div>';
@@ -19013,7 +19030,7 @@ var BOTS = [
   }
   /* 卡片上的袭击按钮 */
   function v181CardBtnHTML(u, fm) {
-    if (!v181CanStrike(u, fm).ok) return "";
+    if (!v187CanStrike(u, fm).ok) return "";
     return '<button class="sgbtn sm ghost" data-bat="v181-strike" data-id="' + esc(fm.id) + '" style="margin-top:4px;border-color:#e2635a88;color:#ffb0a6">🗡 ' +
       esc(gt("v181StrikeT")) + "</button>";
   }
@@ -19336,6 +19353,7 @@ var BOTS = [
         v184ApplyDay(u, m, rec);
         m.logs.unshift({ s: st, k: "daily184", txt: gt("v184DayLineT", { d: rec.d, a: fmt(rec.atkLoss), b: fmt(rec.defLoss), c: fmt(rec.capt) }) });
         try { v184CheckCapture(u, m, rec); } catch (eC184) {}
+        try { v187ZeroCapture(u, m); } catch (eZC187d) {}
         hits++;
       } catch (eD184) {}
     });
@@ -19704,6 +19722,460 @@ var BOTS = [
     var html = v185CampaignHTML(u, m);
     if (!html) return;
     modal(html, "xwide v182w");
+  }
+
+
+  /* ================= V187：大地图势力范围 + 偷袭式袭击 + 零守军即时占领 =================
+     需求：① 按作战城池的当前归属，在全景舆图上划分各势力范围（金边=我方）；
+           ② 袭击允许调遣所有己城的武将（不限当前城），且按「偷袭」结算：先逐个偷袭敌方能力较弱的
+              武将，双方总兵力基本持平后转入整体决战；决战失利时允许敌方撤退（弃辎重退走）；
+           ③ 敌方城池守军为 0 时立刻占领并在公共频道公告「XXX城已被XXX攻陷」，不再空等决战。
+     全部为叠加层：不改 V174/V181/V183/V184/V185/V186 既有结算（v181Strike 保持原语义供旧用例）。 */
+  var V187_TAG = "V187_TERRITORY_STEALTH_CAPTURE";
+  var V187_BALANCE = 1.05;       /* 敌我兵力比 <= 此值视为“基本持平”→ 转入整体决战 */
+  var V187_FOE_RETREAT_R = 0.55; /* 敌方撤退时带走的残兵比例 */
+  var V187_FOE_RETREAT_P = 0.55; /* 敌军大劣时主动撤退概率 */
+  var V187_GRID = 30;            /* 势力范围网格边长（1200x780 舆图坐标） */
+
+  /* ---------- ① 势力范围（按当前作战城池归属着色，Voronoi 网格） ---------- */
+  function v187OwnerOf(u, cn) {
+    var owned = (u && u.bat && u.bat.owned) || [];
+    if (owned.indexOf(cn) >= 0) return { k: "player", lord: "我方", color: "#ffd76a", mine: true };
+    var wc = (u && u.war && u.war.cities) ? u.war.cities[cn] : null;
+    if (wc && wc.wlk) return { k: wc.wlk, lord: wc.lord || "", color: wc.color || "#b06a5a", mine: false };
+    var wl = null; try { wl = warlordOf(cn); } catch (e1) { wl = null; }
+    if (wl) return { k: wl.k, lord: wl.lord, color: wl.color || "#b06a5a", mine: false };
+    return { k: "none", lord: "", color: "#8a8f98", mine: false };
+  }
+  function v187CityColor(u, cn) { var o = v187OwnerOf(u, cn); return (o && o.color) || ""; }
+  function v187TerritoryGrid(u) {
+    var W = PANO168_W || 1200, H = PANO168_H || 780, G = V187_GRID || 30;
+    var cols = Math.ceil(W / G), rows = Math.ceil(H / G);
+    var data = (window.__SGAtlas && window.__SGAtlas.cityData) || [], names = [];
+    data.forEach(function (ct) { if (PANO168_POS[ct.n] && names.indexOf(ct.n) < 0) names.push(ct.n); });
+    Object.keys(PANO168_POS || {}).forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+    var pts = names.map(function (n) {
+      var p = PANO168_POS[n], lv = 5;
+      try { lv = warLvNum(cityMetaOf(n)); } catch (e2) { lv = 5; }
+      var wt = 0.82 + Math.max(0, Math.min(9, lv)) * 0.055;
+      var ow = v187OwnerOf(u, n);
+      return { n: n, x: p[0], y: p[1], wt: wt, k: ow.k, color: ow.color, mine: ow.mine };
+    });
+    var cells = [];
+    for (var r = 0; r < rows; r++) {
+      var line = [], cy = r * G + G / 2;
+      for (var c = 0; c < cols; c++) {
+        var cx = c * G + G / 2, best = pts[0] || null, bd = 1e12;
+        for (var i = 0; i < pts.length; i++) {
+          var pt = pts[i], dx = cx - pt.x, dy = (cy - pt.y) * 1.25;
+          var d = Math.sqrt(dx * dx + dy * dy) / pt.wt;
+          if (d < bd) { bd = d; best = pt; }
+        }
+        line.push(best);
+      }
+      cells.push(line);
+    }
+    return { cols: cols, rows: rows, G: G, W: W, H: H, cells: cells, pts: pts };
+  }
+  function v187TerritorySVG(u) {
+    if (!PANO168_POS) return "";
+    var g = v187TerritoryGrid(u), G = g.G, s = '<g class="v187terr" pointer-events="none">';
+    /* 面：同行合并同势力色块 */
+    for (var r = 0; r < g.rows; r++) {
+      var c = 0;
+      while (c < g.cols) {
+        var pt = g.cells[r][c]; if (!pt) break;
+        var c2 = c + 1;
+        while (c2 < g.cols && g.cells[r][c2] && g.cells[r][c2].k === pt.k) c2++;
+        var x = c * G, w = (c2 - c) * G, y = r * G, h = G;
+        if (x + w > g.W) w = g.W - x;
+        if (y + h > g.H) h = g.H - y;
+        if (w > 0 && h > 0) s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + pt.color + '" fill-opacity="' + (pt.mine ? ".30" : ".17") + '"/>';
+        c = c2;
+      }
+    }
+    /* 线：势力边界（我方边界金线加亮） */
+    var bd = "", bmine = "";
+    for (var r2 = 0; r2 < g.rows; r2++) {
+      for (var c3 = 0; c3 < g.cols; c3++) {
+        var a = g.cells[r2][c3]; if (!a) continue;
+        var rt = (c3 + 1 < g.cols) ? g.cells[r2][c3 + 1] : null;
+        var dn = (r2 + 1 < g.rows) ? g.cells[r2 + 1][c3] : null;
+        var x0 = c3 * G, y0 = r2 * G;
+        if (rt && rt.k !== a.k) {
+          var seg = "M" + (x0 + G) + " " + y0 + "L" + (x0 + G) + " " + Math.min(g.H, y0 + G) + " ";
+          if (a.mine || rt.mine) bmine += seg; else bd += seg;
+        }
+        if (dn && dn.k !== a.k) {
+          var seg2 = "M" + x0 + " " + (y0 + G) + "L" + Math.min(g.W, x0 + G) + " " + (y0 + G) + " ";
+          if (a.mine || dn.mine) bmine += seg2; else bd += seg2;
+        }
+      }
+    }
+    if (bd) s += '<path d="' + bd + '" fill="none" stroke="rgba(18,12,6,.62)" stroke-width="1.1"/>';
+    if (bmine) s += '<path d="' + bmine + '" fill="none" stroke="#ffd76a" stroke-width="1.9" opacity=".92"/>';
+    return s + "</g>";
+  }
+  function v187LegendHTML(u) {
+    var fac = {}, total = 0;
+    Object.keys(PANO168_POS || {}).forEach(function (cn) {
+      var o = v187OwnerOf(u, cn);
+      var f = fac[o.k] || (fac[o.k] = { k: o.k, lord: o.lord, color: o.color, mine: o.mine, n: 0, cities: [] });
+      f.n++; total++;
+      if (f.cities.length < 4) f.cities.push(cn);
+    });
+    var list = Object.keys(fac).map(function (k) { return fac[k]; })
+      .sort(function (a, b) { return (b.mine ? 999 : b.n) - (a.mine ? 999 : a.n); });
+    var rows = list.map(function (f) {
+      var lb = f.mine ? gt("v187MineT") : (f.lord || f.k || "?");
+      return '<span class="v187lg" style="border-color:' + f.color + '"><i style="background:' + f.color + '"></i>' +
+        esc(lb) + " <b>" + f.n + "</b><small>" + esc(f.cities.join("·")) + "</small></span>";
+    }).join("");
+    return '<div class="v187map"><div class="v187maphd">🗺 ' + esc(gt("v187TerritoryT")) +
+      " <small>" + esc(gt("v187TerritorySubT", { n: total, f: list.length })) + "</small></div>" +
+      '<div class="v187lgs">' + rows + "</div></div>" + v187CSS();
+  }
+  function v187CSS() {
+    return "<style>" +
+      ".v187map{margin:8px 0 2px;padding:8px 10px;border:1px solid rgba(232,201,136,.28);border-radius:10px;background:rgba(20,16,8,.55)}" +
+      ".v187maphd{font-weight:700;color:#ffd76a;font-size:13px;margin-bottom:6px}" +
+      ".v187maphd small{color:#b9a98a;font-weight:400;margin-left:6px}" +
+      ".v187lgs{display:flex;flex-wrap:wrap;gap:5px}" +
+      ".v187lg{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:1px 6px;border:1px solid;border-radius:999px;color:#f0e2bd;background:rgba(0,0,0,.25)}" +
+      ".v187lg i{width:8px;height:8px;border-radius:50%;display:inline-block}.v187lg b{color:#ffe9a8}.v187lg small{color:#a99a7c}" +
+      ".v187amb{margin:6px 0;padding:6px 8px;border:1px solid rgba(226,99,90,.35);border-radius:8px;background:rgba(60,24,18,.35)}" +
+      ".v187amb .r{font-size:12.5px;padding:2px 0;color:#f3dcc0}" +
+      "</style>";
+  }
+
+  /* ---------- ② 全城编队：袭击可调遣任意己城武将（不限当前城） ---------- */
+  function v187CityObj(u, cn) {
+    if (!u || !u.bat) return null;
+    if (cn === (u.bat.cur || "") && u.bat.city) return u.bat.city;
+    if (u.bat.cities && u.bat.cities[cn]) return u.bat.cities[cn];
+    return null;
+  }
+  function v187TeamCards(u, c, ti) {
+    if (!c || !Array.isArray(c.teams)) return [];
+    var t = c.teams[ti]; if (!t || t.m159) return [];
+    var out = [];
+    (typeof TEAM_POS !== "undefined" ? TEAM_POS : []).forEach(function (p) {
+      var id = t.slots && t.slots[p.k]; if (!id) return;
+      var cd = (u.cards || []).filter(function (x) { return x.id === id; })[0];
+      if (cd) out.push(cd);
+    });
+    return out;
+  }
+  function v187AllTeams(u) {
+    u = u || me(); if (!u || !u.bat) return [];
+    var owned = (u.bat.owned || []).slice();
+    if (u.bat.cur && owned.indexOf(u.bat.cur) < 0) owned.unshift(u.bat.cur);
+    var out = [];
+    owned.forEach(function (cn) {
+      var c = v187CityObj(u, cn); if (!c) return;
+      (c.teams || []).forEach(function (t, ti) {
+        if (!t || t.m159) return;
+        var cards = v187TeamCards(u, c, ti), n = 0;
+        cards.forEach(function (cd) { n += Math.max(0, Math.round(+cd.sold || 0)); });
+        if (!cards.length || n <= 0) return;
+        out.push({ cn: cn, ti: ti, k: cn + "|" + ti, nm: t.nm || (gt("teamT") + " " + (ti + 1)), n: cards.length, troops: n });
+      });
+    });
+    return out;
+  }
+  function v187TeamUnits(u, cn, ti) {
+    var c = v187CityObj(u, cn), t = c && (c.teams || [])[ti];
+    var cards = v187TeamCards(u, c, ti), out = [];
+    cards.forEach(function (cd) {
+      var un = null;
+      try { un = unitOf(cd, "A", { form: (t && t.f) || "yulin", mates: cards }); } catch (eU187) {}
+      if (!un) return;
+      un._cd181 = cd; un._city187 = cn;
+      un._start181 = Math.max(0, Math.round(un.troop || 0));
+      if ((un.troop || 0) > 0) { un.alive = true; out.push(un); }
+    });
+    return out;
+  }
+  function v187PickTeam(u, keyOrTi) {
+    var all = v187AllTeams(u);
+    if (keyOrTi && typeof keyOrTi === "object") {
+      keyOrTi = keyOrTi.k ? keyOrTi.k : ((keyOrTi.cn || (u.bat && u.bat.cur) || "") + "|" + (keyOrTi.ti || 0));
+    }
+    if (typeof keyOrTi === "string" && keyOrTi.indexOf("|") >= 0) {
+      for (var i = 0; i < all.length; i++) if (all[i].k === keyOrTi) return all[i];
+      return null;
+    }
+    var ti = parseInt(keyOrTi, 10); if (isNaN(ti)) ti = 0;
+    var cur = (u.bat && u.bat.cur) || "";
+    for (var j = 0; j < all.length; j++) if (all[j].cn === cur && all[j].ti === ti) return all[j];
+    for (var k = 0; k < all.length; k++) if (all[k].ti === ti) return all[k];
+    return all[0] || null;
+  }
+  function v187CanStrike(u, m) {
+    if (!m || m.done) return { ok: false, why: gt("v181NoFoeT") };
+    if ((m.stage || 0) >= 4) return { ok: false, why: gt("v181LateT") };
+    if ((m.troops || 0) < 1000) return { ok: false, why: gt("v181NoFoeT") };
+    if ((m.raids181 || 0) >= V181_MAX_RAIDS) return { ok: false, why: gt("v181DoneT") };
+    var teams = v187AllTeams(u);
+    if (!teams.length) return { ok: false, why: gt("v187NoTeamT") };
+    return { ok: true, teams: teams };
+  }
+  /* 敌方守将名册：按能力升序（弱者在前，先偷袭） */
+  function v187GenPow(g) {
+    if (!g) return 0;
+    return Math.max(0, +(g.wu || 0)) + Math.max(0, +(g.st || 0)) * 0.8 + Math.max(0, +(g["in"] || 0)) * 0.5;
+  }
+  function v187FoeRoster(u, m) {
+    if (!m) return [];
+    var names = [];
+    if (m.lord) names.push(m.lord);
+    try { (HIST_ROSTERS[m.wlk] || []).forEach(function (nm) { if (names.indexOf(nm) < 0) names.push(nm); }); } catch (e1) {}
+    try { (cityMetaOf(m.dst).who || []).forEach(function (nm) { if (names.indexOf(nm) < 0) names.push(nm); }); } catch (e2) {}
+    var pool = (typeof GENS === "function" ? GENS() : []) || [], out = [];
+    names.forEach(function (nm) {
+      var g = pool.filter(function (x) { return x.name === nm; })[0];
+      if (g && out.indexOf(g) < 0) out.push(g);
+    });
+    if (!out.length) {
+      var fac = "群"; try { fac = cityMetaOf(m.dst).f || "群"; } catch (e3) {}
+      var list = pool.filter(function (x) { return x.faction === fac && x.era !== "古代"; });
+      if (!list.length) list = pool.filter(function (x) { return x.era !== "古代"; });
+      for (var i = 0; i < Math.min(4, list.length); i++) out.push(list[i]);
+    }
+    out = out.slice(0, 5);
+    out.sort(function (a, b) { return v187GenPow(a) - v187GenPow(b); });
+    return out;
+  }
+  /* 敌军单位：以守将为单位拆分兵力（能力弱者分兵略少），总兵力守恒 */
+  function v187FoeUnits(u, m) {
+    var tot = Math.max(0, Math.round(+m.troops || 0));
+    var gs = v187FoeRoster(u, m), out = [];
+    if (!gs.length) return v181FoeUnits(m);
+    var ws = gs.map(function (g) { return 0.55 + v187GenPow(g) / 160; });
+    var sum = ws.reduce(function (a, b) { return a + b; }, 0) || 1, rem = tot;
+    gs.forEach(function (g, i) {
+      var tr = (i === gs.length - 1) ? Math.max(0, rem) : Math.max(0, Math.min(rem, Math.round(tot * ws[i] / sum)));
+      rem = Math.max(0, rem - tr);
+      if (tr <= 0) return;
+      var atk = 44 + Math.round((+(g.wu || 50)) * 0.34 + (+(g.st || 50)) * 0.10);
+      var def = 38 + Math.round((+(g.st || 50)) * 0.30);
+      out.push({
+        side: "B", name: g.name || (m.lord || gt("v181FoeT")), gid: g.id || "",
+        troop: tr, troopMax: tr, atk: atk, atk0: atk, def: def,
+        spd: 44 + Math.round((+(g.wu || 50)) * 0.08),
+        morale: 60, moraleMax: 100, sk: { n: "" }, kp: 1, trig: 0, alive: true,
+        _g: g, _pow: v187GenPow(g)
+      });
+    });
+    return out;
+  }
+  /* 偷袭式袭击：先逐个偷袭弱将 → 兵力持平转整体决战 → 允许敌方撤退；胜则收编并削联军 */
+  function v187Strike(u, id, keyOrTi, opt) {
+    opt = opt || {};
+    u = u || me(); if (!u) return { err: gt("v187NoTeamT") };
+    var m = v181FoeById(u, id);
+    var chk = v187CanStrike(u, m);
+    if (!chk.ok) return { err: chk.why };
+    var sel = v187PickTeam(u, keyOrTi);
+    if (!sel) return { err: gt("v187NoTeamT") };
+    var A = v187TeamUnits(u, sel.cn, sel.ti);
+    if (!A.length) return { err: gt("v187NoTeamT") };
+    var B = v187FoeUnits(u, m), gm = gMonth(u);
+    var myStart = 0, foeStart = Math.max(0, Math.round(+m.troops || 0));
+    A.forEach(function (x) { myStart += Math.max(0, Math.round(x.troop || 0)); });
+    var myCur = myStart, foeCur = foeStart, ambush = [], ambushKill = 0, guard = 0;
+    var canRetreat = (opt.forceRetreat === true) || (opt.forceRetreat !== false && Math.random() < V187_FOE_RETREAT_P);
+    var retreat = false;
+    /* ① 偷袭阶段：逐个偷袭敌方能力最弱的武将，直至双方总兵力基本持平 */
+    while (guard++ < 16) {
+      var aliveB = B.filter(function (x) { return x.alive !== false && (x.troop || 0) > 0; });
+      if (!aliveB.length) break;
+      if (foeCur <= myCur * V187_BALANCE) break;
+      var aliveA = A.filter(function (x) { return x.alive !== false && (x.troop || 0) > 0; });
+      if (!aliveA.length) break;
+      var tgt = aliveB[0];
+      var ab = aliveA.slice().sort(function (x, y) { return (y.atk || 0) - (x.atk || 0); })[0];
+      var mul = Math.max(0.7, Math.min(1.35, 0.72 + (ab.atk || 60) / 220));
+      var dmg = Math.max(1, Math.min(tgt.troop, Math.round(tgt.troop * (0.52 + Math.random() * 0.30) * mul)));
+      var lossMine = Math.max(1, Math.min(ab.troop, Math.round(dmg * (0.045 + Math.random() * 0.045))));
+      tgt.troop = Math.max(0, tgt.troop - dmg);
+      if (tgt.troop <= 0) tgt.alive = false;
+      ab.troop = Math.max(0, ab.troop - lossMine);
+      if (ab.troop <= 0) ab.alive = false;
+      myCur = Math.max(0, myCur - lossMine);
+      foeCur = Math.max(0, foeCur - dmg);
+      ambushKill += dmg;
+      ambush.push({ who: ab.name || "?", tgt: tgt.name || "?", dmg: dmg, loss: lossMine,
+        killed: tgt.troop <= 0, tgtLeft: Math.max(0, Math.round(tgt.troop || 0)) });
+      if (foeCur <= 0) break;
+    }
+    /* ② 整体决战（或敌方撤退） */
+    var res = null, win = false, duels = 0, rounds = 0;
+    var aliveAfter = B.filter(function (x) { return x.alive !== false && (x.troop || 0) > 0; });
+    if (aliveAfter.length && foeCur > 0) {
+      if (!opt.noFoeRetreat && canRetreat && foeCur < myCur * 0.62) {
+        retreat = true;
+      } else {
+        try {
+          res = v174Gauntlet(A, B, false, gm);
+          win = !!res.win;
+          duels = (res.duels || []).length;
+          rounds = res.rounds || (res.duels || []).length || 1;
+        } catch (eG187) {
+          win = myCur >= foeCur;
+          if (win) B.forEach(function (x) { x.troop = 0; x.alive = false; });
+          else A.forEach(function (x) { x.troop = 0; x.alive = false; });
+        }
+        if (win && B.some(function (x) { return x.alive !== false && (x.troop || 0) > 0; })) retreat = true;
+      }
+    } else {
+      win = true;
+    }
+    if (retreat) win = true;
+    /* 战损回写：袭击失利按 35% 收拢残兵（与 V181 同口径），战败残部回编队原城 */
+    var myLeft = 0;
+    A.forEach(function (un) {
+      var left = Math.max(0, Math.round(un.troop || 0));
+      if (!win && left <= 0 && un._start181) left = Math.round(un._start181 * V181_RETREAT_R);
+      un.troop = left; myLeft += left;
+      if (un._cd181) un._cd181.sold = left;
+    });
+    var curName = sel.cn, c = v187CityObj(u, curName);
+    m.raids181 = (m.raids181 || 0) + 1;
+    if (!Array.isArray(m.logs)) m.logs = [];
+    var absorb = 0, drafted = 0, toPool = 0, coalCut = 0, txt = "", detail = "";
+    var foeLeftB = B.reduce(function (s2, b) { return s2 + (b.alive === false ? 0 : Math.max(0, Math.round(b.troop || 0))); }, 0);
+    if (win) {
+      var base = retreat ? Math.round(foeStart * 0.22) : foeStart;
+      absorb = Math.max(0, Math.round(base * V181_ABSORB_R * (0.85 + Math.random() * 0.3)));
+      try { drafted = refillLowestSoldier(u, absorb, curName); } catch (eD187) { drafted = 0; }
+      toPool = Math.max(0, absorb - drafted);
+      if (c) c.pool = Math.min(V181_POOL_CAP, (c.pool || 0) + toPool);
+      if (v181KindOf(u, m) === "player" && u.coal && !u.coal.done && u.coal.target === m.dst) {
+        var beforeCoal = Math.max(0, Math.round(+u.coal.troops || 0));
+        u.coal.troops = Math.round(beforeCoal * 0.12);
+        coalCut = beforeCoal - u.coal.troops;
+      }
+      if (retreat) {
+        m.troops = Math.max(0, Math.round(foeLeftB * V187_FOE_RETREAT_R));
+        m.done = true; m.result = "fled187"; m.retreat187 = 1;
+        txt = gt("v187FleeT", { l: m.lord || gt("v181FoeT"), t: m.dst || "", n: fmt(m.troops) });
+      } else {
+        m.done = true; m.result = "struck181"; m.troops = 0;
+        txt = gt("v181WinT", { l: m.lord || gt("v181FoeT"), t: m.dst || "", a: fmt(absorb), d: fmt(coalCut) });
+      }
+    } else {
+      m.troops = Math.max(0, Math.round(foeStart * 0.7));
+      txt = gt("v181LoseT", { l: m.lord || gt("v181FoeT"), n: fmt(Math.max(0, myStart - myLeft)) });
+    }
+    m.logs.unshift({ s: m.stage || 0, k: "strike187", txt: txt });
+    m.strike187 = { win: win, gm: gm, cn: curName, ti: sel.ti, raids: m.raids181,
+      absorb: absorb, drafted: drafted, pool: toPool, coalCut: coalCut,
+      myStart: myStart, myLeft: myLeft, foeStart: foeStart, duels: duels,
+      ambush: ambush.length, ambushKill: ambushKill, retreat: retreat, rounds: rounds };
+    detail = txt + " · " + gt("v181AbsorbT") + " " + fmt(absorb) + "（" + gt("v181DraftT") + " " + fmt(drafted) + " / " + gt("v181PoolT") + " " + fmt(toPool) + "）";
+    try {
+      warLogPush162(u, { kind: "expedition", title: gt("v181StrikeT") + "·" + (m.dst || ""), detail: detail,
+        win: win, a: myStart, b: foeStart, result: "strike187", src: curName, dst: m.dst || "" });
+    } catch (eL187) {}
+    try { warNews(u, (retreat ? "🏳 " : "🗡 ") + txt, win ? "ok" : "warn"); } catch (eN187) {}
+    try { save(); } catch (eS187) {}
+    return { ok: 1, win: win, id: id, cn: curName, ti: sel.ti, key: sel.k,
+      absorb: absorb, drafted: drafted, pool: toPool, coalCut: coalCut,
+      myStart: myStart, myLeft: myLeft, foeStart: foeStart, foeLeft: foeLeftB,
+      ambush: ambush, ambushKill: ambushKill, duels: duels, rounds: rounds,
+      retreat: retreat, detail: detail, txt: txt };
+  }
+  /* 袭击选编队弹窗（全城编队 + 敌方弱将名单） */
+  function v187StrikeHTML(u, id) {
+    u = u || me(); if (!u) return "";
+    var m = v181FoeById(u, id), chk = v187CanStrike(u, m);
+    var h = '<div class="sgwrap"><div class="sghd">🗡 ' + esc(gt("v187StrikeT")) + "</div>" +
+      '<div class="sgsub">' + esc(gt("v187HintT")) + "</div>";
+    if (!m) return h + '<div class="sgempty">' + esc(gt("v181NoFoeT")) + "</div></div>";
+    h += '<div class="m162card" style="margin:6px 0"><div class="m162row"><b style="color:#ffb0a6">🚩 ' +
+      esc(m.lord || gt("v181FoeT")) + "</b><span>" + esc(m.src) + " → " + esc(m.dst) + "</span></div>" +
+      '<div class="m162meta"><span>' + esc(gt("v181FoeT")) + " " + fmt(m.troops || 0) + "</span><span>📏 " +
+      fmt(m.distKm || 0) + "km</span><span>🛡 " + esc(gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage || 0))])) + "</span></div></div>";
+    var gs = v187FoeRoster(u, m);
+    if (gs.length) {
+      h += '<div class="v187amb"><div class="m162lb">🎯 ' + esc(gt("v187WeakT")) + "</div>";
+      gs.slice(0, 5).forEach(function (g, i) {
+        h += '<div class="r">' + (i + 1) + ". <b>" + esc(g.name) + "</b> · 🗡" + (g.wu || "-") + " · 🎖" + (g.st || "-") + " · 📖" + (g["in"] || "-") +
+          (i === 0 ? ' <span style="color:#ff9a8a">◀ ' + esc(gt("v187FirstT")) + "</span>" : "") + "</div>";
+      });
+      h += "</div>";
+    }
+    if (!chk.ok) return h + '<div class="sgempty">' + esc(chk.why) + "</div>" + v187CSS() + "</div>";
+    h += '<div class="m162lb" style="margin:8px 0 5px">⚔ ' + esc(gt("v187PickT")) + "</div>";
+    chk.teams.forEach(function (t) {
+      h += '<button class="sgbtn sm" data-bat="v181-strike-go" data-id="' + esc(id) + '" data-k="' + esc(t.k) + '" data-t="' + t.ti + '" style="display:block;width:100%;margin:4px 0;text-align:left">⚔ ' +
+        esc(t.cn) + " · " + esc(t.nm) + " · " + t.n + " " + esc(gt("v181TeamT")) + " · 🪖 " + fmt(t.troops) + "</button>";
+    });
+    h += '<button class="sgbtn sm ghost" data-sgact="close" style="margin-top:8px">' + esc(gt("v181CancelT")) + "</button>" + v187CSS() + "</div>";
+    return h;
+  }
+  /* 偷袭结果弹窗（偷袭阶段记录 + 决战/撤退） */
+  function v187ResultHTML(u, r) {
+    if (!r) return "";
+    var box = function (lb, v) { return '<div class="m162card" style="flex:1;min-width:96px"><div class="m162lb">' + esc(lb) + '</div><div style="font-size:15px;color:#e8c988">' + esc(v) + "</div></div>"; };
+    var h = '<div class="sgwrap"><div class="sghd">' + (r.win ? (r.retreat ? "🏳 " : "🏆 ") : "🏳 ") + esc(r.txt || gt("v181StrikeT")) + "</div>" +
+      '<div class="sgsub">' + esc(gt("v187AmbushN", { n: (r.ambush || []).length, d: fmt(r.ambushKill || 0) })) + " · " +
+      esc(gt("v181DuelsT") + " " + fmt(r.duels || 0)) + "</div>";
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' +
+      box(gt("v181AbsorbT"), fmt(r.absorb || 0)) + box(gt("v181DraftT"), fmt(r.drafted || 0)) +
+      box(gt("v181PoolT"), fmt(r.pool || 0)) + box(gt("v187AmbushKillT"), fmt(r.ambushKill || 0)) + "</div>";
+    h += '<div class="m162meta"><span>' + esc(gt("v181MyLossT")) + " " + fmt(Math.max(0, (r.myStart || 0) - (r.myLeft || 0))) +
+      "</span><span>" + esc(gt("v181FoeLossT")) + " " + fmt(r.foeStart || 0) +
+      "</span><span>" + esc(gt("v187FoeLeftT")) + " " + fmt(r.foeLeft || 0) + "</span></div>";
+    var am = (r.ambush || []);
+    if (am.length) {
+      h += '<div class="v187amb"><div class="m162lb">🗡 ' + esc(gt("v187AmbushT")) + "</div>";
+      am.forEach(function (a) {
+        h += '<div class="r">' + esc(gt("v187AmbushLineT", { who: a.who, tgt: a.tgt, dmg: fmt(a.dmg) })) +
+          (a.killed ? ' <b style="color:#ff9a8a">✔ ' + esc(gt("v187KillT")) + "</b>" : "") + "</div>";
+      });
+      h += "</div>";
+    }
+    if (r.retreat) h += '<div class="v187amb"><div class="r">🏳 ' + esc(gt("v187RetreatT")) + "</div></div>";
+    h += '<button class="sgbtn sm" data-sgact="close" style="margin-top:10px">' + esc(gt("v180ContinueT")) + "</button>" + v187CSS() + "</div>";
+    return h;
+  }
+
+  /* ---------- ③ 守军为 0 即时占领 + 公共频道公告 ---------- */
+  function v187ZeroCapture(u, m) {
+    if (!u || !m || m.done || m.kind !== "attack") return false;
+    var st = m.stage || 0;
+    if (st < 1) return false;                                /* 行军途中不判定 */
+    if ((u.bat && u.bat.owned || []).indexOf(m.dst) >= 0) return false;
+    try { var ld = march174Leader(u, m.dst); if (ld && ld !== m) return false; } catch (eL187z) {}
+    if (march159Troops(u, m) <= 0) return false;
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec) return false;
+    if (Math.max(0, Math.round(ec.troops || 0)) > 0) return false;
+    return v187DoCapture(u, m, ec, w);
+  }
+  function v187DoCapture(u, m, ec, w) {
+    var cn = m.dst;
+    var who = march159Name(u, m);
+    try { var ld = march159Lead(u, m); if (ld && ld.name && ld.name !== "—") who = ld.name + "·" + who; } catch (eL) {}
+    var txt = gt("v187CaptureT", { city: cn, who: who });
+    /* 合攻成员同步破城收尾 */
+    try {
+      march174Coalition(u, cn).forEach(function (cm) {
+        if (!cm || cm === m || cm.done) return;
+        cm.done = true; cm.result = "win"; cm.stage = 4; cm.breach178 = true;
+        try { cm.logs.unshift({ s: 4, k: "breach178", txt: txt }); } catch (eCL) {}
+        try { march159Return159(u, cm); } catch (eCR) {}
+      });
+    } catch (eC187z) {}
+    var ok = false;
+    try { ok = v178BreachWin(u, m, ec); } catch (eB187z) {}
+    m.zerocap187 = 1;
+    try { warNews(u, "🚩 " + txt, "ok", { kind: "attack", title: gt("v187PublicT"), win: true, dst: cn, result: "zerocap187" }); } catch (eN187z) {}
+    try { toast("🚩 " + txt, "ok", 10000); } catch (eT187z) {}
+    try { if (m.logs && m.logs[0] && m.logs[0].k !== "breach178") m.logs.unshift({ s: 4, k: "zerocap187", txt: txt }); } catch (eLG187z) {}
+    return !!ok;
   }
 
   /* ================= V186：联合指挥（XX攻城战役 · 统帅 · 四门分兵 · 逐将日损 · 调门/战法/突袭） =================
@@ -24209,6 +24681,46 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V187：势力范围 + 偷袭袭击 + 零守军占领 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v187MineT: "我方", v187TerritoryT: "势力范围", v187TerritorySubT: "天下 {n} 城 · {f} 方割据",
+        v187StrikeT: "偷袭 · 袭击敌方行军",
+        v187HintT: "偷袭制胜：先逐个偷袭敌方能力较弱的武将，待双方总兵力基本持平后转入整体决战；敌军若露败象，可弃辎重撤退。",
+        v187WeakT: "敌方武将（弱者在前，优先偷袭）", v187FirstT: "首要目标", v187PickT: "选择出兵城市与编队（全国武将均可调遣）",
+        v187AmbushN: "偷袭 {n} 次 · 歼敌 {d}", v187AmbushKillT: "偷袭歼敌", v187AmbushT: "偷袭阶段记录",
+        v187AmbushLineT: "{who} 偷袭 {tgt}，敌折损 {dmg}", v187KillT: "歼灭", v187FoeLeftT: "敌残兵",
+        v187RetreatT: "敌军见势不妙，弃辎重撤退，残部退回来路。", v187FleeT: "{l} 部于「{t}」遇袭失利，残兵 {n} 溃退。",
+        v187CaptureT: "「{city}」已被{who}攻陷！", v187PublicT: "城破捷报", v187NoTeamT: "全国城池均无可用编队"
+      },
+      en: {
+        v187MineT: "Our side", v187TerritoryT: "Territorial Control", v187TerritorySubT: "{n} cities · {f} factions",
+        v187StrikeT: "Ambush · Raid Enemy Column",
+        v187HintT: "Ambush tactics: pick off the enemy's weaker generals one by one; once both sides' total troops are roughly even, launch a full decisive battle. A losing enemy may abandon supplies and retreat.",
+        v187WeakT: "Enemy generals (weakest first)", v187FirstT: "Primary target", v187PickT: "Pick a city and team to send (any owned city)",
+        v187AmbushN: "{n} ambushes · {d} slain", v187AmbushKillT: "Slain in ambush", v187AmbushT: "Ambush phase log",
+        v187AmbushLineT: "{who} ambushes {tgt}, enemy loses {dmg}", v187KillT: "Wiped out", v187FoeLeftT: "Enemy survivors",
+        v187RetreatT: "The enemy abandons its supplies and falls back with survivors.", v187FleeT: "{l}'s column routed at {t}, {n} survivors flee.",
+        v187CaptureT: "{city} has been captured by {who}!", v187PublicT: "Capture notice", v187NoTeamT: "No available team in any city"
+      },
+      ja: {
+        v187MineT: "自軍", v187TerritoryT: "勢力範囲", v187TerritorySubT: "天下 {n} 城 · {f} 勢力",
+        v187StrikeT: "奇襲 · 敵行軍を襲撃",
+        v187HintT: "奇襲戦術：敵の弱い武将から一人ずつ討ち、両軍の総兵力がほぼ拮抗したら全軍決戦へ。敗色濃い敵は輜重を捨てて退却することがある。",
+        v187WeakT: "敵武将（弱い順・奇襲優先）", v187FirstT: "最優先", v187PickT: "出撃する城と編隊を選択（全国の武将を動員可）",
+        v187AmbushN: "奇襲 {n} 回 · 討ち取り {d}", v187AmbushKillT: "奇襲討ち取り", v187AmbushT: "奇襲段階の記録",
+        v187AmbushLineT: "{who} が {tgt} を奇襲、敵損失 {dmg}", v187KillT: "壊滅", v187FoeLeftT: "敵残兵",
+        v187RetreatT: "敵は輜重を捨てて退却し、残兵が退いた。", v187FleeT: "{l} 隊は「{t}」で奇襲を受け、残兵 {n} が敗走。",
+        v187CaptureT: "「{city}」は{who}に攻略された！", v187PublicT: "落城捷報", v187NoTeamT: "全国の城に可用編隊なし"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V186：联合指挥 三语 ================= */
   (function () {
     var ADD = {
@@ -24913,6 +25425,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
                    (((m.stage || 0) >= 2) ? (m.extra164 || 0) : 0) &&
              guard++ < 8) {
         m.stage = (m.stage || 0) + 1;
+        try { if (v187ZeroCapture(u, m)) { hits++; break; } } catch (eZC187m) {}
         if (m.stage === 1) march159Arrive159(u, m);
         else if (m.stage === 2) march159Stand159(u, m);
         else if (m.stage === 3) march159Assault159(u, m);
@@ -24968,6 +25481,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (!ec) { m.done = true; m.result = "abort"; m.stage = 4; m.logs.unshift({ s: 1, k: "abort", txt: gt("v159AbortT", { c: m.dst }) }); march159Return159(u, m); return; }
     m.logs.unshift({ s: 1, k: "arrive", txt: gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }) });
     warNews(u, "⚔ " + gt("v159ArriveT", { t: march159Name(u, m), c: m.dst }), "warn");
+    try { if (v187ZeroCapture(u, m)) return; } catch (eZC187a) {}
     /* V164：抵达敌城判定持续天气（一旦确定持续至决战），恶劣天气拉长围城周期 */
     var _wx164 = v164PickWeather(u, m, ec);
     m.wxMode = _wx164.mode || "";
@@ -24989,6 +25503,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
       return;
     }
+    try { if (v187ZeroCapture(u, m)) return; } catch (eZC187s0) {}
     var mine = Math.max(1, march159Troops(u, m)), foe = Math.max(1, ec.troops || 0);
     var r = Math.max(0.4, Math.min(2.5, mine / foe));
     var aLoss = march159ApplyLoss159(u, m, mine * (0.03 + 0.02 * r));
@@ -24998,6 +25513,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     ec.morale = Math.max(20, (ec.morale || 60) - 3);
     m.logs.unshift({ s: 2, k: "stand", txt: gt("v159StandLogT", { a: fmt(aLoss), b: fmt(bLoss) }) });
     warNews(u, "⚔ 「" + m.dst + "」" + gt("v159StandLogT", { a: fmt(aLoss), b: fmt(bLoss) }), "warn");
+    try { v187ZeroCapture(u, m); } catch (eZC187s1) {}
   }
   /* ③ 攻坚：天候 + 士气事件（雨雪 / 哗变 / 反叛 / 疫病 / 内应） */
   function march159Weather159(m) {
@@ -25018,6 +25534,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       warNews(u, "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src }), "bad");
       return;
     }
+    try { if (v187ZeroCapture(u, m)) return; } catch (eZC187a0) {}
     var wx = march159Weather159(m), wxName = { sun: gt("v159WxSunT"), rain: gt("v159WxRainT"), snow: gt("v159WxSnowT"), fog: gt("v159WxFogT") }[wx];
     m.weather = wx;
     var mine = Math.max(1, march159Troops(u, m)), foe = Math.max(1, ec.troops || 0);
@@ -25064,9 +25581,11 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     m.morB = Math.max(8, Math.min(100, m.morB));
     warNews(u, "⚔ 「" + m.dst + "」" + gt("v159AssaultLogT", { w: wxName, a: fmt(aLoss), b: fmt(bLoss) }), "warn");
     if (extra.length) warNews(u, "⚑ 「" + m.dst + "」" + extra.join("；"), "warn");
+    try { v187ZeroCapture(u, m); } catch (eZC187a1) {}
   }
   /* ④ 决战：沿用 simulate 引擎一次性决战；胜则占城驻扎，败则残部逃回原城 */
   function march159Final159(u, m) {
+    try { if (v187ZeroCapture(u, m)) return; } catch (eZC187f0) {}
     /* V174：多城合攻（或已发动田忌赛马）→ 多部队轮战结算（按战力对位/调序、末部队尽灭定胜负） */
     var _coal174 = march174Coalition(u, m.dst);
     var _tianji174 = !!((m.tianji174 && m.tianji174.on) || (_coal174[0] && _coal174[0].tianji174 && _coal174[0].tianji174.on));
@@ -29046,7 +29565,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       /* V51.1：同盟入口常驻在视图切换栏——城市视图与天下视图都能一眼看到 */
       '<button class="sgbtn sm" data-sgact="guild-open" style="border-color:rgba(232,201,136,.6);color:#f5e6c4;background:linear-gradient(180deg,rgba(90,70,30,.55),rgba(30,24,12,.65))">🏳 ' + gt("guildT") + "</button></div>";
     var mapBlock = BATUI.homeMap === "pano"
-      ? panoramaSVG(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("panoHintT") + "</div>"
+      ? panoramaSVG(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("panoHintT") + "</div>" + v187LegendHTML(u)
       : BATUI.homeMap === "world"
         ? worldMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("wmHint") + "</div>"
         : cityMapHTML(u) + '<div class="sg-note" style="margin:8px 0 2px">' + gt("mobsT") + "：" + gt("mobHint") + "</div>";
@@ -30997,16 +31516,17 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       /* ---------- V181：袭击敌方行军并收编 ---------- */
       case "v181-strike": {
         var uV181 = me(); if (!uV181) return;
-        modal(v181StrikeHTML(uV181, id), "march");
+        modal(v187StrikeHTML(uV181, id), "march");
         return;
       }
       case "v181-strike-go": {
         var uV181g = me(); if (!uV181g) return;
+        var kV187 = t.getAttribute("data-k");
         var tiV181 = parseInt(t.getAttribute("data-t"), 10);
-        var rV181 = v181Strike(uV181g, id, tiV181);
+        var rV181 = kV187 ? v187Strike(uV181g, id, kV187) : v181Strike(uV181g, id, tiV181);
         if (rV181 && rV181.err) { toast(rV181.err, "err"); return; }
         try { closeModal(); } catch (eV181c) {}
-        try { modal(v181ResultHTML(uV181g, rV181), "march"); } catch (eV181m) {}
+        try { modal(kV187 ? v187ResultHTML(uV181g, rV181) : v181ResultHTML(uV181g, rV181), "march"); } catch (eV181m) {}
         try { toast((rV181.win ? "🏆 " : "🏳 ") + rV181.txt, rV181.win ? "ok" : "warn", 6800); } catch (eV181t) {}
         try { refreshBattle(); } catch (eV181r) {}
         return;
