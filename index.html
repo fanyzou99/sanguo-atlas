@@ -15027,7 +15027,12 @@ var BOTS = [
       v187StrikeHTML: function (uu, id) { return v187StrikeHTML(uu || me(), id); },
       v187ResultHTML: function (uu, r) { return v187ResultHTML(uu || me(), r); },
       v187ZeroCapture: function (uu, id) { var _u = uu || me(); return v187ZeroCapture(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
-      v187CSS: function () { return v187CSS(); }
+      v187CSS: function () { return v187CSS(); },
+      V188_TAG: function () { return V188_TAG; },
+      v188FacTable: function (uu) { return v188FacTable(uu || me()); },
+      v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
+      v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
+      v188CSS: function () { return v188CSS(); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -17674,10 +17679,11 @@ var BOTS = [
       var col = FC[ct.f] || "#b9a44c";
       try { var _c187 = v187CityColor(u, ct.n); if (_c187) col = _c187; } catch (e187c) {}
       var isCap = ct.lv === "都城", isState = ct.lv === "州治";
-      var r = isCap ? 7.2 : isState ? 5.6 : ct.lv === "关城" ? 5.0 : ct.lv === "塞" ? 4.6 : 4.8;
-      var fs = isCap ? 12.8 : isState ? 11.6 : 10.6;
+      var r = isCap ? 8.0 : isState ? 6.2 : ct.lv === "关城" ? 5.4 : ct.lv === "塞" ? 5.0 : 5.4;
+      var fs = isCap ? 13.2 : isState ? 12.0 : 11.0;
       s += '<g class="p168c' + (isOwn ? " p168own" : "") + (isCur ? " p168cur" : "") + '">';
       s += '<ellipse cx="' + x + '" cy="' + (y + 2.4).toFixed(1) + '" rx="' + (r * 1.45).toFixed(1) + '" ry="' + (r * 0.5).toFixed(1) + '" fill="rgba(0,0,0,.4)"/>';
+      if (isOwn) s += '<ellipse cx="' + x + '" cy="' + (y - 0.5).toFixed(1) + '" rx="' + (r * 2.7).toFixed(1) + '" ry="' + (r * 1.8).toFixed(1) + '" fill="' + col + '" opacity=".20"/>';
       if (isOwn) s += '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 1.95).toFixed(1) + '" fill="none" stroke="#ffe08a" stroke-width="1.1" opacity=".85"/>';
       if (isCur) s += '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 2.3).toFixed(1) + '" fill="none" stroke="#ffe9a8" stroke-width="1.6" opacity=".9"><animate attributeName="r" values="' + (r * 1.8).toFixed(1) + ';' + (r * 3.1).toFixed(1) + ';' + (r * 1.8).toFixed(1) + '" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".95;.15;.95" dur="2.4s" repeatCount="indefinite"/></circle>';
       s += '<line x1="' + (x + r).toFixed(1) + '" y1="' + (y - r * 1.9).toFixed(1) + '" x2="' + (x + r).toFixed(1) + '" y2="' + y + '" stroke="#3a2a16" stroke-width="1.2"/>';
@@ -17685,19 +17691,27 @@ var BOTS = [
       s += '<polygon points="' + x + ',' + (y - r * 0.72).toFixed(1) + ' ' + (x + r).toFixed(1) + ',' + y + ' ' + x + ',' + (y + r * 0.72).toFixed(1) + ' ' + (x - r).toFixed(1) + ',' + y + '" fill="#e6d4a2" stroke="#4a3a22" stroke-width=".9"/>';
       s += '<polygon points="' + x + ',' + (y - r * 0.3).toFixed(1) + ' ' + (x + r * 0.55).toFixed(1) + ',' + y + ' ' + x + ',' + (y + r * 0.3).toFixed(1) + ' ' + (x - r * 0.55).toFixed(1) + ',' + y + '" fill="' + col + '"/>';
       var ty = PANO168_LBL_DN[ct.n] ? (y + r * 1.9 + fs) : (y - r * 1.9 - 4.5);
-      s += '<text x="' + x + '" y="' + ty.toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="' + (isCur ? "#fff3c4" : isOwn ? "#ffe9a8" : "#f4e6b4") + '" stroke="#15100a" stroke-width="4" stroke-linejoin="round" paint-order="stroke" style="paint-order:stroke">' + esc(ct.n) + '</text>';
+      var lw = Math.max(38, ct.n.length * fs + 18), lh = fs + 7.5;
+      s += '<rect class="p168lb" x="' + (x - lw / 2).toFixed(1) + '" y="' + (ty - fs - 2).toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh.toFixed(1) + '" rx="' + (lh / 2).toFixed(1) + '" fill="' + (isOwn ? "rgba(46,32,6,.86)" : "rgba(12,9,5,.70)") + '" stroke="' + col + '" stroke-width="' + (isOwn ? "1.6" : "1.1") + '" stroke-opacity="' + (isOwn ? ".95" : ".75") + '"/>';
+      s += '<text x="' + x + '" y="' + ty.toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="' + (isCur ? "#fff6d6" : isOwn ? "#ffe9a8" : "#f7edd2") + '" stroke="#120c06" stroke-width="3" stroke-linejoin="round" paint-order="stroke" style="paint-order:stroke">' + esc(ct.n) + '</text>';
       s += '</g>';
     });
     return s;
   }
   function panoramaSVG(u, opt) {
     opt = opt || {};
-    var s = '<svg viewBox="0 0 ' + PANO168_W + ' ' + PANO168_H + '" preserveAspectRatio="xMidYMid meet" class="sg-pano sg-pano168" style="display:block;width:100%;height:auto;border-radius:12px">';
+    var s = '<svg viewBox="0 0 ' + PANO168_W + ' ' + PANO168_H + '" preserveAspectRatio="xMidYMid meet" class="sg-pano sg-pano168 v188map-svg" style="display:block;width:100%;height:auto;border-radius:12px">';
+    s += '<defs>' +
+      '<clipPath id="v188clip"><polygon points="' + V188_DIAMOND + '"/></clipPath>' +
+      '<pattern id="v188hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#fff2c0" stroke-width="2" opacity=".5"/></pattern>' +
+      '<radialGradient id="v188vig" cx="50%" cy="46%" r="72%"><stop offset="56%" stop-color="#000000" stop-opacity="0"/><stop offset="100%" stop-color="#04070c" stop-opacity=".46"/></radialGradient>' +
+      '</defs>';
     s += '<image href="' + PANO168_SRC + '" x="0" y="0" width="' + PANO168_W + '" height="' + PANO168_H + '" preserveAspectRatio="none"/>';
     s += v187TerritorySVG(u);
+    s += '<rect x="0" y="0" width="' + PANO168_W + '" height="' + PANO168_H + '" fill="url(#v188vig)" clip-path="url(#v188clip)" pointer-events="none"/>';
     s += pano168Cities(u, opt);
     s += '</svg>';
-    return '<div class="sg-pano-wrap" style="position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(232,201,136,.3);box-shadow:0 12px 32px rgba(0,0,0,.5);background:#0f1e2c">' + s + '</div>';
+    return '<div class="sg-pano-wrap v188pano" style="position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(232,201,136,.3);box-shadow:0 12px 32px rgba(0,0,0,.5);background:#0f1e2c">' + s + v188CSS() + '</div>';
   }
   function worldMapHTML(u) {
     var cityName = u.bat.cur || u.bat.spawn || "洛阳";
@@ -19731,6 +19745,147 @@ var BOTS = [
               武将，双方总兵力基本持平后转入整体决战；决战失利时允许敌方撤退（弃辎重退走）；
            ③ 敌方城池守军为 0 时立刻占领并在公共频道公告「XXX城已被XXX攻陷」，不再空等决战。
      全部为叠加层：不改 V174/V181/V183/V184/V185/V186 既有结算（v181Strike 保持原语义供旧用例）。 */
+  /* ================= V188：大地图势力显示优化（三国志11 式势力图） =================
+     ① 势力色板：按势力重排高饱和、彼此可辨的专属色（曹操蓝/袁绍紫/孙策红/刘备青绿/刘表青…），我方=亮金；
+     ② 地形裁剪：势力填色按舆图菱形 clipPath 裁剪，不再溢出到地图外的深色底；
+     ③ 边界分层：普通势力边界墨线 + 每格 20px 细网格减少锯齿；我方疆域叠加金色斜纹 + 金边柔光；
+     ④ 城池标牌：旗帜加大，城名加深色胶囊底牌（描边取势力色，我方金框），更易读；
+     ⑤ 图例重做：按势力分区卡片（色块 + 名称 + 城数 + 城名），我方置顶高亮。
+     全部为显示叠加层：v187OwnerOf / v187CityColor 的归属语义不变，只替换展示色与渲染样式。 */
+  var V188_TAG = "V188_MAP_TERRITORY_STYLE";
+  var V188_DIAMOND = "600,84 1170,408 609,690 44,401";
+  var V188_GRID = 20;
+  var V188_FAC_FIX = {
+    caocao: "#4a84f0", yuanshao: "#9c6ae8", sunce: "#e8504a", liubei: "#2fb08a",
+    liubiao: "#18a8c0", liuzhang: "#ef8f2e", zhanglu: "#6f5ae0", lvbu: "#d94a3a",
+    yuanshu: "#e061a6", mateng: "#c46a32", zhangxiu: "#c64a75", lijue: "#8f6b8a",
+    gongsunzan: "#5aa6d8", gongsundu: "#3fae6a", taoqian: "#b0b83a", kongrong: "#d8a0a0",
+    sunjian: "#e8504a", liu: "#2fb08a"
+  };
+  var V188_PALETTE = ["#4a84f0", "#9c6ae8", "#e8504a", "#18a8c0", "#ef8f2e", "#e061a6",
+    "#6f5ae0", "#c64a75", "#2fb08a", "#c46a32", "#d94a3a", "#8f6b8a", "#5aa6d8",
+    "#b0b83a", "#3fae6a", "#d66ab0", "#7d8f3a", "#e07a4a"];
+
+  function v188Rgba(hex, a) {
+    var h = String(hex || "").replace("#", "");
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (h.length !== 6) return "rgba(150,150,150," + a + ")";
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+  }
+  function v188FacTable(u) {
+    var fac = {}, total = 0;
+    Object.keys(PANO168_POS || {}).forEach(function (cn) {
+      var o = v187OwnerOf(u, cn);
+      var f = fac[o.k] || (fac[o.k] = { k: o.k, lord: o.lord, mine: !!o.mine, n: 0, cities: [], color: "" });
+      f.n++; total++;
+      f.cities.push(cn);
+    });
+    var list = Object.keys(fac).map(function (k) { return fac[k]; })
+      .sort(function (a, b) {
+        if (a.mine !== b.mine) return a.mine ? -1 : 1;
+        if (b.n !== a.n) return b.n - a.n;
+        return String(a.k).localeCompare(String(b.k));
+      });
+    var used = {};
+    list.forEach(function (f) { if (f.mine) { f.color = "#ffd76a"; used[f.color] = 1; } });
+    list.forEach(function (f) {
+      if (f.color) return;
+      var c = V188_FAC_FIX[f.k];
+      if (c && !used[c]) { f.color = c; used[c] = 1; }
+    });
+    var pi = 0;
+    list.forEach(function (f) {
+      if (f.color) return;
+      while (used[V188_PALETTE[pi % V188_PALETTE.length]]) pi++;
+      f.color = V188_PALETTE[pi % V188_PALETTE.length]; used[f.color] = 1; pi++;
+    });
+    var byK = {}; list.forEach(function (f) { byK[f.k] = f; });
+    return { list: list, byK: byK, total: total };
+  }
+  function v188ColorOf(u, cn) {
+    try {
+      var o = v187OwnerOf(u, cn), tab = v188FacTable(u), f = tab.byK[o.k];
+      if (f && f.color) return f.color;
+      return (o && o.color) || "";
+    } catch (e) { return "#8a8f98"; }
+  }
+  function v187TerritoryGrid188(u) { return v187TerritoryGrid(u, V188_GRID); }
+  function v188TerritorySVG(u) {
+    if (!PANO168_POS) return "";
+    var g = v187TerritoryGrid(u, V188_GRID), G = g.G, W = g.W, H = g.H;
+    var tab = v188FacTable(u);
+    function colOf(k) { var f = tab.byK[k]; return (f && f.color) || "#8a8f98"; }
+    function isMine(k) { return k === "player"; }
+    var s = '<g class="v187terr v188terr" clip-path="url(#v188clip)" pointer-events="none">';
+    /* 底层：按势力填色（行内合并同势力，crispEdges 消除接缝） */
+    var fills = "", hatch = "";
+    for (var r = 0; r < g.rows; r++) {
+      var c = 0;
+      while (c < g.cols) {
+        var pt = g.cells[r][c]; if (!pt) break;
+        var c2 = c + 1;
+        while (c2 < g.cols && g.cells[r][c2] && g.cells[r][c2].k === pt.k) c2++;
+        var x = c * G, w = (c2 - c) * G, y = r * G, h = G;
+        if (x + w > W) w = W - x;
+        if (y + h > H) h = H - y;
+        if (w > 0 && h > 0) {
+          var col = colOf(pt.k), mine = isMine(pt.k);
+          fills += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + col + '" fill-opacity="' + (mine ? ".44" : ".33") + '"/>';
+          if (mine) hatch += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/>';
+        }
+        c = c2;
+      }
+    }
+    s += '<g class="v188fills" shape-rendering="crispEdges">' + fills + '</g>';
+    if (hatch) s += '<g class="v188hatchg" opacity=".5" fill="url(#v188hatch)" shape-rendering="crispEdges">' + hatch + '</g>';
+    /* 势力边界：普通边界墨线；我方边界金线 + 外侧柔光 */
+    var bd = "", bmine = "";
+    for (var r2 = 0; r2 < g.rows; r2++) {
+      for (var c3 = 0; c3 < g.cols; c3++) {
+        var a = g.cells[r2][c3]; if (!a) continue;
+        var rt = (c3 + 1 < g.cols) ? g.cells[r2][c3 + 1] : null;
+        var dn = (r2 + 1 < g.rows) ? g.cells[r2 + 1][c3] : null;
+        var x0 = c3 * G, y0 = r2 * G;
+        if (rt && rt.k !== a.k) {
+          var seg = "M" + (x0 + G) + " " + y0 + "L" + (x0 + G) + " " + Math.min(H, y0 + G) + " ";
+          if (isMine(a.k) || isMine(rt.k)) bmine += seg; else bd += seg;
+        }
+        if (dn && dn.k !== a.k) {
+          var seg2 = "M" + x0 + " " + (y0 + G) + "L" + Math.min(W, x0 + G) + " " + (y0 + G) + " ";
+          if (isMine(a.k) || isMine(dn.k)) bmine += seg2; else bd += seg2;
+        }
+      }
+    }
+    if (bmine) s += '<path class="v188mglow" d="' + bmine + '" fill="none" stroke="#ffb52e" stroke-width="7" stroke-opacity=".20" stroke-linejoin="round"/>';
+    if (bd) s += '<path class="v188bd" d="' + bd + '" fill="none" stroke="#150e06" stroke-width="2.1" stroke-opacity=".78" stroke-linejoin="round"/>';
+    if (bmine) {
+      s += '<path class="v188bmin" d="' + bmine + '" fill="none" stroke="#5a3a08" stroke-width="4" stroke-opacity=".7" stroke-linejoin="round"/>';
+      s += '<path class="v188bmin" d="' + bmine + '" fill="none" stroke="#ffe08a" stroke-width="2.2" stroke-linejoin="round"/>';
+    }
+    s += '<polygon class="v188rim" points="' + V188_DIAMOND + '" fill="none" stroke="' + v188Rgba("#f0d59a", .42) + '" stroke-width="2"/>';
+    return s + "</g>";
+  }
+  function v188CSS() {
+    return "<style>" +
+      ".v188pano{box-shadow:0 14px 38px rgba(0,0,0,.55)!important;background:#0c1622!important}" +
+      ".v188map{margin:10px 0 2px;padding:10px 12px 12px;border:1px solid rgba(232,201,136,.30);border-radius:12px;background:linear-gradient(180deg,rgba(28,22,12,.72),rgba(12,10,6,.82))}" +
+      ".v187map{margin:8px 0 2px;padding:8px 10px;border:1px solid rgba(232,201,136,.28);border-radius:10px;background:rgba(20,16,8,.55)}" +
+      ".v187maphd{font-weight:700;color:#ffd76a;font-size:13px;margin-bottom:8px;letter-spacing:.5px}" +
+      ".v187maphd small{color:#b9a98a;font-weight:400;margin-left:6px}" +
+      ".v188lgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:7px}" +
+      ".v188fc{display:flex;gap:8px;align-items:flex-start;padding:6px 8px 6px 7px;border:1px solid;border-left-width:4px;border-radius:8px;min-width:0}" +
+      ".v188sw{width:12px;height:12px;border-radius:3px;margin-top:3px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 0 6px rgba(0,0,0,.35)}" +
+      ".v188fb{flex:1;min-width:0;line-height:1.25}" +
+      ".v188fb b{display:inline-block;font-size:12.5px;color:#fdf1d2;font-weight:700}" +
+      ".v188fb em{font-style:normal;font-size:9.5px;padding:0 4px;margin-left:4px;border-radius:4px;background:#ffd76a;color:#3a2806;font-weight:700;vertical-align:1px}" +
+      ".v188fn{float:right;font-size:10.5px;color:#c9b88f;margin-left:6px;white-space:nowrap}" +
+      ".v188fb small{display:block;font-size:10px;color:#a99a7c;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".v188fc.v188mine{box-shadow:0 0 0 1px rgba(255,215,106,.55),0 0 14px rgba(255,196,60,.22)}" +
+      ".v188fc.v188mine b{color:#ffe9a8}" +
+      "</style>";
+  }
+
   var V187_TAG = "V187_TERRITORY_STEALTH_CAPTURE";
   var V187_BALANCE = 1.05;       /* 敌我兵力比 <= 此值视为“基本持平”→ 转入整体决战 */
   var V187_FOE_RETREAT_R = 0.55; /* 敌方撤退时带走的残兵比例 */
@@ -19747,9 +19902,9 @@ var BOTS = [
     if (wl) return { k: wl.k, lord: wl.lord, color: wl.color || "#b06a5a", mine: false };
     return { k: "none", lord: "", color: "#8a8f98", mine: false };
   }
-  function v187CityColor(u, cn) { var o = v187OwnerOf(u, cn); return (o && o.color) || ""; }
-  function v187TerritoryGrid(u) {
-    var W = PANO168_W || 1200, H = PANO168_H || 780, G = V187_GRID || 30;
+  function v187CityColor(u, cn) { return v188ColorOf(u, cn); }
+  function v187TerritoryGrid(u, G0) {
+    var W = PANO168_W || 1200, H = PANO168_H || 780, G = G0 || V187_GRID || 30;
     var cols = Math.ceil(W / G), rows = Math.ceil(H / G);
     var data = (window.__SGAtlas && window.__SGAtlas.cityData) || [], names = [];
     data.forEach(function (ct) { if (PANO168_POS[ct.n] && names.indexOf(ct.n) < 0) names.push(ct.n); });
@@ -19777,63 +19932,21 @@ var BOTS = [
     }
     return { cols: cols, rows: rows, G: G, W: W, H: H, cells: cells, pts: pts };
   }
-  function v187TerritorySVG(u) {
-    if (!PANO168_POS) return "";
-    var g = v187TerritoryGrid(u), G = g.G, s = '<g class="v187terr" pointer-events="none">';
-    /* 面：同行合并同势力色块 */
-    for (var r = 0; r < g.rows; r++) {
-      var c = 0;
-      while (c < g.cols) {
-        var pt = g.cells[r][c]; if (!pt) break;
-        var c2 = c + 1;
-        while (c2 < g.cols && g.cells[r][c2] && g.cells[r][c2].k === pt.k) c2++;
-        var x = c * G, w = (c2 - c) * G, y = r * G, h = G;
-        if (x + w > g.W) w = g.W - x;
-        if (y + h > g.H) h = g.H - y;
-        if (w > 0 && h > 0) s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + pt.color + '" fill-opacity="' + (pt.mine ? ".30" : ".17") + '"/>';
-        c = c2;
-      }
-    }
-    /* 线：势力边界（我方边界金线加亮） */
-    var bd = "", bmine = "";
-    for (var r2 = 0; r2 < g.rows; r2++) {
-      for (var c3 = 0; c3 < g.cols; c3++) {
-        var a = g.cells[r2][c3]; if (!a) continue;
-        var rt = (c3 + 1 < g.cols) ? g.cells[r2][c3 + 1] : null;
-        var dn = (r2 + 1 < g.rows) ? g.cells[r2 + 1][c3] : null;
-        var x0 = c3 * G, y0 = r2 * G;
-        if (rt && rt.k !== a.k) {
-          var seg = "M" + (x0 + G) + " " + y0 + "L" + (x0 + G) + " " + Math.min(g.H, y0 + G) + " ";
-          if (a.mine || rt.mine) bmine += seg; else bd += seg;
-        }
-        if (dn && dn.k !== a.k) {
-          var seg2 = "M" + x0 + " " + (y0 + G) + "L" + Math.min(g.W, x0 + G) + " " + (y0 + G) + " ";
-          if (a.mine || dn.mine) bmine += seg2; else bd += seg2;
-        }
-      }
-    }
-    if (bd) s += '<path d="' + bd + '" fill="none" stroke="rgba(18,12,6,.62)" stroke-width="1.1"/>';
-    if (bmine) s += '<path d="' + bmine + '" fill="none" stroke="#ffd76a" stroke-width="1.9" opacity=".92"/>';
-    return s + "</g>";
-  }
+  function v187TerritorySVG(u) { return v188TerritorySVG(u); }
   function v187LegendHTML(u) {
-    var fac = {}, total = 0;
-    Object.keys(PANO168_POS || {}).forEach(function (cn) {
-      var o = v187OwnerOf(u, cn);
-      var f = fac[o.k] || (fac[o.k] = { k: o.k, lord: o.lord, color: o.color, mine: o.mine, n: 0, cities: [] });
-      f.n++; total++;
-      if (f.cities.length < 4) f.cities.push(cn);
-    });
-    var list = Object.keys(fac).map(function (k) { return fac[k]; })
-      .sort(function (a, b) { return (b.mine ? 999 : b.n) - (a.mine ? 999 : a.n); });
+    var tab = v188FacTable(u), list = tab.list, total = tab.total;
     var rows = list.map(function (f) {
       var lb = f.mine ? gt("v187MineT") : (f.lord || f.k || "?");
-      return '<span class="v187lg" style="border-color:' + f.color + '"><i style="background:' + f.color + '"></i>' +
-        esc(lb) + " <b>" + f.n + "</b><small>" + esc(f.cities.join("·")) + "</small></span>";
+      var cts = f.cities.join(" · ");
+      return '<div class="v188fc' + (f.mine ? " v188mine" : "") + '" style="border-color:' + f.color + ';background:linear-gradient(135deg,' + v188Rgba(f.color, f.mine ? ".32" : ".20") + ',rgba(14,11,6,.78) 72%)">' +
+        '<i class="v188sw" style="background:' + f.color + '"></i>' +
+        '<div class="v188fb"><b>' + esc(lb) + (f.mine ? '<em>' + esc(gt("v188MineTagT")) + '</em>' : '') + '</b>' +
+        '<span class="v188fn">' + esc(gt("v188CityUnitT", { n: f.n })) + '</span>' +
+        '<small title="' + esc(cts) + '">' + esc(cts) + '</small></div></div>';
     }).join("");
-    return '<div class="v187map"><div class="v187maphd">🗺 ' + esc(gt("v187TerritoryT")) +
-      " <small>" + esc(gt("v187TerritorySubT", { n: total, f: list.length })) + "</small></div>" +
-      '<div class="v187lgs">' + rows + "</div></div>" + v187CSS();
+    return '<div class="v187map v188map"><div class="v187maphd">🗺 ' + esc(gt("v187TerritoryT")) +
+      ' <small>' + esc(gt("v187TerritorySubT", { n: total, f: list.length })) + '</small></div>' +
+      '<div class="v188lgs">' + rows + '</div></div>' + v188CSS();
   }
   function v187CSS() {
     return "<style>" +
@@ -24681,6 +24794,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V188：地图势力显示优化 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v188CityUnitT: "{n} 城", v188MineTagT: "我方" },
+      en: { v188CityUnitT: "{n} cities", v188MineTagT: "OURS" },
+      ja: { v188CityUnitT: "{n} 城", v188MineTagT: "自軍" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V187：势力范围 + 偷袭袭击 + 零守军占领 三语 ================= */
   (function () {
     var ADD = {
