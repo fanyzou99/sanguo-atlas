@@ -14980,7 +14980,23 @@ var BOTS = [
       v184Data: function (uu, id) { var _u = uu || me(); return v184Data(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
       v184ReportHTML: function (uu, id) { var _u = uu || me(); return v184ReportHTML(_u, (id && typeof id === "object") ? id : march159ById(_u, id)); },
       v184DayDetailHTML: function (uu, id, idx) { var _u = uu || me(); return v184DayDetailHTML(_u, (id && typeof id === "object") ? id : march159ById(_u, id), idx); },
-      v184CSS: function () { return v184CSS(); }
+      v184CSS: function () { return v184CSS(); },
+      /* V185：联合作战战役化 调试句柄 */
+      V185_TAG: function () { return V185_TAG; },
+      v185Tag: function (uu, m) { return v185Tag(uu || me(), (m && typeof m === "object") ? m : march159ById(uu || me(), m)); },
+      v185Cid: function (uu, id) { return v185Cid(uu || me(), id); },
+      v185Has: function (uu, id) { return v185Has(uu || me(), id); },
+      v185Campaign: function (uu, id) { return v185Campaign(uu || me(), id); },
+      v185CampaignHTML: function (uu, id) { return v185CampaignHTML(uu || me(), id); },
+      v185UnitsHTML: function (uu, id) { return v185UnitsHTML(uu || me(), v185Campaign(uu || me(), id)); },
+      v185DailyHTML: function (uu, id) { return v185DailyHTML(uu || me(), v185Campaign(uu || me(), id)); },
+      v185TimelineHTML: function (uu, id) { return v185TimelineHTML(uu || me(), v185Campaign(uu || me(), id)); },
+      v185GauntletHTML: function (uu, id) { return v185GauntletHTML(uu || me(), v185Campaign(uu || me(), id)); },
+      v185CSS: function () { return v185CSS(); },
+      v185Open: function (uu, id) { return v185Open(uu || me(), id); },
+      V185_MAX_TL: function () { return V185_MAX_TL; },
+      march159Name: function (uu, mOrId) { var _u = uu || me(); return march159Name(_u, (mOrId && typeof mOrId === "object") ? mOrId : march159ById(_u, mOrId)); },
+      march159PanelHTML: function (uu) { return march159PanelHTML(uu || me()); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -19387,6 +19403,289 @@ var BOTS = [
       ".v184none{color:#8b93a3;padding:8px;text-align:center}" +
       "</style>";
   }
+  /* ================= V185：联合作战战役化（战役总报 + 单部队战报） =================
+     需求：多部队联合作战（V174 多城合攻同一目标）整合为一场「战役」——提供整体战报，
+     并且每个参战部队仍可打开自己的详细战报（沿用 march159ReportOpen159）。
+     实现：V174 合攻成员共享 cid185（march159Start159 加入时 v185Tag 打标；结算后按 leader174 归并）；
+     v185Campaign 纯读聚合各部队兵力/损失/合并逐日(V184 daily184)/合并时间线/决战车轮战/单队索引；
+     不改动结算与行军推进逻辑。 */
+  var V185_TAG = "V185_CAMPAIGN_REPORT";
+  var V185_MAX_TL = 160;
+  function v185CidOf(u, m) {
+    if (!m) return "";
+    if (m.cid185) return m.cid185;
+    if (m.kind !== "attack") return "";
+    if (m.leader174) { m.cid185 = "c185_" + m.leader174; return m.cid185; }
+    return "";
+  }
+  /* 合攻成军时打标：≥2 路攻击同一目标 → 共用 cid185（以最先出发的主攻 id 为键） */
+  function v185Tag(u, m) {
+    if (!u || !m || m.kind !== "attack") return "";
+    if (m.cid185) return m.cid185;
+    if (m.leader174) { m.cid185 = "c185_" + m.leader174; return m.cid185; }
+    if (m.done) return "";
+    var coal = [];
+    try { coal = march174Coalition(u, m.dst); } catch (eC185) { coal = []; }
+    if (coal.length < 2) return "";
+    var cid = "c185_" + (coal[0].id || m.id);
+    coal.forEach(function (x) { if (x && !x.cid185 && !x.leader174) x.cid185 = cid; });
+    return m.cid185 || cid;
+  }
+  function v185Cid(u, ref) {
+    var m = (ref && typeof ref === "object") ? ref : march159ById(u, ref);
+    if (!m) return "";
+    return v185CidOf(u, m) || v185Tag(u, m);
+  }
+  function v185UnitRole(u, x, leaderId, n) {
+    if (n <= 1) return "solo";
+    if (x.leader174 && x.leader174 === x.id) return "lead";
+    if (leaderId && x.id === leaderId) return "lead";
+    return "reinf";
+  }
+  /* 结构化战役数据（纯读聚合；不改兵力/结算） */
+  function v185Campaign(u, ref) {
+    u = u || me(); if (!u) return null;
+    var m = (ref && typeof ref === "object") ? ref : march159ById(u, ref);
+    if (!m || m.kind !== "attack") return null;
+    var cid = v185Cid(u, m);
+    var leaderId = cid ? cid.replace(/^c185_/, "") : m.id;
+    var members = [];
+    var list = march159List(u);
+    list.forEach(function (x) {
+      if (!x || x.kind !== "attack") return;
+      if (x === m) { members.push(x); return; }
+      if (!cid) return;
+      var xc = x.cid185 || ((x.dst === m.dst) ? v185Cid(u, x) : (x.leader174 ? "c185_" + x.leader174 : ""));
+      if (xc === cid) members.push(x);
+    });
+    if (!members.length) members = [m];
+    members.sort(function (a, b) {
+      var la = (a.id === leaderId) ? 0 : 1, lb = (b.id === leaderId) ? 0 : 1;
+      if (la !== lb) return la - lb;
+      return (+a.created || 0) - (+b.created || 0);
+    });
+    var leader = null;
+    members.forEach(function (x) { if (x.id === leaderId) leader = x; });
+    if (!leader) leader = members[0];
+    leaderId = leader.id;
+    var n = members.length, invest = 0, nowT = 0, lossT = 0;
+    var units = members.map(function (x) {
+      var tp = 0;
+      try { tp = Math.max(0, Math.round(march159Troops(u, x))); } catch (eTp185) {}
+      var la = Math.max(0, Math.round(x.lossA || 0));
+      var init = tp + la;
+      invest += init; nowT += tp; lossT += la;
+      var ld = { name: "—" };
+      try { ld = march159Lead(u, x); } catch (eLd185) {}
+      var state = !x.done ? "fight" : (x.result === "win" ? "win" : (x.result === "lose" ? "lose" : (x.result === "retreat" ? "retreat" : "abort")));
+      var stageName = "";
+      try { stageName = gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, x.stage || 0))]); } catch (eSt185) { stageName = ""; }
+      return { id: x.id, name: march159Name(u, x), src: x.src, leadName: (ld && ld.name) || "—",
+        role: v185UnitRole(u, x, leaderId, n), init: init, now: tp, loss: la,
+        stage: x.stage || 0, done: !!x.done, result: x.result || "", state: state,
+        stageName: stageName, pct: init > 0 ? Math.round(tp / init * 100) : 0, m: x };
+    });
+    /* 合并逐日（V184 daily184 本即联军合并统计，按兵力比例分摊到各队） */
+    var holder = null;
+    members.forEach(function (x) {
+      if ((x.daily184 || []).length && (!holder || x.daily184.length > (holder.daily184 || []).length)) holder = x;
+    });
+    var days = holder ? (holder.daily184 || []) : [];
+    var cumB = 0, daysCapt = 0;
+    days.forEach(function (r) { cumB += Math.max(0, Math.round(r.defLoss || 0)); daysCapt += Math.max(0, Math.round(r.capt || 0)); });
+    /* 决战车轮战（battle174）与最终俘获 */
+    var bt = null;
+    members.forEach(function (x) { if (!bt && x.battle174 && x.battle174.duels && x.battle174.duels.length) bt = x.battle174; });
+    if (!bt) members.forEach(function (x) { if (!bt && x.battle174) bt = x.battle174; });
+    var foeKilled = bt ? Math.max(0, Math.round((bt.foeTot || 0) - (bt.foeLeft || 0))) : 0;
+    var finalCapt = 0;
+    members.forEach(function (x) { if ((+x.capt || 0) > finalCapt) finalCapt = +x.capt || 0; });
+    var capt = daysCapt + finalCapt;
+    var foeLoss = cumB + foeKilled;
+    /* 状态 */
+    var live = 0, wins = 0;
+    members.forEach(function (x) { if (!x.done) live++; else if (x.result === "win") wins++; });
+    var status = live ? "active" : (wins ? "win" : "lose");
+    /* 守军/城防 */
+    var ec = null;
+    try { ec = ((warState(u).cities) || {})[m.dst] || null; } catch (eW185) { ec = null; }
+    var defNow = ec ? Math.max(0, Math.round(ec.troops || 0)) : 0;
+    var wall = ec ? Math.max(0, Math.round(ec.wall == null ? (ec.lv || 4) * 0.8 : +ec.wall || 0)) : 0;
+    var ratio = 1;
+    if (days.length && days[days.length - 1].ratio) ratio = +days[days.length - 1].ratio;
+    else { try { ratio = v184WallRatio(ec); } catch (eR185) { ratio = 1; } }
+    /* 田忌赛马 */
+    var tj = (leader.tianji174 && leader.tianji174.on) ? leader.tianji174 : null;
+    if (!tj) members.forEach(function (x) { if (!tj && x.tianji174 && x.tianji174.on) tj = x.tianji174; });
+    /* 合并时间线：各部队日志按阶段正序合并（每队内部保持原顺序） */
+    var tl = [];
+    members.forEach(function (x, mi) {
+      var arr = (x.logs || []).slice().reverse();
+      arr.forEach(function (l, k) {
+        if (!l) return;
+        tl.push({ s: l.s || 1, k: l.k || "", txt: l.txt || "", unit: march159Name(u, x), uid: x.id, ord: k, mi: mi });
+      });
+    });
+    tl.sort(function (a, b) {
+      if (a.s !== b.s) return a.s - b.s;
+      if (a.ord !== b.ord) return a.ord - b.ord;
+      return a.mi - b.mi;
+    });
+    if (tl.length > V185_MAX_TL) tl = tl.slice(0, V185_MAX_TL);
+    return { cid: cid, dst: m.dst, n: n, leaderId: leaderId, members: members, units: units,
+      invest: invest, nowT: nowT, lossT: lossT, foeLoss: foeLoss, foeKilled: foeKilled, daysLossB: cumB,
+      capt: capt, defNow: defNow, wall: wall, ratio: ratio, status: status,
+      daily: days, dailyHolderId: holder ? holder.id : "", tianji: !!tj, tianjiBy: tj ? (tj.name || "?") : "",
+      timeline: tl, gauntlet: bt, stage: leader.done ? 4 : (leader.stage || 0) };
+  }
+  function v185Has(u, ref) {
+    try { var c = v185Campaign(u, ref); return !!(c && c.n > 1); } catch (eH185) { return false; }
+  }
+  function v185UnitsHTML(u, c) {
+    if (!c) return "";
+    var rows = c.units.map(function (x) {
+      var roleTxt = gt(x.role === "lead" ? "v185LeadT" : (x.role === "reinf" ? "v185ReinfT" : "v185SoloT"));
+      var stateTxt;
+      if (x.state === "win") stateTxt = "🏆 " + gt("v185UnitWinT");
+      else if (x.state === "lose") stateTxt = "🏳 " + gt("v185UnitLoseT");
+      else if (x.state === "retreat") stateTxt = "🏳 " + gt("v185UnitRetreatT");
+      else if (x.state === "fight") stateTxt = "⏳ " + x.stageName;
+      else stateTxt = "⚠ " + gt("v185UnitAbortT");
+      var rcls = x.role === "lead" ? " lead" : (x.role === "solo" ? " solo" : "");
+      return '<div class="v185u"><div class="v185un"><b>🚩 ' + esc(x.name) + '</b><small>' + esc(gt("v159LeaderT")) + " " + esc(x.leadName) + "</small></div>" +
+        "<span>" + esc(x.src) + "</span>" +
+        '<span class="v185role' + rcls + '">' + esc(roleTxt) + "</span>" +
+        "<span>" + fmt(x.init) + "→" + fmt(x.now) + '<span class="v185ub"><i style="width:' + Math.max(0, Math.min(100, x.pct)) + '%"></i></span></span>' +
+        '<span class="v185red">-' + fmt(x.loss) + "</span>" +
+        "<span>" + esc(stateTxt) + "</span>" +
+        '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(x.id) + '">📜 ' + esc(gt("v185UnitReportT")) + "</button></div>";
+    }).join("");
+    var head = '<div class="v185u v185uh"><span>' + esc(gt("v185UnitColT")) + "</span><span>" + esc(gt("v185SrcColT")) +
+      "</span><span>" + esc(gt("v185RoleColT")) + "</span><span>" + esc(gt("v185ForceColT")) + "</span><span>" + esc(gt("v185LossColT")) +
+      "</span><span>" + esc(gt("v185StateColT")) + "</span><span></span></div>";
+    return '<div class="v185card"><div class="v185ct">🚩 ' + esc(gt("v185UnitsT")) + "<small>" + c.n + "</small></div>" + head + rows + "</div>";
+  }
+  function v185DailyHTML(u, c) {
+    if (!c) return "";
+    if (!c.daily.length) return '<div class="v185card"><div class="v185ct">📆 ' + esc(gt("v185CoalT")) + '</div><div class="v185none">' + esc(gt("v185NoDailyT")) + "</div></div>";
+    var rows = c.daily.map(function (r) {
+      var stg = gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, Math.max(0, (r.st || 2) - 2)))]);
+      return '<div class="v185dr"><span>' + esc(gt("v184DayT", { n: r.d })) + '</span><span class="v185dd">' + esc(r.date || "") + "</span><span>" + esc(stg) + "</span>" +
+        '<span class="v185blue">' + fmt(r.atkBefore) + "→" + fmt(r.atkAfter) + " <i>-" + fmt(r.atkLoss) + "</i></span>" +
+        '<span class="v185org">' + fmt(r.defBefore) + "→" + fmt(r.defAfter) + " <i>-" + fmt(r.defLoss) + "</i></span>" +
+        '<span class="v185red">-' + fmt(r.defLoss) + '</span><span class="v185gold">+' + fmt(r.capt || 0) + "</span>" +
+        (r.breach ? '<span class="v185br">🏆' + esc(gt("v184BreachT")) + "</span>" : '<span class="v185dd">—</span>') +
+        '<button class="v184drill" data-bat="v184-day" data-id="' + esc(c.dailyHolderId) + '" data-idx="' + r.d + '">' + esc(gt("v184DrillT")) + "</button></div>";
+    }).join("");
+    var head = '<div class="v185dh"><span>' + esc(gt("v182DayT")) + "</span><span>" + esc(gt("v185DateT")) + "</span><span>" + esc(gt("v182StageT")) +
+      "</span><span>" + esc(gt("v185OurT")) + "</span><span>" + esc(gt("v185DefT")) + "</span><span>" + esc(gt("v185DefLossT")) +
+      "</span><span>" + esc(gt("v185CaptColT")) + "</span><span>" + esc(gt("v185BreachT")) + "</span><span></span></div>";
+    return '<div class="v185card"><div class="v185ct">📆 ' + esc(gt("v185CoalT")) + "<small>" + esc(gt("v185CoalSubT", { n: c.n })) + "</small></div>" +
+      '<div class="v185dwrap">' + head + rows + "</div></div>";
+  }
+  function v185TimelineHTML(u, c) {
+    if (!c) return "";
+    var rows = c.timeline.map(function (l, i) {
+      var icon = (typeof V182_ICONS !== "undefined" && V182_ICONS[l.k]) || (l.k === "daily184" ? "📆" : (l.k === "breach184" ? "🏆" : "•"));
+      var stg = gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, (l.s || 1) - 1))]);
+      return '<div class="v185tli"><span class="v185tic">' + icon + '</span><span class="v185tu">' + esc(l.unit) + "</span>" +
+        '<span class="v185ts">' + esc(stg) + '</span><span class="v185tt">' + esc(l.txt || "—") + "</span><i>" + (i + 1) + "</i></div>";
+    }).join("");
+    return '<div class="v185card"><div class="v185ct">📜 ' + esc(gt("v185TimelineT")) + "<small>" + esc(gt("v185TimelineSubT", { n: c.timeline.length })) + "</small></div>" +
+      '<div class="v185tl">' + (rows || '<div class="v185none">' + esc(gt("v185NoLogT")) + "</div>") + "</div></div>";
+  }
+  function v185GauntletHTML(u, c) {
+    if (!c || !c.gauntlet) return "";
+    var g = c.gauntlet;
+    var src = (g.logs && g.logs.length) ? g.logs : (g.duels || []).map(function (d) {
+      return gt("v174DuelLogT", { r: d.round, a: d.a, b: d.b, w: d.w, x: fmt(d.x) });
+    });
+    var lines = src.map(function (ln) { return '<div class="v185gl">⚔ ' + esc(ln) + "</div>"; }).join("");
+    return '<div class="v185card"><div class="v185ct">⚔ ' + esc(gt("v185GauntletT")) +
+      "<small>" + esc(gt("v174CoalDoneT", { n: g.n || c.n })) + " · " + esc(g.win ? gt("v185FinalWinT") : gt("v185FinalLoseT")) + "</small></div>" +
+      '<div class="v185gw">' + lines + "</div></div>";
+  }
+  function v185CSS() {
+    return "<style>" +
+      ".v185wrap{font-size:12px;color:#c8d0dc}" +
+      ".v185hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px}" +
+      ".v185hint{color:#9aa6b6;font-size:10.5px;line-height:1.6;margin-bottom:6px}" +
+      ".v185role{font-size:9.5px;border-radius:99px;padding:1px 7px;border:1px solid rgba(201,164,92,.45);color:#e8c988;background:rgba(201,164,92,.10);display:inline-block;white-space:nowrap}" +
+      ".v185role.lead{background:linear-gradient(180deg,#e8c988,#b98d3e);color:#10131a;border-color:#e8c988;font-weight:700}" +
+      ".v185role.solo{color:#bcd0f0;border-color:rgba(155,180,220,.4);background:rgba(155,180,220,.10)}" +
+      ".v185grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:6px;margin-bottom:8px}" +
+      ".v185st{border:1px solid rgba(201,164,92,.25);border-radius:8px;background:rgba(0,0,0,.28);padding:5px 8px;display:flex;flex-direction:column;gap:2px}" +
+      ".v185st small{color:#8b93a3;font-size:10px}.v185st b{font-size:13px;color:#e8dfc8}" +
+      ".v185card{border:1px solid rgba(201,164,92,.28);border-radius:10px;background:rgba(0,0,0,.24);padding:7px 9px;margin-top:8px}" +
+      ".v185ct{display:flex;justify-content:space-between;align-items:center;color:#e8c988;font-size:12px;font-weight:700;margin-bottom:5px}" +
+      ".v185ct small{color:#8b93a3;font-weight:400;font-size:10px}" +
+      ".v185u{display:grid;grid-template-columns:1.5fr .6fr .55fr 1.35fr .55fr .95fr auto;gap:5px;align-items:center;font-size:10.5px;padding:4px 3px;border-bottom:1px dashed rgba(255,255,255,.07)}" +
+      ".v185u:last-child{border-bottom:0}.v185uh{color:#9aa6b6;font-size:10px;border-bottom:1px solid rgba(201,164,92,.25)}" +
+      ".v185un{display:flex;flex-direction:column;gap:1px;min-width:0}.v185un b{color:#e8dfc8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".v185un small{color:#9aa6b6;font-size:9.5px}" +
+      ".v185ub{display:block;height:4px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:2px}" +
+      ".v185ub i{display:block;height:100%;background:linear-gradient(90deg,#9fd6a4,#5aa67a)}" +
+      ".v185dwrap{max-height:210px;overflow:auto}" +
+      ".v185dh,.v185dr{display:grid;grid-template-columns:54px 90px 46px 1.25fr 1.25fr 56px 46px 48px 46px;gap:4px;align-items:center}" +
+      ".v185dh{font-size:9.5px;color:#8b93a3;padding:2px;border-bottom:1px solid rgba(201,164,92,.25);margin-bottom:2px}" +
+      ".v185dr{font-size:10px;color:#b6c0cd;padding:3px 2px;border-bottom:1px dashed rgba(255,255,255,.06)}.v185dr:last-child{border-bottom:0}" +
+      ".v185dd{color:#7f8a99;font-size:9px}.v185blue{color:#9fb0c0}.v185org{color:#e8a58a}.v185red{color:#ff9d94}.v185gold{color:#f0cf7a}" +
+      ".v185blue i,.v185org i{font-style:normal;color:#ff9d94}.v185br{color:#ffcf6a;font-weight:700}" +
+      ".v185tl{max-height:250px;overflow:auto}" +
+      ".v185tli{display:grid;grid-template-columns:18px 96px 46px 1fr 24px;gap:5px;align-items:start;font-size:10.5px;padding:3px 1px;border-bottom:1px dashed rgba(255,255,255,.06)}" +
+      ".v185tic{text-align:center}.v185tu{color:#e8c988;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v185ts{color:#8b93a3}" +
+      ".v185tt{color:#c8d0dc;line-height:1.45}.v185tli i{font-style:normal;color:#5f6b7a;text-align:right;font-size:9px}" +
+      ".v185gw{max-height:180px;overflow:auto}" +
+      ".v185gl{font-size:11px;color:#d8cba8;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.06)}" +
+      ".v185none{color:#8b93a3;padding:6px;text-align:center;font-size:11px}" +
+      ".v185foot{text-align:center;margin-top:11px}" +
+      "</style>";
+  }
+  function v185CampaignHTML(u, ref) {
+    var c = v185Campaign(u, ref);
+    if (!c) return "";
+    var stTxt = gt(c.status === "active" ? "v185StatusActiveT" : (c.status === "win" ? "v185StatusWinT" : "v185StatusLoseT"));
+    function box(k, v, col) {
+      return '<div class="v185st"><small>' + esc(k) + "</small><b" + (col ? ' style="color:' + col + '"' : "") + ">" + v + "</b></div>";
+    }
+    var btTxt = c.gauntlet
+      ? (c.gauntlet.win ? '<span style="color:#9fd6a4">' + esc(gt("v185FinalWinT")) + "</span>" : '<span style="color:#e79a9a">' + esc(gt("v185FinalLoseT")) + "</span>")
+      : '<span style="color:#9aa6b6">' + esc(gt("v185FinalNoneT")) + "</span>";
+    var boxes = box(gt("v185UnitsT"), c.n) +
+      box(gt("v185InvestT"), fmt(c.invest)) +
+      box(gt("v185RemainT"), fmt(c.nowT)) +
+      box(gt("v185LossT"), fmt(c.lossT), "#ff9d94") +
+      box(gt("v185FoeLossT"), fmt(c.foeLoss), "#9fd6a4") +
+      box(gt("v185CaptT"), fmt(c.capt), "#f0cf7a") +
+      box(gt("v185DefLeftT"), fmt(c.defNow)) +
+      box(gt("v185WallT"), c.wall) +
+      box(gt("v185RatioT"), "1:" + (Math.round(c.ratio * 10) / 10)) +
+      box(gt("v185FinalT"), btTxt) +
+      box(gt("v185TianjiT"), esc(c.tianji ? gt("v185TianjiOnT") : gt("v185TianjiOffT")));
+    var stCls = c.status === "active" ? "" : " lead";
+    var h = '<h3>🏰 ' + esc(gt("v185TitleT")) + " · 「" + esc(c.dst) + "」</h3>" +
+      '<div class="v185wrap" data-v185="1">' +
+      '<div class="v185hd"><span class="v185role' + stCls + '">' + esc(stTxt) + "</span>" +
+      '<small style="color:#9aa6b6">' + esc(gt("v185SubT", { n: c.n, c: c.dst })) + "</small></div>" +
+      '<div class="v185hint">' + esc(gt("v185HintT")) + "</div>" +
+      '<div class="v185grid">' + boxes + "</div>" +
+      v185UnitsHTML(u, c) +
+      v185DailyHTML(u, c) +
+      v185TimelineHTML(u, c) +
+      v185GauntletHTML(u, c) +
+      '<div class="v185foot"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>" +
+      v185CSS() + "</div>";
+    return h;
+  }
+  function v185Open(u, ref) {
+    u = u || me(); if (!u) return;
+    var m = (ref && typeof ref === "object") ? ref : march159ById(u, ref);
+    if (!m) return;
+    var html = v185CampaignHTML(u, m);
+    if (!html) return;
+    modal(html, "xwide v182w");
+  }
+
   /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
      days178[] 记录每个战斗节点的双方兵力快照（d 日号 / st 阶段 / a 我军 / b 守军 / morA/morB / note）；
      战报弹窗按天逐行渲染双色兵力条与当日折损，形成「按天兵力消耗变化」视图。
@@ -23419,6 +23718,76 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V185：联合作战战役化 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v185CampaignT: "战役总报", v185TitleT: "联合作战战役", v185SubT: "{n} 路部队合攻「{c}」",
+        v185StatusActiveT: "围城中", v185StatusWinT: "已攻陷", v185StatusLoseT: "失利",
+        v185HintT: "多城合攻同一目标已整合为一场战役：此处为整体战报；各部队仍可单独打开自己的详细战报。",
+        v185UnitsT: "参战部队", v185UnitReportT: "单队战报",
+        v185UnitColT: "部队 / 主将", v185SrcColT: "来源", v185RoleColT: "定位",
+        v185ForceColT: "投入→现存", v185LossColT: "损失", v185StateColT: "状态",
+        v185LeadT: "主攻", v185ReinfT: "增援", v185SoloT: "独立",
+        v185UnitWinT: "胜", v185UnitLoseT: "败", v185UnitRetreatT: "退", v185UnitAbortT: "中止",
+        v185InvestT: "投入兵力", v185RemainT: "现存兵力", v185LossT: "累计损失",
+        v185FoeLossT: "对敌杀伤", v185CaptT: "俘获", v185DefLeftT: "守军现存",
+        v185WallT: "城防耐久", v185RatioT: "日耗比", v185FinalT: "最终决战",
+        v185FinalWinT: "胜", v185FinalLoseT: "负", v185FinalNoneT: "未决战",
+        v185TianjiT: "田忌赛马", v185TianjiOnT: "已启用", v185TianjiOffT: "未启用",
+        v185CoalT: "联军合并按日消耗", v185CoalSubT: "{n} 路部队合并统计 · 按各队兵力比例分摊",
+        v185NoDailyT: "尚无合并按日记录（进入僵持/攻坚后逐日生成）",
+        v185TimelineT: "战役合并时间线", v185TimelineSubT: "共 {n} 条 · 各部队日志按阶段合并", v185NoLogT: "暂无日志记录",
+        v185GauntletT: "决战车轮战记录", v185DateT: "日期", v185OurT: "我军(合计)", v185DefT: "守军",
+        v185DefLossT: "守军日耗", v185CaptColT: "俘获", v185BreachT: "城破"
+      },
+      en: {
+        v185CampaignT: "Campaign", v185TitleT: "Joint Campaign", v185SubT: "{n} forces assaulting {c} together",
+        v185StatusActiveT: "Besieging", v185StatusWinT: "Captured", v185StatusLoseT: "Defeated",
+        v185HintT: "A multi-city joint assault is merged into one campaign: this is the overall report; each force keeps its own detailed report.",
+        v185UnitsT: "Forces", v185UnitReportT: "Unit Report",
+        v185UnitColT: "Force / Leader", v185SrcColT: "Origin", v185RoleColT: "Role",
+        v185ForceColT: "Sent→Left", v185LossColT: "Loss", v185StateColT: "State",
+        v185LeadT: "Main", v185ReinfT: "Reinf", v185SoloT: "Solo",
+        v185UnitWinT: "Won", v185UnitLoseT: "Lost", v185UnitRetreatT: "Retreat", v185UnitAbortT: "Abort",
+        v185InvestT: "Troops Sent", v185RemainT: "Troops Left", v185LossT: "Total Loss",
+        v185FoeLossT: "Enemy Killed", v185CaptT: "Captured", v185DefLeftT: "Defenders Left",
+        v185WallT: "Wall", v185RatioT: "Daily Ratio", v185FinalT: "Final Battle",
+        v185FinalWinT: "Win", v185FinalLoseT: "Loss", v185FinalNoneT: "Not yet",
+        v185TianjiT: "Tianji Order", v185TianjiOnT: "Active", v185TianjiOffT: "Off",
+        v185CoalT: "Combined Daily Attrition", v185CoalSubT: "{n} forces combined · losses shared by troop ratio",
+        v185NoDailyT: "No combined daily log yet (generated daily in standoff/assault)",
+        v185TimelineT: "Merged Campaign Timeline", v185TimelineSubT: "{n} entries · unit logs merged by stage", v185NoLogT: "No logs yet",
+        v185GauntletT: "Final Gauntlet Log", v185DateT: "Date", v185OurT: "Ours (total)", v185DefT: "Defenders",
+        v185DefLossT: "Def Loss/Day", v185CaptColT: "Captured", v185BreachT: "Breach"
+      },
+      ja: {
+        v185CampaignT: "戦役総報", v185TitleT: "連合作戦戦役", v185SubT: "{n} 部隊が「{c}」を共同攻略",
+        v185StatusActiveT: "包囲中", v185StatusWinT: "陥落済", v185StatusLoseT: "敗退",
+        v185HintT: "複数城による共同攻略を一つの戦役に統合：ここは全体戦報、各部隊は個別の詳細戦報も開けます。",
+        v185UnitsT: "参戦部隊", v185UnitReportT: "部隊戦報",
+        v185UnitColT: "部隊 / 主将", v185SrcColT: "出処", v185RoleColT: "役割",
+        v185ForceColT: "投入→現存", v185LossColT: "損耗", v185StateColT: "状態",
+        v185LeadT: "主攻", v185ReinfT: "増援", v185SoloT: "単独",
+        v185UnitWinT: "勝", v185UnitLoseT: "敗", v185UnitRetreatT: "退却", v185UnitAbortT: "中止",
+        v185InvestT: "投入兵力", v185RemainT: "現存兵力", v185LossT: "累計損耗",
+        v185FoeLossT: "敵軍損害", v185CaptT: "捕獲", v185DefLeftT: "守軍現存",
+        v185WallT: "城防耐久", v185RatioT: "日耗比", v185FinalT: "最終決戦",
+        v185FinalWinT: "勝", v185FinalLoseT: "敗", v185FinalNoneT: "未決戦",
+        v185TianjiT: "田忌の馬", v185TianjiOnT: "発動中", v185TianjiOffT: "未発動",
+        v185CoalT: "連合合計の日次消耗", v185CoalSubT: "{n} 部隊を合算 · 兵力比で按分",
+        v185NoDailyT: "合算日次記録なし（僵持/攻撃段階で毎日生成）",
+        v185TimelineT: "戦役統合タイムライン", v185TimelineSubT: "計 {n} 条 · 各部隊ログを段階順に統合", v185NoLogT: "ログなし",
+        v185GauntletT: "決戦車輪戦記録", v185DateT: "日付", v185OurT: "我軍(合計)", v185DefT: "守軍",
+        v185DefLossT: "守軍日耗", v185CaptColT: "捕獲", v185BreachT: "陥落"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
@@ -23909,6 +24278,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       m.logs.unshift({ s: m.stage || 0, k: "join174", txt: _jtxt174 });
       warNews(u, "🛡 " + _jtxt174, "ok");
     }
+    try { v185Tag(u, m); } catch (eT185) {}
     warNews(u, "🚩 " + gt("v159StartedT", { t: march159Name(u, m), s: src, d: dst }), kind === "move" ? "" : "warn");
     save();
     try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e159p) {}
@@ -25918,6 +26288,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         (tianjiOn174 ? '<span class="m174tag on">🐴 ' + gt("v174TianjiOnT") + "</span>" : "") +
         '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
         (canTianji174 ? '<button class="sgbtn sm ghost" data-bat="march-tianji174" data-id="' + esc(m.id) + '" title="' + esc(gt("v174TianjiHintT")) + '">🐴 ' + gt("v174TianjiT") + "</button>" : "") +
+        (isLead174 && coal174.length > 1 ? '<button class="sgbtn sm ghost" data-bat="campaign-report185" data-id="' + esc(m.id) + '" title="' + esc(gt("v185HintT")) + '" style="border-color:rgba(201,164,92,.6);color:#e8c988">🏰 ' + gt("v185CampaignT") + "</button>" : "") +
         (v178CanRetreat(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-retreat178" data-id="' + esc(m.id) + '" title="' + esc(gt("v178RetreatHintT")) + '" style="border-color:rgba(224,99,90,.45);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
         (v179CanChallenge(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-duel179" data-id="' + esc(m.id) + '" title="' + esc(gt("v179ChallengeHintT")) + '" style="border-color:rgba(201,164,92,.5);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
@@ -26019,6 +26390,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div style="text-align:center;margin-top:11px">' +
       (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
       (v179CanChallenge(u, m) ? '<button class="sgbtn sm" data-bat="march-duel179" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
+      (v185Has(u, m) ? '<button class="sgbtn sm" data-bat="campaign-report185" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">🏰 ' + gt("v185CampaignT") + "</button>" : "") +
       '<button class="sgbtn sm" data-bat="v180-replay" style="margin-right:8px;border-color:rgba(155,180,220,.5);color:#bcd0f0">🎬 ' + gt("v180ReplayT") + "</button>" +
       '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "xwide v182w");
   }
@@ -29991,6 +30363,12 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
+      /* ---------- V185：联合作战战役总报（各部队仍可点开自己的单队战报） ---------- */
+      case "campaign-report185": {
+        var uC185 = me(); if (!uC185) return;
+        v185Open(uC185, t.getAttribute("data-id"));
+        return;
+      }
       /* ---------- V181：袭击敌方行军并收编 ---------- */
       case "v181-strike": {
         var uV181 = me(); if (!uV181) return;
