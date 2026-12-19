@@ -14042,7 +14042,8 @@ var BOTS = [
     uhWu: 5, uhShi: 10, uhDui: 50, uhTun: 100, uhQu: 500, uhBu: 1000, uhYing: 5000, uhJun: 10000,
     uhScaleMid: 1000, uhScaleBig: 10000, uhMinS: 5, uhMinM: 10, uhMinB: 50,
     uhTitles: "伍长,什长,队率,屯长,军候,军司马,校尉,将军",
-    team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1", atkMult: 3 };   /* V151：武将编队自动配比（3/5/7 将，份额冒号分隔）；V154：进犯兵力倍率 */
+    team3: "4:3:3", team5: "4:1.5:1.5:1.5:1.5", team7: "4:1:1:1:1:1:1", atkMult: 3,
+    autoRepOn: 1, autoRepBatch: 10000, autoRepOnXw: 1 };   /* V176：预备役自动补编（1开/0关）；默认多征后备量；校尉在任才自动征兵(1) */
   function milNum(v, d, lo, hi) { var x = Number(v); if (v == null || v === "" || !isFinite(x)) x = d; return Math.max(lo, Math.min(hi, x)); }
   /* V151：武将编队自动配比字符串校验——形如 "4:1.5:1.5:1.5:1.5"，2~7 段非负份额、和为正，否则回落默认 */
   function normRatio151(v, d) {
@@ -14114,7 +14115,11 @@ var BOTS = [
       /* V151：武将编队自动配比（按人数分档，字符串份额） */
       team3: normRatio151(o.team3, d.team3), team5: normRatio151(o.team5, d.team5), team7: normRatio151(o.team7, d.team7),
       /* V154：进犯兵力倍率（目标城守军的倍数，1~8，默认 3） */
-      atkMult: milNum(o.atkMult, d.atkMult, 1, 8)
+      atkMult: milNum(o.atkMult, d.atkMult, 1, 8),
+      /* V176：预备役自动补编 */
+      autoRepOn: Math.round(milNum(o.autoRepOn, d.autoRepOn, 0, 1)),
+      autoRepBatch: Math.round(milNum(o.autoRepBatch, d.autoRepBatch, 0, 1000000)),
+      autoRepOnXw: Math.round(milNum(o.autoRepOnXw, d.autoRepOnXw, 0, 1))
     };
   }
   var MIL = milNorm(null);
@@ -14216,6 +14221,90 @@ var BOTS = [
     var per = milRecUnit(u), best = room;
     Object.keys(per).forEach(function (k) { if (per[k] > 0) best = Math.min(best, Math.floor((u.res[k] || 0) / per[k])); });
     return Math.max(0, best);
+  }
+  /* ================= V176：预备役自动补编 + 校尉自动征兵 =================
+     口径：编队武将减员后，先按默认配兵比例(armySlotPos151)从本城预备役 c.pool 免费补编；
+     pool 不足且「校尉在任」(u.bat.off.xw)时，自动征兵补足——复用征兵三重钳制(募兵上限 room / 民籍人口 / 资源)，
+     绝不超募兵上限；资源允许时再把 pool 补足到默认后备线(autoRepBatch=10000)。
+     始终不碰出征在外的编队(t.m159)。 */
+  var V176_TAG = "V176_AUTO_REPLENISH";
+  function v176XwOn(u) {
+    if (!u) return false;
+    if (!MIL.autoRepOnXw) return true;   /* 配置为不绑定职位则始终允许自动征兵 */
+    return !!(u.bat && u.bat.off && u.bat.off.xw);
+  }
+  function recruitSoldiersAt176(u, c, n) {
+    if (!u || !c) return { err: "no city" };
+    n = Math.floor(+n || 0);
+    if (!n || n <= 0) return { err: "bad" };
+    var info = cityRecLimitInfo(u, c);
+    var room = info.lim - info.tot;
+    if (room <= 0) return { full: 1 };
+    var take = Math.min(n, room, info.pop);
+    if (take <= 0) return { noCiv: 1 };
+    var cost = milRecCost(u, take);
+    var lack = Object.keys(cost).filter(function (k) { return (u.res[k] || 0) < cost[k]; });
+    if (lack.length) return { lack: lack };
+    Object.keys(cost).forEach(function (k) { u.res[k] -= cost[k]; });
+    c.pool = (c.pool || 0) + take;
+    c.popAdd = (c.popAdd || 0) - take;
+    try { poolToField148(u, c); } catch (eV176f) {}
+    return { ok: 1, n: take, cost: cost };
+  }
+  /* 单城自动补编：返回 {filled, recruited, extra}。filled=补入武将的现役兵(extra 后备不计入)。 */
+  function autoReplenishCity176(u, c) {
+    var out = { filled: 0, recruited: 0, extra: 0 }, allowRec = v176XwOn(u);
+    if (!c) return out;
+    (c.teams || []).forEach(function (t) {
+      if (!t || !t.slots || t.m159) return;   /* 出征编队不在城内，跳过 */
+      var ids = TEAM_POS.map(function (p) { return t.slots[p.k]; }).filter(Boolean);
+      var n = ids.length; if (!n) return;
+      ids.forEach(function (cid, ri) {
+        var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+        if (!cd) return;
+        var tgt = armySlotPos151(n, ri);                       /* 默认配兵比例目标 */
+        var cap = troopCapEff(cd, gById(cd.gid) || {});        /* 个体硬顶(爵位/unitCap) */
+        var elN = Math.max(0, (unitAttachElite(u, cd, c) || {}).n || 0);
+        var lim = Math.max(0, Math.min(tgt, cap) - elN);
+        var sold = Math.max(0, cd.sold || 0);
+        var need = lim - sold;
+        if (need <= 0) return;
+        var fromPool = Math.min(need, Math.max(0, c.pool || 0));   /* ① 先吃预备役 */
+        if (fromPool > 0) { c.pool -= fromPool; cd.sold = sold + fromPool; out.filled += fromPool; need -= fromPool; }
+        if (need > 0 && allowRec) {                                 /* ② 校尉在任→自动征兵补足 */
+          var rr = recruitSoldiersAt176(u, c, need);
+          if (rr && rr.ok) {
+            var got = Math.min(need, rr.n || 0);
+            if (got > 0) { c.pool -= got; cd.sold = (cd.sold || 0) + got; out.filled += got; out.recruited += got; }
+          }
+        }
+      });
+    });
+    if (allowRec && MIL.autoRepBatch > 0) {                       /* ③ 资源允许→补足后备线 */
+      var poolNow = Math.max(0, c.pool || 0);
+      if (poolNow < MIL.autoRepBatch) {
+        var rr2 = recruitSoldiersAt176(u, c, MIL.autoRepBatch - poolNow);
+        if (rr2 && rr2.ok) out.extra += (rr2.n || 0);
+      }
+    }
+    return out;
+  }
+  function autoReplenish176(u, opt) {
+    opt = opt || {};
+    var res = { on: 1, filled: 0, recruited: 0, extra: 0, cities: 0, detail: [] };
+    if (!u || !MIL.autoRepOn) { res.on = 0; return res; }
+    var owned = (u.bat && u.bat.owned) || [];
+    var only = opt.cn ? [opt.cn] : owned;
+    only.forEach(function (cn) {
+      var c = (u.bat.cur === cn) ? u.bat.city : u.bat.cities[cn];
+      if (!c) return;
+      var r = autoReplenishCity176(u, c);
+      if (r.filled || r.recruited || r.extra) {
+        res.filled += r.filled; res.recruited += r.recruited; res.extra += r.extra; res.cities++;
+        res.detail.push({ cn: cn, filled: r.filled, recruited: r.recruited, extra: r.extra });
+      }
+    });
+    return res;
   }
   function econGet() { return ECON; }
   function econDef() { return econNorm(null); }
@@ -14348,6 +14437,8 @@ var BOTS = [
       try { nobPayroll(u); } catch (eN109) {}
       /* V79：敌城自主发展 + 归降府邸俸禄 */
       try { warMonthly(u, gm); } catch (eW79) {}
+      /* V176：预备役自动补编（全城兜底；战后已补过则此处幂等空转） */
+      try { autoReplenish176(u); } catch (eAutoRepM176) {}
       /* V159：编队远征月度推进（行军 → 僵持 → 攻坚 → 决战） */
       try { march159Monthly(u, gm); } catch (eM159) {}
       /* V169：商栈跨城运输（1 个月送达：物资入库，押运预备役返回或留驻） */
@@ -14789,8 +14880,19 @@ var BOTS = [
       V175_TAG: function () { return V175_TAG; },
       cityOwnStats175: function (uu, cn) { var u2 = uu || me(); return cityOwnStats175(u2, cityObjOf(u2, cn)); },
       cityListHTML175: function (uu) { return cityListHTML(uu || me()); },
-      warListRowOwn175: function (uu, cn) { return warListRowOwn(uu || me(), cn); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED */
+      warListRowOwn175: function (uu, cn) { return warListRowOwn(uu || me(), cn); },
+      V176_TAG: function () { return V176_TAG; },
+      autoReplenish176: function (uu, opt) { return autoReplenish176(uu || me(), opt); },
+      autoReplenishCity176: function (uu, cn) {
+        var _u = uu || me(), _c = !cn ? ensureCity(_u) : ((_u.bat && _u.bat.cur === cn) ? _u.bat.city : _u.bat.cities[cn]);
+        return autoReplenishCity176(_u, _c);
+      },
+      recruitSoldiersAt176: function (uu, cn, n) {
+        var _u = uu || me(), _c = !cn ? ensureCity(_u) : ((_u.bat && _u.bat.cur === cn) ? _u.bat.city : _u.bat.cities[cn]);
+        return recruitSoldiersAt176(_u, _c, n);
+      },
+      v176XwOn: function (uu) { return v176XwOn(uu || me()); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -16440,6 +16542,12 @@ var BOTS = [
         out.woundRate = Math.round(_rw110 * 100);
       }
     }
+    /* V176：战后自动补编——编队武将减员后按默认配比从预备役补入，校尉在任可自动征兵补足 */
+    try {
+      var _rep176 = autoReplenish176(u, { cn: u.bat.cur });
+      out.autoRep = _rep176;
+      if (_rep176.filled > 0) out.autoRepFilled = _rep176.filled;
+    } catch (eAutoRep176) {}
     if (kind === "stage") {
       out.exp = res.win ? baseExp : Math.round(baseExp * 0.3);
       out.pts = res.win ? 10 + stage * 10 : stage * 2;
@@ -21744,6 +21852,31 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       zh: { v175TeamsT: "部队 {a}/{b}" },
       en: { v175TeamsT: "Units {a}/{b}" },
       ja: { v175TeamsT: "部隊 {a}/{b}" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
+  /* ================= V176：预备役自动补编 + 校尉自动征兵 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v176AutoRepT: "自动补编",
+        v176XwHintT: "校尉在任时，预备役不足自动征兵补足（受募兵上限与资源约束），并常备 1 万后备兵。",
+        v176RepLogT: "🔄 自动补编：{c} 城补入 {n} 兵（征兵 {r}／后备 {e}）"
+      },
+      en: {
+        v176AutoRepT: "Auto Replenish",
+        v176XwHintT: "With a Colonel appointed, shortages are auto-recruited within levy caps and resources, keeping 10k reserves.",
+        v176RepLogT: "🔄 Auto-replenish: {c} +{n} troops (recruited {r} / reserve {e})"
+      },
+      ja: {
+        v176AutoRepT: "自動補充",
+        v176XwHintT: "校尉在任時、予備役が不足すると徴兵して補い（募兵上限と資源の範囲内）、1万の予備を常備する。",
+        v176RepLogT: "🔄 自動補充：{c} に {n} 兵を補給（徴兵 {r}／予備 {e}）"
+      }
     };
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
