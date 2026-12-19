@@ -14916,8 +14916,18 @@ var BOTS = [
       v179SyncMorale: v179SyncMorale,
       v179CanChallenge: function (uu, id) { var u179 = uu || me(), mm = march159ById(u179, id); return v179CanChallenge(u179, mm); },
       v179Challenge: function (uu, id, silent) { return v179Challenge(uu || me(), id, silent); },
-      v179DuelHTML: function (uu, id) { var u179 = uu || me(), mm = march159ById(u179, id); return v179DuelHTML(u179, mm); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED */
+      v179DuelHTML: function (uu, id) { var u179 = uu || me(), mm = march159ById(u179, id); return v179DuelHTML(u179, mm); },
+      V180_TAG: function () { return V180_TAG; },
+      v180Cine: function (kind, data) { return v180Cine(kind, data, null); },
+      v180BodyHTML: function (kind, data) { return v180BodyHTML(kind, data, me()); },
+      v180SceneSVG: v180SceneSVG,
+      v180Queue: function (uu) { return v180Queue(uu || me()); },
+      v180Push: function (uu, kind, data) { return v180Push(uu || me(), kind, data); },
+      v180ReplayLast: function (uu) { return v180ReplayLast(uu || me()); },
+      v180Play: v180Play,
+      V180_KINDS: function () { return V180_KINDS.slice(); },
+      V180_MUSIC: function () { return Object.keys(V180_MUSIC); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18757,6 +18767,7 @@ var BOTS = [
         src: m.src, dst: m.dst, weather: "", moments: [] });
     } catch (eBLog178) {}
     m.logs.unshift({ s: 4, k: "breach178", txt: gt("v178BreachT", { c: m.dst }) });
+    try { v180OnCapture(u, { city: m.dst, lord: ec.lord, kill: 0, capt: m.capt || 0, loot: cap }); } catch (eBcap180) {}
     warNews(u, "🏆 " + gt("v178BreachT", { c: m.dst }), "ok");
     toast("🏆 " + gt("v178BreachT", { c: m.dst }), "ok", 9000);
     return true;
@@ -18804,6 +18815,7 @@ var BOTS = [
         a: before, b: 0, result: "retreat178", src: m.src, dst: m.dst, weather: "", moments: [] });
     } catch (eRLog178) {}
     warNews(u, "🏳 " + gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }), "warn");
+    try { v180OnRetreat(u, { city: m.dst, to: m.src, cut: cut, left: left, stage: st0 }); } catch (eRet180) {}
     toast("🏳 " + gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }), "warn", 8000);
     try { save(); } catch (eRSave178) {}
     return { ok: 1, cut: cut, left: left, src: m.src };
@@ -18904,6 +18916,7 @@ var BOTS = [
     try { warLogPush162(u, { kind: "duel", title: gt("v179DuelT") + "·" + m.dst, detail: log,
       win: duel.win === "A", result: "duel179", src: m.src, dst: m.dst, a: 0, b: 0, weather: "", moments: [] }); } catch (eL179) {}
     warNews(u, "⚔ " + log, duel.win === "A" ? "ok" : "warn");
+    try { v180OnDuel(u, { a: duel.a.name, b: duel.b.name, wa: duel.a.wu, wb: duel.b.wu, sa: duel.sa, sb: duel.sb, winner: duel.winner, gain: duel.gain, loss: duel.loss }); } catch (eDuel180) {}
     if (!silent) { try { save(); } catch (eS179) {} }
     return { ok: 1, duel: duel };
   }
@@ -18926,6 +18939,226 @@ var BOTS = [
       '.v179side.win{color:#10131a;background:linear-gradient(180deg,#e8c988,#b98d3e);border-color:#e8c988;font-weight:700}.v179vs{font-size:11px;color:#e2635a;font-weight:700}' +
       '.v179sub{display:flex;gap:12px;justify-content:center;font-size:10px;color:#8b93a3;margin:3px 0}.v179res{text-align:center;font-size:11px;color:#e8dfc8;margin-top:4px}</style></div>';
   }
+  /* ================= V180：五类过场画面 + 庆祝音乐 =================
+     攻城庆祝 / 撤退 / 单挑 / 支援到达 / 运输，统一走 v180Cine(kind, data)。
+     复用游戏内 base64 素材 + CSS/SVG 风格化重绘（不内嵌任何版权截图）。
+     音乐用 SG_SFX 的 WebAudio 合成：victory/retreat/duel/support/transport 五段。
+     自动结算（破城/到达）只入「待播」队列不强制弹窗，避免阻塞月度推进；
+     玩家主动操作（单挑/退兵/运输/支援）即时播放；战报/编队卡可随时回看。 */
+  var V180_TAG = "V180_CINEMATICS";
+  var V180_KINDS = ["capture", "retreat", "duel", "support", "transport"];
+  /* 五段 WebAudio 音乐——复用 SG_SFX.tone/seq/noise，无外链资源 */
+  var V180_MUSIC = {
+    capture: function () {
+      try {
+        SG_SFX.seq([392, 523, 659, 784, 1047], { type: "triangle", dur: .34, vol: .075, gap: .13 });
+        SG_SFX.tone({ f0: 196, f1: 196, type: "sine", dur: 1.3, vol: .09 });
+        var self = this;
+        setTimeout(function () { SG_SFX.seq([523, 659, 784, 1047, 1319], { type: "triangle", dur: .4, vol: .07, gap: .14 }); }, 620);
+        setTimeout(function () { SG_SFX.noise({ f0: 1800, f1: 300, dur: .7, vol: .06, q: .7 }); }, 1180);
+      } catch (e) {}
+    },
+    retreat: function () {
+      try {
+        SG_SFX.seq([392, 349, 294, 262, 196], { type: "sine", dur: .42, vol: .07, gap: .17 });
+        SG_SFX.noise({ f0: 600, f1: 160, dur: 1.0, vol: .045, q: .8, type: "lowpass" });
+      } catch (e) {}
+    },
+    duel: function () {
+      try {
+        SG_SFX.march();
+        var self = this;
+        setTimeout(function () { SG_SFX.crit(); }, 380);
+        setTimeout(function () { SG_SFX.tone({ f0: 880, f1: 1760, type: "square", dur: .18, vol: .05 }); SG_SFX.noise({ f0: 4200, f1: 900, dur: .3, vol: .06, q: 2 }); }, 620);
+      } catch (e) {}
+    },
+    support: function () {
+      try {
+        SG_SFX.hoof();
+        SG_SFX.seq([523, 659, 784, 659, 784, 1047], { type: "triangle", dur: .26, vol: .065, gap: .11 });
+        var self = this;
+        setTimeout(function () { SG_SFX.tone({ f0: 262, f1: 262, type: "sine", dur: .9, vol: .07 }); }, 240);
+      } catch (e) {}
+    },
+    transport: function () {
+      try {
+        var self = this;
+        [0, .28, .56].forEach(function (d) { setTimeout(function () { SG_SFX.hoof(); }, d * 1000); });
+        SG_SFX.seq([392, 523, 659, 523], { type: "triangle", dur: .22, vol: .05, gap: .1 });
+      } catch (e) {}
+    }
+  };
+  function v180Play(kind) { try { (V180_MUSIC[kind] || V180_MUSIC.capture)(); } catch (e) {} }
+  /* 每个 m159 的待播过场队列：u.bat.cine180[] = [{kind,data,t}] */
+  function v180Queue(u) {
+    u = u || me(); if (!u || !u.bat) return [];
+    /* V180坑：不调用 ensureBat——其内部 V83 initCardCaps 会钳制卡牌 sold，
+       在 sup165Join 等钩子中触发会污染调用方状态（diag_v165 T3 曾因此失败）。
+       调用点 u 均来自 me()，已初始化，此处仅保护性判空。 */
+    if (!u.bat.cine180) u.bat.cine180 = [];
+    return u.bat.cine180;
+  }
+  function v180Push(u, kind, data) {
+    try {
+      var q = v180Queue(u);
+      q.push({ kind: kind, data: data || {}, t: Date.now() });
+      while (q.length > 24) q.shift();
+      if (u.bat.warHistFilter === undefined) u.bat.warHistFilter = "all";
+    } catch (e) {}
+  }
+  /* 单幅画面内容（不含外框），kind 决定图标/标题/背景/正文 */
+  function v180BodyHTML(kind, d, u) {
+    d = d || {};
+    var ic = { capture: "🏆", retreat: "🏳", duel: "⚔", support: "🚩", transport: "🚚" }[kind] || "🎬";
+    var title = {
+      capture: gt("v180CaptureT", { c: esc(d.city || "") }),
+      retreat: gt("v180RetreatT", { c: esc(d.city || "") }),
+      duel: gt("v180DuelT", { a: esc(d.a || ""), b: esc(d.b || "") }),
+      support: gt("v180SupportT", { c: esc(d.city || "") }),
+      transport: gt("v180TransportT", { s: esc(d.src || ""), d: esc(d.dst || "") })
+    }[kind] || gt("v180CineT");
+    var sub = {
+      capture: gt("v180CaptureSubT"), retreat: gt("v180RetreatSubT"),
+      duel: gt("v180DuelSubT"), support: gt("v180SupportSubT"), transport: gt("v180TransportSubT")
+    }[kind] || "";
+    var bg = {
+      capture: SG_IMG_BATTLEFIELD, retreat: SG_IMG_NIGHT_WALL,
+      duel: SG_IMG_FIRE, support: SG_IMG_MARCH2, transport: SG_IMG_CITY_FIELD
+    }[kind] || SG_IMG_BATTLEFIELD;
+    /* 数据格 */
+    var cells = "";
+    if (kind === "capture") {
+      cells = cell180(gt("v180KillT"), fmt(d.kill || 0)) + cell180(gt("v180CaptT"), fmt(d.capt || 0)) +
+        cell180(gt("v180LootT"), fmt(d.loot || 0)) + cell180(gt("v180LordT"), esc(d.lord || "—"));
+    } else if (kind === "retreat") {
+      cells = cell180(gt("v180CutT"), fmt(d.cut || 0)) + cell180(gt("v180LeftT"), fmt(d.left || 0)) +
+        cell180(gt("v180ToT"), esc(d.to || "")) + cell180(gt("v180StageT"), esc(d.stage || "—"));
+    } else if (kind === "duel") {
+      cells = cell180(gt("v180WuT"), (d.wa || 0) + " / " + (d.wb || 0)) +
+        cell180(gt("v180RollT"), (d.sa || 0) + " / " + (d.sb || 0)) +
+        cell180(gt("v180WonT"), esc(d.winner || "")) + cell180(gt("v180MorT"), "+" + (d.gain || 0) + " / -" + (d.loss || 0));
+    } else if (kind === "support") {
+      cells = cell180(gt("v180ForceT"), fmt(d.troops || 0)) + cell180(gt("v180FromT"), esc(d.src || "")) +
+        cell180(gt("v180ToT"), esc(d.dst || "")) + cell180(gt("v180TeamT"), esc(d.team || "—"));
+    } else if (kind === "transport") {
+      cells = cell180(gt("v180GoodsT"), fmt(d.total || 0)) + cell180(gt("v180EscortT"), fmt(d.escort || 0)) +
+        cell180(gt("v180FromT"), esc(d.src || "")) + cell180(gt("v180ToT"), esc(d.dst || ""));
+    }
+    /* 每类专属 SVG 场景 */
+    var scene = v180SceneSVG(kind, d);
+    return '<div class="v180stage ' + esc(kind) + '" style="--v180bg:url(' + bg + ')">' +
+      '<div class="v180rays"></div><div class="v180scene">' + scene + "</div>" +
+      '<div class="v180ic">' + ic + "</div>" +
+      '<div class="v180ttl">' + title + "</div>" +
+      '<div class="v180sub">' + sub + "</div>" +
+      '<div class="v180grid">' + cells + "</div></div>";
+  }
+  function cell180(k, v) {
+    return '<div class="v180cell"><small>' + esc(k) + "</small><b>" + v + "</b></div>";
+  }
+  /* 风格化 SVG 场景（乡村/军队/城池剪影，纯矢量重绘，无版权素材） */
+  function v180SceneSVG(kind, d) {
+    var flag = function (x, y, color) {
+      return '<g transform="translate(' + x + ',' + y + ')"><rect x="0" y="0" width="2.5" height="52" fill="#5a4426"/>' +
+        '<path d="M2.5 2 L30 8 L2.5 18 Z" fill="' + (color || "#c9a45c") + '"/></g>';
+    };
+    var soldier = function (x, y, s) {
+      s = s || 1;
+      return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')">' +
+        '<circle cx="0" cy="0" r="5" fill="#c9b48a"/><path d="M-4 -3 L0 -9 L4 -3 Z" fill="#8a6d3a"/>' +
+        '<path d="M-6 6 L6 6 L8 30 L-8 30 Z" fill="#7a5a32"/><rect x="-9" y="8" width="3" height="24" fill="#3a2c18"/>' +
+        "</g>";
+    };
+    var wall = function (x, y, w) {
+      var crenel = "";
+      for (var i = 0; i < w; i += 14) crenel += '<rect x="' + x + i + '" y="' + (y - 6) + '" width="8" height="7" fill="#6b6152"/>';
+      return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="46" fill="#5a5245"/>' + crenel +
+        '<rect x="' + (x + w / 2 - 9) + '" y="' + (y + 14) + '" width="18" height="32" fill="#2a241c"/>';
+    };
+    if (kind === "capture") {
+      return '<svg viewBox="0 0 320 90" preserveAspectRatio="xMidYMax meet">' + wall(120, 34, 80) +
+        flag(112, 30, "#e8c988") + flag(208, 30, "#e8c988") + soldier(70, 62, 1.1) + soldier(250, 62, 1.1) + "</svg>";
+    }
+    if (kind === "retreat") {
+      return '<svg viewBox="0 0 320 90" preserveAspectRatio="xMidYMax meet">' +
+        '<g transform="rotate(-8 160 45)">' + flag(60, 26, "#8a8f9a") + soldier(105, 62, 1) + soldier(150, 64, .9) + soldier(195, 62, 1) + "</g>" +
+        '<path d="M20 84 Q160 70 300 84" stroke="#6b6152" stroke-width="2" fill="none" opacity=".6"/></svg>';
+    }
+    if (kind === "duel") {
+      return '<svg viewBox="0 0 320 90" preserveAspectRatio="xMidYMax meet">' +
+        '<g transform="translate(60,10)">' + soldier(0, 30, 1.4) + "</g>" +
+        '<text x="160" y="52" text-anchor="middle" font-size="30" fill="#e2635a" font-weight="900">⚔</text>' +
+        '<g transform="translate(260,10)">' + soldier(0, 30, 1.4) + "</g></svg>";
+    }
+    if (kind === "support") {
+      return '<svg viewBox="0 0 320 90" preserveAspectRatio="xMidYMax meet">' +
+        flag(40, 24, "#7fd08a") + soldier(80, 62, 1) + soldier(118, 64, .9) +
+        '<text x="170" y="50" text-anchor="middle" font-size="22" fill="#e8c988">➜</text>' +
+        flag(210, 24, "#e8c988") + soldier(250, 62, 1) + soldier(288, 64, .9) + "</svg>";
+    }
+    if (kind === "transport") {
+      var wagon = function (x) {
+        return '<g transform="translate(' + x + ',56)"><rect x="-16" y="-10" width="32" height="18" fill="#6b4f2a"/>' +
+          '<circle cx="-10" cy="10" r="6" fill="#3a2c18"/><circle cx="10" cy="10" r="6" fill="#3a2c18"/>' +
+          '<path d="M-16 -10 L0 -20 L16 -10 Z" fill="#8a6d3a"/></g>';
+      };
+      return '<svg viewBox="0 0 320 90" preserveAspectRatio="xMidYMax meet">' +
+        '<path d="M10 78 Q160 66 310 78" stroke="#6b6152" stroke-width="2" fill="none" opacity=".6"/>' +
+        wagon(90) + wagon(180) + flag(255, 30, "#e8c988") + "</svg>";
+    }
+    return "";
+  }
+  function v180CSS() {
+    return '<style>' +
+      '.sg-modal.v180wm{width:min(94vw,720px)!important;max-width:720px;padding:0;background:#07090d;border:1px solid rgba(201,164,92,.42);overflow:hidden}' +
+      '.sg-modal.v180wm .sg-x{color:#e8c988;z-index:12}' +
+      '.v180stage{position:relative;min-height:min(80vh,560px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:20px 18px 22px;overflow:hidden;' +
+      'background-image:radial-gradient(ellipse at 50% 32%,rgba(201,164,92,.16),transparent 60%),linear-gradient(180deg,rgba(6,8,12,.8),rgba(6,8,12,.95)),var(--v180bg);background-size:cover;background-position:center}' +
+      '.v180stage.capture{background-image:radial-gradient(ellipse at 50% 34%,rgba(232,201,136,.3),transparent 62%),linear-gradient(180deg,rgba(30,20,6,.78),rgba(6,8,12,.95)),var(--v180bg)}' +
+      '.v180stage.retreat{background-image:radial-gradient(ellipse at 50% 34%,rgba(90,96,110,.24),transparent 62%),linear-gradient(180deg,rgba(8,10,16,.86),rgba(4,5,9,.97)),var(--v180bg)}' +
+      '.v180rays{position:absolute;left:50%;top:30%;width:150%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;opacity:.4;' +
+      'background:conic-gradient(from 0deg,rgba(232,201,136,.16) 0deg,transparent 10deg,rgba(232,201,136,.1) 22deg,transparent 34deg,rgba(232,201,136,.14) 46deg,transparent 60deg,rgba(232,201,136,.08) 74deg,transparent 90deg,rgba(232,201,136,.14) 120deg,transparent 150deg,rgba(232,201,136,.1) 180deg,transparent 210deg,rgba(232,201,136,.12) 240deg,transparent 270deg,rgba(232,201,136,.08) 300deg,transparent 330deg,rgba(232,201,136,.14) 350deg);' +
+      'mask-image:radial-gradient(circle at center,#000 10%,transparent 60%);-webkit-mask-image:radial-gradient(circle at center,#000 10%,transparent 60%);animation:sgRays 24s linear infinite}' +
+      '.v180scene{position:relative;z-index:2;width:min(90%,360px);opacity:.92;margin-top:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.7))}' +
+      '.v180ic{position:relative;z-index:3;font-size:40px;line-height:1;filter:drop-shadow(0 0 20px rgba(232,201,136,.7));animation:sgIcon 2.2s ease-in-out infinite}' +
+      '.v180ttl{position:relative;z-index:3;margin-top:4px;font-size:clamp(24px,5.6vw,38px);font-weight:900;letter-spacing:.14em;text-align:center;' +
+      'background:linear-gradient(180deg,#fff6d8,#e8c988 44%,#b98d3e 80%);-webkit-background-clip:text;background-clip:text;color:transparent;' +
+      'filter:drop-shadow(0 3px 0 rgba(90,60,20,.5)) drop-shadow(0 6px 18px rgba(232,201,136,.4));animation:sgTitle .8s cubic-bezier(.2,1.5,.4,1) both}' +
+      '.v180stage.retreat .v180ttl{background:linear-gradient(180deg,#eef1f6,#b9c2d0 44%,#7d8796 80%);-webkit-background-clip:text;background-clip:text}' +
+      '.v180sub{position:relative;z-index:3;font-size:11.5px;letter-spacing:.14em;color:#c8bfa8;text-align:center;margin-top:2px;animation:sgFade .7s .2s both}' +
+      '.v180grid{position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(96%,520px);margin-top:16px;animation:sgFade .7s .3s both}' +
+      '.v180cell{border:1px solid rgba(201,164,92,.3);border-radius:10px;background:rgba(0,0,0,.46);padding:8px 5px;text-align:center}' +
+      '.v180cell small{display:block;font-size:9.5px;color:#9aa3b2;letter-spacing:.08em}' +
+      '.v180cell b{display:block;font-size:15px;color:#e8c988;margin-top:3px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '@media(max-width:520px){.v180grid{grid-template-columns:repeat(2,1fr)}.v180stage{min-height:auto;padding:18px 12px}}' +
+      "</style>";
+  }
+  /* 播放过场：kind/data + 音乐 + 底部继续按钮；onDone 回调 */
+  function v180Cine(kind, data, onDone) {
+    if (V180_KINDS.indexOf(kind) < 0) kind = "capture";
+    try { if (SG_SFX && SG_SFX.on === false) {} else v180Play(kind); } catch (e) {}
+    var btns = '<div style="display:flex;gap:8px;justify-content:center;padding:12px 14px 16px;background:rgba(0,0,0,.5);border-top:1px solid rgba(201,164,92,.25)">' +
+      '<button class="sgbtn primary" data-bat="v180-done">' + esc(gt("v180ContinueT")) + "</button></div>";
+    modal(v180CSS() + v180BodyHTML(kind, data, me()) + btns, "v180wm");
+    BATUI._v180Done = (typeof onDone === "function") ? onDone : null;
+    BATUI._v180Last = { kind: kind, data: data || {} };
+  }
+  /* 回看最近一条待播过场 */
+  function v180ReplayLast(u) {
+    u = u || me(); if (!u) return false;
+    var q = v180Queue(u);
+    if (!q.length) { toast(gt("v180NoCineT"), "warn"); return false; }
+    var last = q[q.length - 1];
+    v180Cine(last.kind, last.data, null);
+    return true;
+  }
+  /* 各触发点钩子：自动结算入队、主动操作即时播放 */
+  function v180OnCapture(u, d) { try { v180Push(u, "capture", d); } catch (e) {} }
+  function v180OnRetreat(u, d) { try { v180Push(u, "retreat", d); v180Cine("retreat", d, null); } catch (e) {} }
+  function v180OnDuel(u, d) { try { v180Push(u, "duel", d); } catch (e) {} }
+  function v180OnSupport(u, d) { try { v180Push(u, "support", d); v180Cine("support", d, null); } catch (e) {} }
+  function v180OnTransport(u, d) { try { v180Push(u, "transport", d); v180Cine("transport", d, null); } catch (e) {} }
+
   function coalChipHTML(u) {
     var st = u && u.coal;
     if (!st || st.done) return "";
@@ -22251,6 +22484,52 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V180：过场画面 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v180CineT: "战报", v180CaptureT: "攻克「{c}」", v180CaptureSubT: "城头易帜，我军入城",
+        v180RetreatT: "撤出「{c}」", v180RetreatSubT: "收拢残兵，退回本营",
+        v180DuelT: "{a} ⚔ {b}", v180DuelSubT: "两将阵前单挑，胜负立分",
+        v180SupportT: "援军抵达「{c}」", v180SupportSubT: "旗帜相望，会师共进",
+        v180TransportT: "运输：{s} → {d}", v180TransportSubT: "粮车启程，一路护送",
+        v180KillT: "斩敌", v180CaptT: "俘获", v180LootT: "缴获", v180LordT: "守将",
+        v180CutT: "折损", v180LeftT: "余兵", v180ToT: "退回", v180StageT: "阶段",
+        v180WuT: "武力", v180RollT: "判定", v180WonT: "胜者", v180MorT: "士气增减",
+        v180ForceT: "援军兵力", v180FromT: "出发", v180GoodsT: "物资", v180EscortT: "押运",
+        v180TeamT: "编队", v180ContinueT: "继续", v180ReplayT: "回看", v180NoCineT: "暂无可回看的战报画面"
+      },
+      en: {
+        v180CineT: "Report", v180CaptureT: "Captured {c}", v180CaptureSubT: "The banner falls; our troops enter",
+        v180RetreatT: "Retreat from {c}", v180RetreatSubT: "Rally the remnants, fall back",
+        v180DuelT: "{a} ⚔ {b}", v180DuelSubT: "Two generals clash, decided at once",
+        v180SupportT: "Reinforcements at {c}", v180SupportSubT: "Banners in sight, forces joined",
+        v180TransportT: "Convoy: {s} → {d}", v180TransportSubT: "Supply wagons depart, escorted",
+        v180KillT: "Slain", v180CaptT: "Captured", v180LootT: "Spoils", v180LordT: "Defender",
+        v180CutT: "Losses", v180LeftT: "Remaining", v180ToT: "Fallback", v180StageT: "Stage",
+        v180WuT: "Martial", v180RollT: "Roll", v180WonT: "Winner", v180MorT: "Morale",
+        v180ForceT: "Reinforce", v180FromT: "From", v180GoodsT: "Goods", v180EscortT: "Escort",
+        v180TeamT: "Team", v180ContinueT: "Continue", v180ReplayT: "Replay", v180NoCineT: "No report to replay"
+      },
+      ja: {
+        v180CineT: "戦報", v180CaptureT: "「{c}」攻略", v180CaptureSubT: "城壁に旗が翻り、我军入城",
+        v180RetreatT: "「{c}」撤退", v180RetreatSubT: "残兵をまとめ、本営へ引く",
+        v180DuelT: "{a} ⚔ {b}", v180DuelSubT: "両将一騎討ち、勝負は一瞬",
+        v180SupportT: "「{c}」に援軍到着", v180SupportSubT: "旗を見て、軍が合流",
+        v180TransportT: "輸送：{s} → {d}", v180TransportSubT: "粮車が出発、護送される",
+        v180KillT: "斬敵", v180CaptT: "捕虜", v180LootT: "戦利", v180LordT: "守将",
+        v180CutT: "損耗", v180LeftT: "残兵", v180ToT: "退回", v180StageT: "段階",
+        v180WuT: "武力", v180RollT: "判定", v180WonT: "勝者", v180MorT: "士気増減",
+        v180ForceT: "援軍兵力", v180FromT: "出発", v180GoodsT: "物資", v180EscortT: "護送",
+        v180TeamT: "編隊", v180ContinueT: "続ける", v180ReplayT: "再生", v180NoCineT: "再生できる戦報がありません"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V179：武将单挑 三语 ================= */
   (function () {
     var ADD = {
@@ -23052,6 +23331,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         });
       } catch (eWin162) {}
       m.logs.unshift({ s: 4, k: "win", txt: gt("v159FinalWinT", { r: m.battle.rounds }) + (m.capt ? "；" + gt("v159CapT", { n: fmt(m.capt) }) : "") });
+      try { v180OnCapture(u, { city: m.dst, lord: ec.lord, kill: lostFoe, capt: m.capt || 0, loot: cap }); } catch (eCap180) {}
       warNews(u, "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok");
       toast("🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) }), "ok", 9000);
     } else {
@@ -23813,6 +24093,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     v169List(u).push(rec);
     if (u.bat.cur === from) u.res = cs.res;
     warNews(u, "🚚 " + gt("v169StartedT", { s: from, d: dst, n: fmt(total), e: fmt(need) }), "");
+    try { v180OnTransport(u, { src: from, dst: dst, total: total, escort: need }); } catch (eTr180) {}
     save();
     try { if (SGCloud && SGCloud.pushNow) SGCloud.pushNow(); } catch (e169p) {}
     return { ok: true, rec: rec, need: need };
@@ -24084,6 +24365,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var msg = gt("v165JoinLogT", { t: nm, n: fmt(tp) });
     m.logs.unshift({ s: m.stage || 2, k: "ally165", txt: msg });
     warNews(u, "🚩 " + msg, "ok");
+    try { v180OnSupport(u, { city: m.dst, src: u.bat.cur, dst: m.dst, troops: tp, team: nm }); } catch (eSup180) {}
     try { warLogPush162(u, { kind: "expedition", title: gt("v165SupT") + "·" + m.dst,
       detail: msg + "（" + gt("v165SrcT") + " " + u.bat.cur + "）", win: null, a: tp, b: 0,
       result: "allyjoin", src: m.src, dst: m.dst }); } catch (eJ165) {}
@@ -24538,6 +24820,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div style="text-align:center;margin-top:11px">' +
       (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
       (v179CanChallenge(u, m) ? '<button class="sgbtn sm" data-bat="march-duel179" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
+      '<button class="sgbtn sm" data-bat="v180-replay" style="margin-right:8px;border-color:rgba(155,180,220,.5);color:#bcd0f0">🎬 ' + gt("v180ReplayT") + "</button>" +
       '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
   }
 
@@ -29001,6 +29284,13 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "rep-replay": playLog(); return;
+      case "v180-done": {
+        var cb180 = BATUI._v180Done; BATUI._v180Done = null;
+        try { closeModal(); } catch (eC180) {}
+        if (typeof cb180 === "function") setTimeout(cb180, 80);
+        return;
+      }
+      case "v180-replay": { try { v180ReplayLast(me()); } catch (eRp180) {} return; }
       case "march-go": marchGo(); return;
       case "mob": mobOpen(+t.getAttribute("data-i")); return;
       case "mob-fight": {
