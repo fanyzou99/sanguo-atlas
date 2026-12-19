@@ -14901,8 +14901,16 @@ var BOTS = [
       v177StandMonths: v177StandMonths,
       foeMarchMonthly177: function (uu, gm) { return foeMarchMonthly177(uu || me(), gm); },
       foeMarchLeft177: function (uu, m) { return foeMarchLeft177(uu || me(), m); },
-      troopStatusHTML177: function (uu) { return troopStatusHTML(uu || me()); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED */
+      troopStatusHTML177: function (uu) { return troopStatusHTML(uu || me()); },
+      V178_TAG: function () { return V178_TAG; },
+      v178Days: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return mm ? v178Days(mm) : []; },
+      v178DayPush: function (uu, id, st, note) { var u178 = uu || me(), mm = march159ById(u178, id); return mm ? v178DayPush(u178, mm, st, note) : null; },
+      v178DailyHTML: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return v178DailyHTML(u178, mm); },
+      v178CheckBreach: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return mm ? v178CheckBreach(u178, mm) : false; },
+      v178CanRetreat: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return v178CanRetreat(u178, mm); },
+      v178Retreat: function (uu, id) { return v178Retreat(uu || me(), id); },
+      v178BreachWin: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); if (!mm) return false; var ww = warState(u178), ee = ww.cities[mm.dst]; return ee ? v178BreachWin(u178, mm, ee) : false; }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18686,6 +18694,145 @@ var BOTS = [
       ((m.stage >= 2) ? ((m.standMonths || 2) - 1) : 0);
     return Math.max(0, due - gMonth(u));
   }
+  /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
+     days178[] 记录每个战斗节点的双方兵力快照（d 日号 / st 阶段 / a 我军 / b 守军 / morA/morB / note）；
+     战报弹窗按天逐行渲染双色兵力条与当日折损，形成「按天兵力消耗变化」视图。
+     守军 ec.troops 归 0 时 v178CheckBreach 直接破城（跳过攻坚/决战），仅主攻触发、合攻成员同步。
+     僵持(2)/攻坚(3)阶段 v178Retreat 可退兵回原城，按 20% 折损，清算 m159 与伤兵。 */
+  var V178_TAG = "V178_DAILY_BREACH_RETREAT";
+  function v178Days(m) {
+    if (!m) return [];
+    if (!Array.isArray(m.days178)) m.days178 = [];
+    return m.days178;
+  }
+  function v178DayPush(u, m, stage, note) {
+    if (!m) return null;
+    var arr = v178Days(m), w = warState(u), ec = w.cities[m.dst];
+    var rec = { d: arr.length + 1, st: stage || 0,
+      a: Math.max(0, Math.round(march159Troops(u, m))),
+      b: ec ? Math.max(0, Math.round(ec.troops || 0)) : 0,
+      morA: Math.round(m.morA || 0), morB: Math.round(m.morB || 0), note: note || "" };
+    arr.push(rec);
+    if (arr.length > 24) arr.shift();
+    return rec;
+  }
+  /* 守军兵力归零 → 直接破城（复用 siegeCapture + 驻扎 + 战史，跳过后续阶段） */
+  function v178BreachWin(u, m, ec) {
+    m.stage = 4; m.done = true; m.result = "win"; m.breach178 = true;
+    var cap = ec.cap || 5000;
+    var S178 = { cn: m.dst, ec: ec, lord: ec.lord, vlord: ec.lord,
+      vic: { kill: 0, capt: Math.max(0, Math.round((ec.wounded || 0) + cap * 0.12)),
+        loot: { coin: Math.round(cap * 0.22), rice: Math.round(cap * 0.35), wood: Math.round(cap * 0.12),
+          copper: Math.round(cap * 0.08), iron: Math.round(cap * 0.08) } } };
+    try { siegeCapture(u, S178, "enl"); } catch (eBCap178) {}
+    m.capt = (S178.vic && S178.vic.capt) || 0;
+    m.battle = { rounds: 0, win: true, lossA: m.lossA || 0, foeTot: 0, foeLeft: 0,
+      pR: march159Troops(u, m), pM: 0, breach178: true };
+    /* V167：途经城破城继续行军 */
+    if (m.route167 && m.route167.length) {
+      var _cnW178 = m.dst, _gr178 = v167Garrison(u, m, _cnW178), _nx178 = m.route167.shift();
+      m.dst = _nx178; m.stage = 0; m.gm0 = gMonth(u); m.months167 = 4;
+      m.extra164 = 0; m.wxMode = ""; m.weather = ""; m.morA = 66; m.morB = 60; m.battle = null;
+      m.done = false; m.result = ""; m.breach178 = false;
+      m.logs.unshift({ s: 4, k: "breach178", txt: gt("v178BreachT", { c: _cnW178 }) });
+      warNews(u, "🚩 " + gt("v167WayCapturedT", { c: _cnW178 }) + (_gr178 ? "（留兵 " + fmt(_gr178) + "）" : ""), "ok");
+      return true;
+    }
+    if (!march159Station159(u, m.dst, m)) {
+      try { march159Station159(u, mainCityOf(u), m) || march159Return159(u, m); } catch (eBSt178) {}
+    }
+    march159ClearSrc159(u, m);
+    try {
+      var _wl178 = (m.logs || []).map(function (l) { return (l && l.txt) || ""; }).join("；");
+      warLogPush162(u, { kind: "expedition", title: gt("v159AttackT") + "·" + m.dst,
+        detail: gt("v178BreachT", { c: m.dst }) + "；" + _wl178, win: true,
+        a: march159Troops(u, m) + (m.lossA || 0), b: 0, result: "breach178",
+        src: m.src, dst: m.dst, weather: "", moments: [] });
+    } catch (eBLog178) {}
+    m.logs.unshift({ s: 4, k: "breach178", txt: gt("v178BreachT", { c: m.dst }) });
+    warNews(u, "🏆 " + gt("v178BreachT", { c: m.dst }), "ok");
+    toast("🏆 " + gt("v178BreachT", { c: m.dst }), "ok", 9000);
+    return true;
+  }
+  function v178CheckBreach(u, m) {
+    if (!m || m.done || m.kind !== "attack") return false;
+    var st = m.stage || 0; if (st < 2 || st > 3) return false;
+    try { var _ldB178 = march174Leader(u, m.dst); if (_ldB178 && _ldB178 !== m) return false; } catch (eBL178) {}
+    var w = warState(u), ec = w.cities[m.dst];
+    if (!ec || Math.max(0, ec.troops || 0) > 0) return false;
+    /* 合攻成员同步破城收尾 */
+    try {
+      var _coalB178 = march174Coalition(u, m.dst).filter(function (x) { return x && x !== m; });
+      _coalB178.forEach(function (cm) {
+        if (cm.done) return;
+        cm.done = true; cm.result = "win"; cm.stage = 4; cm.breach178 = true;
+        cm.logs.unshift({ s: 4, k: "breach178", txt: gt("v178BreachAllyT", { c: m.dst }) });
+        march159Return159(u, cm);
+      });
+    } catch (eBCoal178) {}
+    return v178BreachWin(u, m, ec);
+  }
+  function v178CanRetreat(u, m) {
+    if (!m || m.done || m.kind !== "attack") return false;
+    var st = m.stage || 0;
+    return st >= 2 && st <= 3;
+  }
+  function v178Retreat(u, id) {
+    u = u || me(); if (!u) return { err: "no user" };
+    var m = march159ById(u, id);
+    if (!m || m.done) return { err: gt("v178NoMarchT") };
+    if (!v178CanRetreat(u, m)) return { err: gt("v178RetreatHintT") };
+    var st0 = m.stage || 0, before = march159Troops(u, m);
+    var cut = Math.round(before * 0.2);
+    if (cut > 0) march159ApplyLoss159(u, m, cut);
+    var left = march159Troops(u, m);
+    v178DayPush(u, m, st0, gt("v178RetreatT"));
+    try { if (sup165Joined(m)) march165ReturnAlly(u, m, false); } catch (eRAlly178) {}
+    m.done = true; m.result = "retreat"; m.stage = 4; m.retreat178 = true;
+    m.logs.unshift({ s: st0, k: "retreat178", txt: gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }) });
+    march159Return159(u, m);
+    try {
+      warLogPush162(u, { kind: "expedition", title: gt("v159AttackT") + "·" + m.dst,
+        detail: gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }), win: false,
+        a: before, b: 0, result: "retreat178", src: m.src, dst: m.dst, weather: "", moments: [] });
+    } catch (eRLog178) {}
+    warNews(u, "🏳 " + gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }), "warn");
+    toast("🏳 " + gt("v178RetreatDoneT", { c: m.src, n: fmt(left) }), "warn", 8000);
+    try { save(); } catch (eRSave178) {}
+    return { ok: 1, cut: cut, left: left, src: m.src };
+  }
+  /* 按天战报 HTML：每行 日号/阶段·备注/我军条+兵力/守军条+兵力/当日双方折损 */
+  function v178DailyHTML(u, m) {
+    if (!m) return "";
+    var days = v178Days(m);
+    if (!days.length && m.kind === "attack") {
+      try { var _ld178d = march174Leader(u, m.dst); if (_ld178d && _ld178d !== m) days = v178Days(_ld178d); } catch (eDL178) {}
+    }
+    if (!days.length) return "";
+    var mx = 1;
+    days.forEach(function (r) { mx = Math.max(mx, r.a || 0, r.b || 0); });
+    var rows = days.map(function (r, i) {
+      var pv = i ? days[i - 1] : r;
+      var aLoss = Math.max(0, (pv.a || 0) - (r.a || 0));
+      var bLoss = Math.max(0, (pv.b || 0) - (r.b || 0));
+      var pa = Math.round((r.a || 0) / mx * 100), pb = Math.round((r.b || 0) / mx * 100);
+      return '<div class="d178r"><span class="d178d">' + gt("v178DayT", { n: r.d }) + "</span>" +
+        '<span class="d178s">' + esc(r.note || "") + "</span>" +
+        '<span class="d178ba"><i style="width:' + pa + '%"></i></span><span class="d178n">' + fmt(r.a || 0) + "</span>" +
+        '<span class="d178bb"><i style="width:' + pb + '%"></i></span><span class="d178n">' + fmt(r.b || 0) + "</span>" +
+        '<span class="d178l">-' + fmt(aLoss) + " / -" + fmt(bLoss) + "</span></div>";
+    }).join("");
+    return '<div class="d178wrap"><div class="d178hd">📅 ' + gt("v178DailyT") + " <small>" + gt("v178OurT") +
+      " / " + gt("v178FoeT") + " · " + gt("v178LossT") + "</small></div>" + rows +
+      '<style>.d178wrap{border:1px solid rgba(201,164,92,.28);border-radius:10px;padding:6px 8px;margin-top:6px;background:rgba(0,0,0,.3)}' +
+      '.d178hd{font-size:11.5px;color:#e8c988;margin-bottom:4px}.d178hd small{color:#8b93a3;font-size:10px}' +
+      '.d178r{display:flex;align-items:center;gap:5px;font-size:10px;color:#a9b2c0;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.06)}.d178r:last-child{border:0}' +
+      '.d178d{width:34px;flex:0 0 34px;color:#e8dfc8}.d178s{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b93a3}' +
+      '.d178ba,.d178bb{width:52px;flex:0 0 52px;height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}' +
+      '.d178ba i{display:block;height:100%;background:linear-gradient(90deg,#e8c988,#b98d3e)}' +
+      '.d178bb i{display:block;height:100%;background:linear-gradient(90deg,#e07f5a,#c9503f)}' +
+      '.d178n{width:56px;flex:0 0 56px;text-align:right;color:#e8dfc8}.d178l{width:92px;flex:0 0 92px;text-align:right;color:#e79a9a}</style></div>';
+  }
   function coalChipHTML(u) {
     var st = u && u.coal;
     if (!st || st.done) return "";
@@ -21980,6 +22127,37 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V178：按天战报/破城/退兵 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v178StartT: "整军出发", v178DailyT: "按天战况", v178DayT: "第{n}日",
+        v178OurT: "我军", v178FoeT: "守军", v178LossT: "当日折损(我/敌)",
+        v178BreachT: "守军尽墨·破「{c}」", v178BreachAllyT: "守军已破·随主力收兵",
+        v178RetreatT: "退兵", v178RetreatDoneT: "退兵回「{c}」，收拢残兵 {n}",
+        v178RetreatHintT: "僵持/攻坚阶段可退兵回原城（折损 20%）", v178NoMarchT: "无此出征部队"
+      },
+      en: {
+        v178StartT: "March out", v178DailyT: "Day-by-Day", v178DayT: "Day {n}",
+        v178OurT: "Ours", v178FoeT: "Defenders", v178LossT: "Daily loss (us/foe)",
+        v178BreachT: "Defenders wiped out — {c} taken", v178BreachAllyT: "City fallen — withdrawing with allies",
+        v178RetreatT: "Retreat", v178RetreatDoneT: "Retreated to {c}, {n} survivors regrouped",
+        v178RetreatHintT: "Retreat to home city in standoff/assault (20% loss)", v178NoMarchT: "No such expedition"
+      },
+      ja: {
+        v178StartT: "出陣", v178DailyT: "日別戦況", v178DayT: "第{n}日",
+        v178OurT: "我軍", v178FoeT: "守軍", v178LossT: "当日損失(我/敵)",
+        v178BreachT: "守軍壊滅・「{c}」陥落", v178BreachAllyT: "陥落・主力に従い撤退",
+        v178RetreatT: "退兵", v178RetreatDoneT: "「{c}」へ退兵、残兵 {n} を収容",
+        v178RetreatHintT: "僵持・攻撃段階で本拠へ退兵可能（損失20%）", v178NoMarchT: "その遠征部隊は存在しない"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V163：远征僵持阶段多种支援 三语 ================= */
   (function () {
     var ADD = {
@@ -22421,6 +22599,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       morA: 66, morB: 60, lossA: 0, leadId: leadId, weather: "", created: Date.now(),
       distKm167: _km167, months167: _mo167, route167: _route167, finalDst167: dst, origin167: src
     };
+    try { v178DayPush(u, m, 0, gt("v178StartT")); } catch (eD178Start) {}
     var _coalPre174 = (kind === "attack") ? march174Coalition(u, dst) : [];
     march159List(u).unshift(m);
     if (kind === "attack" && _coalPre174.length) {
@@ -22467,6 +22646,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         else if (m.stage === 2) march159Stand159(u, m);
         else if (m.stage === 3) march159Assault159(u, m);
         else if (m.stage === 4) march159Final159(u, m);
+        try { v178DayPush(u, m, m.stage, gt(V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage - 1))])); } catch (eD178Step) {}
+        if (m.stage >= 2 && m.stage <= 3 && v178CheckBreach(u, m)) { hits++; break; }
         hits++;
       }
       if (m.done) hits++;
@@ -24115,6 +24296,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         (tianjiOn174 ? '<span class="m174tag on">🐴 ' + gt("v174TianjiOnT") + "</span>" : "") +
         '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
         (canTianji174 ? '<button class="sgbtn sm ghost" data-bat="march-tianji174" data-id="' + esc(m.id) + '" title="' + esc(gt("v174TianjiHintT")) + '">🐴 ' + gt("v174TianjiT") + "</button>" : "") +
+        (v178CanRetreat(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-retreat178" data-id="' + esc(m.id) + '" title="' + esc(gt("v178RetreatHintT")) + '" style="border-color:rgba(224,99,90,.45);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
         '<div class="m159sub"><span>' + gt("v159LeaderT") + " <b>" + esc(lead.name) + "</b></span><span>" + gt("v159TroopsT") + " <b>" + fmt(march159Troops(u, m)) + "</b></span>" +
         "<span>" + gt("v159LossT") + " <b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></span>" +
@@ -24208,9 +24390,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       bt + "</div>" +
       (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
       duel174Html +
+      v178DailyHTML(u, m) +
       sup163PanelHTML(u, m) +
     '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
-      '<div style="text-align:center;margin-top:11px"><button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
+      '<div style="text-align:center;margin-top:11px">' +
+      (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
+      '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
   }
 
   /* ================= V163：出征详情内的多种支援操作 UI ================= */
@@ -28181,6 +28366,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "march-report": march159ReportOpen159(t.getAttribute("data-id")); return;
+      /* ---------- V178：僵持/决战阶段退兵回原城 ---------- */
+      case "march-retreat178": {
+        var uR178 = me(); if (!uR178) return;
+        var rR178 = v178Retreat(uR178, t.getAttribute("data-id"));
+        if (rR178 && rR178.err) toast(rR178.err, "err");
+        else { try { closeModal(); } catch (eRc178) {} try { refreshBattle(); } catch (eRr178) {} }
+        return;
+      }
       /* ---------- V174：田忌赛马（智力型武将调整多部队作战顺序） ---------- */
       case "march-tianji174": {
         var uTJ174 = me(); if (!uTJ174) return;
