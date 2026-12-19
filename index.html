@@ -14956,7 +14956,16 @@ var BOTS = [
       v182DailyDetailHTML: function (uu, id) { var _u = uu || me(); return v182DailyDetailHTML(_u, march159ById(_u, id)); },
       v182CSS: function () { return v182CSS(); },
       v182Open: function (uu, id) { return v182Open(uu || me(), id); },
-      V182_LOG_MAX: function () { return V182_LOG_MAX; }
+      V182_LOG_MAX: function () { return V182_LOG_MAX; },
+      /* V183：敌方出兵兵力守恒 调试句柄 */
+      V183_TAG: function () { return V183_TAG; },
+      v183ApplyDraft: function (uu, m, src, force) { return v183ApplyDraft(uu || me(), m, src, force); },
+      v183DraftInfo: function (uu, m) { var _u = uu || me(); return v183DraftInfo(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m)); },
+      v183ReturnHome: function (uu, m, cut) { var _u = uu || me(); return v183ReturnHome(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m), cut); },
+      v183VoidBadgeHTML: function (uu, m) { var _u = uu || me(); return v183VoidBadgeHTML(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m)); },
+      v183BalanceHTML: function (uu, m) { var _u = uu || me(); return v183BalanceHTML(_u, (m && typeof m === "object") ? m : v181FoeById(_u, m)); },
+      v183CSS: function () { return v183CSS(); },
+      V183_CONST: function () { return { DRAFT_MIN: V183_DRAFT_MIN, RETURN_R: V183_RETURN_R }; }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -18915,6 +18924,7 @@ var BOTS = [
       gm0: gm, stage: 0, done: false, result: "", logs: [],
       kind181: "faction", raids181: 0, v181: 1
     };
+    try { v183ApplyDraft(u, m, src, force); } catch (eD183) {}
     var arr = foeMarches177(u);
     arr.unshift(m);
     if (arr.length > 24) arr.length = 24;
@@ -18929,7 +18939,10 @@ var BOTS = [
       var w = warState(u), ec = w.cities[m.dst], sc = w.cities[m.src];
       var cut = Math.round((m.troops || 0) * (0.25 + Math.random() * 0.2));
       if (ec) ec.troops = Math.max(0, (ec.troops || 0) - cut);
-      if (sc) sc.troops = Math.max(0, (sc.troops || 0) - Math.round(cut * 0.8));
+      /* V183：残兵归建源城（闭环守恒）；无 draft183 的历史行军沿用旧损耗口径 */
+      var home183 = 0;
+      try { home183 = v183ReturnHome(u, m, cut); } catch (eH183) {}
+      if (!home183 && sc) sc.troops = Math.max(0, (sc.troops || 0) - Math.round(cut * 0.8));
       warNews(u, "⚔ " + gt("v181FactionDoneT", { l: m.lord || gt("v181FoeT"), d: m.dst, n: fmt(cut) }), "");
     } catch (eF181s) {}
     return true;
@@ -18990,6 +19003,87 @@ var BOTS = [
       '<div class="m162meta"><span>' + esc(gt("v181MyLossT")) + " " + fmt(Math.max(0, r.myStart - r.myLeft)) +
       "</span><span>" + esc(gt("v181FoeLossT")) + " " + fmt(r.foeStart) + "</span></div>" +
       '<button class="sgbtn sm" data-sgact="close" style="margin-top:10px">' + esc(gt("v180ContinueT")) + "</button></div>";
+  }
+
+  /* ================= V183：敌方出兵兵力守恒（出兵即扣 + 空虚窗口 + 残兵归建） =================
+     ① 势力互攻行军生成时(v181MakeFactionMarch)按 force 从源城 war.cities[src].troops 真实抽调，
+        记 m.draft183={src,take,before,gm0}；warRealFill149 的 _f149 每城仅补一次，空虚窗口可维持。
+     ② 行军期间(stage0~3)源城保持空虚，我方攻城读 warDefenderList→ec.troops 即空虚值，可趁虚占领；
+        「时间错位」= 出兵当下立刻空虚，直到落幕归建才恢复，这期间即我方捡漏窗口。
+     ③ 落幕(v181FactionSettle)按战损 cut 后残兵归建源城（闭环守恒：净损 = 抽调 - 归建）；
+        被我方袭击歼灭(m.result=struck181)不归建（兵被歼/收编）；无 draft183 的历史行军沿用旧损耗口径。
+     ④ 叠加层：不改 coalitionMonthly / coalResolve / v177AddMarch / foeMarchMonthly177 本体。 */
+  var V183_TAG = "V183_TROOP_CONSERVATION";
+  var V183_DRAFT_MIN = 3000;     /* 最低出兵门槛（与 V181 force 下限一致） */
+  var V183_RETURN_R = 0.75;      /* 结算残兵归建系数（其余视作沿途/战损消散） */
+
+  /* 出兵即扣源城：写回 m.draft183，并按实际抽调校正 m.troops */
+  function v183ApplyDraft(u, m, src, force) {
+    if (!u || !m || !src) return null;
+    var w = warState(u), sc = w.cities[src];
+    if (!sc) return null;
+    var before = Math.max(0, Math.round(sc.troops || 0));
+    var take = Math.min(before, Math.max(V183_DRAFT_MIN, Math.round(force || 0)));
+    if (take <= 0) return null;
+    sc.troops = Math.max(0, before - take);
+    m.troops = take;
+    m.draft183 = { src: src, take: take, before: before, gm0: (m.gm0 == null ? gMonth(u) : m.gm0) };
+    return m.draft183;
+  }
+  /* 空虚信息（纯读）：出征前 / 抽调 / 现存 / 归建 / 是否空虚 */
+  function v183DraftInfo(u, m) {
+    if (!m || !m.draft183) return null;
+    var d = m.draft183, w = warState(u), sc = w.cities[d.src];
+    var now = sc ? Math.max(0, Math.round(sc.troops || 0)) : 0;
+    var home = Math.round(m.home183 || 0);
+    return {
+      src: d.src, take: d.take || 0, before: d.before || 0, gm0: d.gm0 || 0,
+      now: now, home: home, returned: home > 0 || !!m.settled181,
+      void: !m.settled181 && !m.home183 && m.result !== "struck181" && now < (d.before || 0),
+      gap: Math.max(0, (d.before || 0) - now)
+    };
+  }
+  /* 落幕归建：残兵 = round((m.troops - cut) × RETURN_R)，写回源城；返回归建数（0=无 draft/被歼） */
+  function v183ReturnHome(u, m, cut) {
+    if (!m || !m.draft183 || m.result === "struck181") return 0;
+    var d = m.draft183, w = warState(u), sc = w.cities[d.src];
+    if (!sc) return 0;
+    cut = Math.max(0, Math.round(cut || 0));
+    var remain = Math.max(0, Math.round((m.troops || 0) - cut));
+    var home = Math.max(0, Math.round(remain * V183_RETURN_R));
+    if (home <= 0) return 0;
+    sc.troops = Math.round((sc.troops || 0) + home);
+    m.home183 = home;
+    return home;
+  }
+  /* 动向卡片空虚徽章：出兵城兵力 before→now，提示我方趁虚 */
+  function v183VoidBadgeHTML(u, m) {
+    var d = v183DraftInfo(u, m);
+    if (!d || !d.void) return "";
+    return '<div class="v183void" style="margin-top:4px">🕳 ' + esc(gt("v183VoidT")) +
+      " · " + esc(d.src) + " " + fmt(d.before) + "→" + fmt(d.now) +
+      " <b>" + esc(gt("v183GapT", { n: fmt(d.gap) })) + "</b></div>";
+  }
+  /* 兵力守恒明细（只读弹窗内容） */
+  function v183BalanceHTML(u, m) {
+    var d = v183DraftInfo(u, m);
+    var h = '<div class="sgwrap"><div class="sghd">⚖ ' + esc(gt("v183BalanceT")) + "</div>";
+    if (!d) return h + '<div class="sgempty">' + esc(gt("v183NoDraftT")) + "</div></div>";
+    var row = function (lb, v, col) {
+      return '<div class="v183row"><span>' + esc(lb) + '</span><b style="color:' + (col || "#e8c988") + '">' + esc(v) + "</b></div>";
+    };
+    h += '<div class="sgsub">' + esc(d.src) + " → " + esc(m.dst || "") + "</div>";
+    h += row(gt("v183BeforeT"), fmt(d.before));
+    h += row(gt("v183DraftT"), "-" + fmt(d.take), "#ff9a8f");
+    h += row(gt("v183NowT"), fmt(d.now), d.void ? "#ff9a8f" : "#8fd6a0");
+    h += row(gt("v183HomeT"), d.home ? "+" + fmt(d.home) : "—", d.home ? "#8fd6a0" : "#888888");
+    h += row(gt("v183LostT"), fmt(Math.max(0, d.before - d.now - d.home)));
+    h += row(gt("v183StatusT"), d.void ? gt("v183VoidT") : (d.returned ? gt("v183BackT") : gt("v183MarchT")));
+    return h + "</div>";
+  }
+  function v183CSS() {
+    return ".v183void{font-size:11px;color:#ffb0a6;background:#5a2a2a55;border:1px solid #e2635a44;border-radius:4px;padding:3px 6px}" +
+           ".v183row{display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #ffffff14;font-size:12px}";
   }
 
   /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
@@ -22853,6 +22947,37 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V183：敌方出兵兵力守恒 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v183VoidT: "守军空虚", v183GapT: "空虚 {n}", v183BalanceT: "兵力守恒账",
+        v183NoDraftT: "该行军无出兵抽调记录（历史行军）", v183BeforeT: "出征前守军",
+        v183DraftT: "抽调出征", v183NowT: "现存守军", v183HomeT: "归建残兵",
+        v183LostT: "沿途折损", v183StatusT: "当前状态", v183BackT: "已归建",
+        v183MarchT: "行军中"
+      },
+      en: {
+        v183VoidT: "Garrison hollow", v183GapT: "Hollow {n}", v183BalanceT: "Troop ledger",
+        v183NoDraftT: "No draft record (legacy march)", v183BeforeT: "Garrison before",
+        v183DraftT: "Drafted out", v183NowT: "Garrison now", v183HomeT: "Returned",
+        v183LostT: "March losses", v183StatusT: "Status", v183BackT: "Returned",
+        v183MarchT: "On march"
+      },
+      ja: {
+        v183VoidT: "守備手薄", v183GapT: "手薄 {n}", v183BalanceT: "兵力収支",
+        v183NoDraftT: "徴発記録なし（旧行軍）", v183BeforeT: "出征前守備",
+        v183DraftT: "徴発", v183NowT: "現在守備", v183HomeT: "残兵帰還",
+        v183LostT: "行軍損耗", v183StatusT: "状況", v183BackT: "帰還済み",
+        v183MarchT: "行軍中"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V181：敌方攻城 + 袭击收编 三语 ================= */
   (function () {
     var ADD = {
@@ -25267,7 +25392,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         "<span>📏 " + fmt(fm.distKm || 0) + "km</span><span>🛡 " + esc(gt(stageKey)) + "</span>" +
         "<span>" + esc(gt("v159RemainT", { n: foeMarchLeft177(u, fm) })) + "</span></div>" +
         '<div class="m162track hot"><i style="width:' + pct + '%"></i></div>' +
-        v181CardBtnHTML(u, fm) + '</div>';
+        v183VoidBadgeHTML(u, fm) + v181CardBtnHTML(u, fm) + '</div>';
     });
     h += "</div>";
     /* ② 讨伐山贼（秒级进度条） */
