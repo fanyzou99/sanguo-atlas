@@ -14909,8 +14909,15 @@ var BOTS = [
       v178CheckBreach: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return mm ? v178CheckBreach(u178, mm) : false; },
       v178CanRetreat: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); return v178CanRetreat(u178, mm); },
       v178Retreat: function (uu, id) { return v178Retreat(uu || me(), id); },
-      v178BreachWin: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); if (!mm) return false; var ww = warState(u178), ee = ww.cities[mm.dst]; return ee ? v178BreachWin(u178, mm, ee) : false; }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED */
+      v178BreachWin: function (uu, id) { var u178 = uu || me(), mm = march159ById(u178, id); if (!mm) return false; var ww = warState(u178), ee = ww.cities[mm.dst]; return ee ? v178BreachWin(u178, mm, ee) : false; },
+      V179_TAG: function () { return V179_TAG; },
+      v179DuelOf: v179DuelOf,
+      v179Apply: function (uu, id, duel) { var u179 = uu || me(), mm = march159ById(u179, id); if (mm) v179Apply(u179, mm, duel); },
+      v179SyncMorale: v179SyncMorale,
+      v179CanChallenge: function (uu, id) { var u179 = uu || me(), mm = march159ById(u179, id); return v179CanChallenge(u179, mm); },
+      v179Challenge: function (uu, id, silent) { return v179Challenge(uu || me(), id, silent); },
+      v179DuelHTML: function (uu, id) { var u179 = uu || me(), mm = march159ById(u179, id); return v179DuelHTML(u179, mm); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18833,6 +18840,92 @@ var BOTS = [
       '.d178bb i{display:block;height:100%;background:linear-gradient(90deg,#e07f5a,#c9503f)}' +
       '.d178n{width:56px;flex:0 0 56px;text-align:right;color:#e8dfc8}.d178l{width:92px;flex:0 0 92px;text-align:right;color:#e79a9a}</style></div>';
   }
+  /* ================= V179：武将单挑 + 士气联动 =================
+     僵持/攻坚阶段玩家可发起单挑（每场一次），决战前若未发起则自动单挑一次；
+     双方各取武力最高将领，武力加权随机判定胜负，胜方士气 +gain / 败方 -loss（重置 m.morA/morB）；
+     决战前把 m.morA/morB 覆盖到 A/B 各参战单位 morale，使单挑结果真实参与 simulate 士气系数；
+     单挑结果 m.duel179 入战报弹窗与战史。 */
+  var V179_TAG = "V179_GENERAL_DUEL";
+  var V179_GAIN = 10, V179_LOSS = 12;
+  function v179DuelOf(u, A, B) {
+    var aa = (A || []).filter(function (x) { return x && x.alive !== false; }).slice().sort(function (x, y) { return (y.wu || 0) - (x.wu || 0); });
+    var bb = (B || []).filter(function (x) { return x && x.alive !== false; }).slice().sort(function (x, y) { return (y.wu || 0) - (x.wu || 0); });
+    var a = aa[0], b = bb[0];
+    if (!a || !b) return null;
+    var sa = (a.wu || 0) * (0.85 + Math.random() * 0.3) + (a.atk0 || a.atk || 0) * 0.02;
+    var sb = (b.wu || 0) * (0.85 + Math.random() * 0.3) + (b.atk0 || b.atk || 0) * 0.02;
+    var win = sa >= sb ? "A" : "B";
+    return { a: { name: a.name || "?", wu: Math.round(a.wu || 0), gid: a.gid || "", lv: a.lv || 0 },
+      b: { name: b.name || "?", wu: Math.round(b.wu || 0), gid: b.gid || "", lv: b.lv || 0 },
+      sa: Math.round(sa), sb: Math.round(sb), win: win,
+      winner: (win === "A" ? a : b).name || "?", loser: (win === "A" ? b : a).name || "?",
+      gain: V179_GAIN, loss: V179_LOSS, t: Date.now() };
+  }
+  function v179Apply(u, m, duel) {
+    if (!m || !duel) return;
+    if (duel.win === "A") {
+      m.morA = Math.min(100, Math.round(m.morA || 60) + duel.gain);
+      m.morB = Math.max(0, Math.round(m.morB || 60) - duel.loss);
+    } else {
+      m.morA = Math.max(0, Math.round(m.morA || 60) - duel.loss);
+      m.morB = Math.min(100, Math.round(m.morB || 60) + duel.gain);
+    }
+    m.duel179 = duel;
+  }
+  /* 决战前覆盖参战单位士气：把远征士气 m.morA/morB 落到 A/B 单位（真实参与 simulate 士气系数） */
+  function v179SyncMorale(A, B, morA, morB) {
+    (A || []).forEach(function (un) { if (un && un.morale != null) un.morale = Math.max(0, Math.min(un.moraleMax || 100, Math.round(morA))); });
+    (B || []).forEach(function (un) { if (un && un.morale != null) un.morale = Math.max(0, Math.min(un.moraleMax || 100, Math.round(morB))); });
+  }
+  function v179CanChallenge(u, m) {
+    if (!m || m.done || m.kind !== "attack" || m.duel179) return false;
+    var st = m.stage || 0;
+    return st >= 2 && st <= 3;
+  }
+  function v179Units(u, m) {
+    var cards = march159Cards(u, m), ctx = { form: m.f || "yulin", mates: cards };
+    var A = cards.map(function (cd) { try { return unitOf(cd, "A", ctx); } catch (e) { return null; } }).filter(Boolean);
+    var B = [];
+    try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
+    return { A: A, B: B };
+  }
+  function v179Challenge(u, id, silent) {
+    u = u || me(); if (!u) return { err: "no user" };
+    var m = march159ById(u, id);
+    if (!m || m.done) return { err: gt("v179NoMarchT") };
+    if (m.duel179) return { err: gt("v179DuelDoneT"), duel: m.duel179 };
+    if (!v179CanChallenge(u, m)) return { err: gt("v179StageT") };
+    var U = v179Units(u, m), duel = v179DuelOf(u, U.A, U.B);
+    if (!duel) return { err: gt("v179NoDuelT") };
+    v179Apply(u, m, duel);
+    var log = gt("v179DuelLogT", { a: duel.a.name, wa: duel.a.wu, w: duel.winner, b: duel.b.name, wb: duel.b.wu,
+      g: duel.gain, l: duel.loss });
+    m.logs.unshift({ s: m.stage || 2, k: "duel179", txt: log });
+    try { warLogPush162(u, { kind: "duel", title: gt("v179DuelT") + "·" + m.dst, detail: log,
+      win: duel.win === "A", result: "duel179", src: m.src, dst: m.dst, a: 0, b: 0, weather: "", moments: [] }); } catch (eL179) {}
+    warNews(u, "⚔ " + log, duel.win === "A" ? "ok" : "warn");
+    if (!silent) { try { save(); } catch (eS179) {} }
+    return { ok: 1, duel: duel };
+  }
+  /* 单挑结果卡片（战报弹窗） */
+  function v179DuelHTML(u, m) {
+    var d = m && m.duel179;
+    if (!d) return "";
+    var aw = d.win === "A", bw = !aw;
+    return '<div class="v179wrap"><div class="v179hd">⚔ ' + gt("v179DuelT") + " <small>" + esc(m.dst) + "</small></div>" +
+      '<div class="v179row"><span class="v179side ' + (aw ? "win" : "") + '">' + esc(d.a.name) + "</span>" +
+      '<span class="v179vs">VS</span><span class="v179side ' + (bw ? "win" : "") + '">' + esc(d.b.name) + "</span></div>" +
+      '<div class="v179sub"><span>' + gt("v179WuT") + " " + d.a.wu + " / " + d.b.wu + "</span>" +
+      "<span>" + gt("v179RollT") + " " + d.sa + " / " + d.sb + "</span></div>" +
+      '<div class="v179res">' + gt("v179WonT", { n: d.winner }) + " · " +
+      (aw ? esc(d.a.name) : esc(d.b.name)) + " " + gt("v179MorUpT", { n: d.gain }) + " / " +
+      (aw ? esc(d.b.name) : esc(d.a.name)) + " " + gt("v179MorDownT", { n: d.loss }) + "</div>" +
+      '<style>.v179wrap{border:1px solid rgba(201,164,92,.35);border-radius:10px;padding:7px 9px;margin-top:6px;background:linear-gradient(120deg,rgba(201,164,92,.08),rgba(0,0,0,.3))}' +
+      '.v179hd{font-size:11.5px;color:#e8c988;margin-bottom:5px}.v179hd small{color:#8b93a3;font-size:10px}' +
+      '.v179row{display:flex;align-items:center;justify-content:center;gap:14px;margin:3px 0}.v179side{font-size:13px;color:#a9b2c0;padding:3px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}' +
+      '.v179side.win{color:#10131a;background:linear-gradient(180deg,#e8c988,#b98d3e);border-color:#e8c988;font-weight:700}.v179vs{font-size:11px;color:#e2635a;font-weight:700}' +
+      '.v179sub{display:flex;gap:12px;justify-content:center;font-size:10px;color:#8b93a3;margin:3px 0}.v179res{text-align:center;font-size:11px;color:#e8dfc8;margin-top:4px}</style></div>';
+  }
   function coalChipHTML(u) {
     var st = u && u.coal;
     if (!st || st.done) return "";
@@ -22158,6 +22251,37 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V179：武将单挑 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v179DuelT: "武将单挑", v179ChallengeT: "⚔单挑", v179ChallengeHintT: "僵持/攻坚阶段，双方武力最高将领单挑（每场一次），胜者士气大振",
+        v179WuT: "武力", v179RollT: "判定", v179WonT: "{n} 胜出", v179MorUpT: "士气 +{n}", v179MorDownT: "士气 -{n}",
+        v179DuelLogT: "单挑：{a}（武力{wa}）战 {b}（武力{wb}），{w} 胜，{w} 士气+{g}、负者士气-{l}",
+        v179NoMarchT: "无此出征部队", v179DuelDoneT: "本场已单挑过", v179StageT: "仅僵持/攻坚阶段可单挑",
+        v179NoDuelT: "双方无可单挑将领", v179AutoDuelT: "两军阵前自动单挑"
+      },
+      en: {
+        v179DuelT: "General Duel", v179ChallengeT: "⚔Duel", v179ChallengeHintT: "In standoff/assault, top martial generals duel once per battle; winner's morale soars",
+        v179WuT: "Martial", v179RollT: "Roll", v179WonT: "{n} wins", v179MorUpT: "Morale +{n}", v179MorDownT: "Morale -{n}",
+        v179DuelLogT: "Duel: {a} (martial {wa}) vs {b} (martial {wb}); {w} wins, {w} morale+{g}, loser -{l}",
+        v179NoMarchT: "No such expedition", v179DuelDoneT: "Already dueled this battle", v179StageT: "Duel only in standoff/assault",
+        v179NoDuelT: "No generals available to duel", v179AutoDuelT: "Auto duel before battle"
+      },
+      ja: {
+        v179DuelT: "武将一騎討ち", v179ChallengeT: "⚔一騎討ち", v179ChallengeHintT: "僵持・攻撃段階で双方最高武力の武将が一度だけ一騎討ち、勝者は士気大振",
+        v179WuT: "武力", v179RollT: "判定", v179WonT: "{n} 勝利", v179MorUpT: "士気 +{n}", v179MorDownT: "士気 -{n}",
+        v179DuelLogT: "一騎討ち：{a}（武力{wa}）対 {b}（武力{wb}）、{w} 勝、{w} 士気+{g}、敗者士気-{l}",
+        v179NoMarchT: "その遠征部隊は存在しない", v179DuelDoneT: "この戦は既に一騎討ち済み", v179StageT: "僵持・攻撃段階のみ一騎討ち可能",
+        v179NoDuelT: "一騎討ちできる武将がいない", v179AutoDuelT: "開戦前の自動一騎討ち"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V163：远征僵持阶段多种支援 三语 ================= */
   (function () {
     var ADD = {
@@ -22829,6 +22953,22 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     cards.forEach(function (cd) { mainCardIds165[cd.id] = 1; });
     var B = [];
     try { B = warDefenderUnits(m.dst, u) || []; } catch (eB) { B = []; }
+    /* V179：决战前单挑——未发起过则自动单挑一次，并把远征士气覆盖到参战单位（真实参与士气系数）。
+       注意：m.stage 此处已置 4，不能用 v179Challenge（限定 stage2/3），须直接用已构建的 A/B 生成单挑。 */
+    try {
+      if (!m.duel179) {
+        var _d179 = v179DuelOf(u, A, B);
+        if (_d179) {
+          v179Apply(u, m, _d179);
+          var _dl179 = gt("v179DuelLogT", { a: _d179.a.name, wa: _d179.a.wu, w: _d179.winner, b: _d179.b.name, wb: _d179.b.wu, g: _d179.gain, l: _d179.loss });
+          m.logs.unshift({ s: 4, k: "duel179", txt: _dl179 });
+          try { warLogPush162(u, { kind: "duel", title: gt("v179DuelT") + "·" + m.dst, detail: _dl179, win: _d179.win === "A", result: "duel179", src: m.src, dst: m.dst, a: 0, b: 0, weather: "", moments: [] }); } catch (eDl179) {}
+          warNews(u, "⚔ " + gt("v179AutoDuelT") + "：" + _dl179, _d179.win === "A" ? "ok" : "warn");
+        }
+      }
+      v179SyncMorale(A, B, m.morA, m.morB);
+      if (m.duel179) m.logs.unshift({ s: 4, k: "duel179final", txt: gt("v179AutoDuelT") + "：" + m.duel179.winner + " " + gt("v179MorUpT", { n: m.duel179.gain }) });
+    } catch (eDuel179Final) {}
     /* V164：极寒削弱我方攻势——决战前攻击与士气打折（弓箭兵守军强化已在 warDefenderUnits 中生效） */
     if (m.wxMode === "extremeCold") {
       A.forEach(function (unCold) {
@@ -24297,6 +24437,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
         (canTianji174 ? '<button class="sgbtn sm ghost" data-bat="march-tianji174" data-id="' + esc(m.id) + '" title="' + esc(gt("v174TianjiHintT")) + '">🐴 ' + gt("v174TianjiT") + "</button>" : "") +
         (v178CanRetreat(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-retreat178" data-id="' + esc(m.id) + '" title="' + esc(gt("v178RetreatHintT")) + '" style="border-color:rgba(224,99,90,.45);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
+        (v179CanChallenge(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-duel179" data-id="' + esc(m.id) + '" title="' + esc(gt("v179ChallengeHintT")) + '" style="border-color:rgba(201,164,92,.5);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
         '<div class="m159sub"><span>' + gt("v159LeaderT") + " <b>" + esc(lead.name) + "</b></span><span>" + gt("v159TroopsT") + " <b>" + fmt(march159Troops(u, m)) + "</b></span>" +
         "<span>" + gt("v159LossT") + " <b style=\"color:#e79a9a\">" + fmt(m.lossA || 0) + "</b></span>" +
@@ -24391,10 +24532,12 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       (logs ? '<div class="m159rep">' + logs + "</div>" : "") +
       duel174Html +
       v178DailyHTML(u, m) +
+      v179DuelHTML(u, m) +
       sup163PanelHTML(u, m) +
     '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
       '<div style="text-align:center;margin-top:11px">' +
       (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
+      (v179CanChallenge(u, m) ? '<button class="sgbtn sm" data-bat="march-duel179" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
       '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "narrow");
   }
 
@@ -28372,6 +28515,20 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var rR178 = v178Retreat(uR178, t.getAttribute("data-id"));
         if (rR178 && rR178.err) toast(rR178.err, "err");
         else { try { closeModal(); } catch (eRc178) {} try { refreshBattle(); } catch (eRr178) {} }
+        return;
+      }
+      /* ---------- V179：武将单挑 ---------- */
+      case "march-duel179": {
+        var uD179 = me(); if (!uD179) return;
+        var idD179 = t.getAttribute("data-id");
+        var rD179 = v179Challenge(uD179, idD179);
+        if (rD179 && rD179.err) toast(rD179.err, "err");
+        else {
+          var dd179 = rD179 && rD179.duel;
+          toast("⚔ " + gt("v179WonT", { n: dd179 ? dd179.winner : "?" }) + "（" + gt("v179MorUpT", { n: dd179 ? dd179.gain : 0 }) + "）", "ok", 6500);
+          try { march159ReportOpen159(idD179); } catch (eDre179) {}
+          try { refreshBattle(); } catch (eDrf179) {}
+        }
         return;
       }
       /* ---------- V174：田忌赛马（智力型武将调整多部队作战顺序） ---------- */
