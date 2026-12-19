@@ -14447,6 +14447,8 @@ var BOTS = [
       try { mobRaidMonthly(u, gm); } catch (eM122) {}
       /* V134：NPC 势力联军攻城（月度判定 + 到期强攻） */
       try { coalitionMonthly(u, gm); } catch (eC134m) {}
+      /* V177：NPC 行军可视化阶段推进（与 coalResolve 结算并行，仅展示） */
+      try { foeMarchMonthly177(u, gm); } catch (eF177m) {}
       /* V134：随机意外事件（月度判定） */
       try { randEventMonthly(u, gm); } catch (eE134m) {}
       /* V127：季度政绩汇报（每跨 3 个月结算一次：经验升级 + 主属性 +1，幂等 offQ.k） */
@@ -14891,8 +14893,16 @@ var BOTS = [
         var _u = uu || me(), _c = !cn ? ensureCity(_u) : ((_u.bat && _u.bat.cur === cn) ? _u.bat.city : _u.bat.cities[cn]);
         return recruitSoldiersAt176(_u, _c, n);
       },
-      v176XwOn: function (uu) { return v176XwOn(uu || me()); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED */
+      v176XwOn: function (uu) { return v176XwOn(uu || me()); },
+      V177_TAG: function () { return V177_TAG; },
+      foeMarches177: function (uu) { return foeMarches177(uu || me()); },
+      v177AddMarch: function (uu, st) { return v177AddMarch(uu || me(), st); },
+      v177MarchMonths: v177MarchMonths,
+      v177StandMonths: v177StandMonths,
+      foeMarchMonthly177: function (uu, gm) { return foeMarchMonthly177(uu || me(), gm); },
+      foeMarchLeft177: function (uu, m) { return foeMarchLeft177(uu || me(), m); },
+      troopStatusHTML177: function (uu) { return troopStatusHTML(uu || me()); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18605,6 +18615,77 @@ var BOTS = [
     });
     return { sold: sold, gens: gens };
   }
+  /* ================= V177：全势力战况——NPC 行军可视化 =================
+     口径：把 NPC 攻城从「倒计时+即时结算」叠加一层可视化行军对象(存 u.war.foeMarches)，
+     带 stage 0~4 / 里程 / 兵粮 / 兵力；战况 Tab 显示全部势力征战。
+     行军周期随里程 1~2 月(v177MarchMonths)；僵持/攻坚可凭兵粮与兵力优势每期减 1 月(下限 1)。
+     战果沿用 u.coal 的 coalResolve，不重复结算，避免破坏 V134/V143/V147。 */
+  var V177_TAG = "V177_ALL_FACTION_WAR";
+  function foeMarches177(u) {
+    if (!u || !u.war) return [];
+    if (!Array.isArray(u.war.foeMarches)) u.war.foeMarches = [];
+    return u.war.foeMarches;
+  }
+  function v177MarchMonths(km) {
+    km = Math.max(0, Math.round(+km || 0));
+    return km <= 500 ? 1 : 2;   /* 近程 1 月、远程 2 月（随里程增加） */
+  }
+  function v177StandMonths(troops, defender, grain) {
+    var m = 2;                                   /* 僵持/攻坚基准 2 期 */
+    if ((grain || 0) > 0) m -= 1;                /* 兵粮充足缩短 1 期 */
+    if (troops > (defender || 0) * 1.5) m -= 1;  /* 兵力优势缩短 1 期 */
+    return Math.max(1, m);
+  }
+  function v177AddMarch(u, st) {
+    if (!u || !st || !st.target) return null;
+    var arr = foeMarches177(u);
+    var w = warState(u), src = "", wlk = "", lord = st.lord || "敌将", color = "#b06a5a";
+    var m0 = st.members && st.members[0];
+    if (m0) { wlk = m0.k || ""; lord = m0.lord || lord; color = m0.color || color; }
+    Object.keys(w.cities).forEach(function (cn) {
+      var ec = w.cities[cn]; if (!src && m0 && ec && ec.wlk === m0.k) src = cn;
+    });
+    if (!src) { var wl = warlordByKey(wlk); if (wl && wl.cities && wl.cities.length) src = wl.cities[0]; }
+    if (!src) src = st.target;
+    var km = v167DistKm(src, st.target);
+    var foe = cityObjOf(u, st.target) || w.cities[st.target] || {};
+    var m = {
+      id: "fm177_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      src: src, dst: st.target, wlk: wlk, lord: lord, color: color,
+      troops: st.troops || 0, distKm: km, marchMonths: v177MarchMonths(km),
+      grain: Math.round((st.troops || 0) * 0.06),
+      standMonths: v177StandMonths(st.troops || 0, foe.troops || 0, Math.round((st.troops || 0) * 0.06)),
+      gm0: st.gm || gMonth(u), stage: 0, done: false, result: "", logs: [],
+      coalGm: st.gm || gMonth(u), coalDue: st.dueGm || (st.gm || 0) + 2
+    };
+    arr.unshift(m);
+    if (arr.length > 24) arr.length = 24;
+    return m;
+  }
+  /* 月度推进 NPC 行军：行军期 marchMonths 月；僵持/攻坚期 standMonths 月；到 stage4 标 done（战果仍由 coalResolve 结算） */
+  function foeMarchMonthly177(u, gm) {
+    var arr = foeMarches177(u), hits = 0;
+    arr.forEach(function (m) {
+      if (!m || m.done) return;
+      var due = (m.gm0 || 0) + (m.stage || 0) + 1 +
+        ((m.stage === 0) ? ((m.marchMonths || 1) - 1) : 0) +
+        ((m.stage >= 2) ? ((m.standMonths || 2) - 1) : 0);
+      if (gm < due) return;
+      m.stage = (m.stage || 0) + 1;
+      var key = V159_STAGE_KEYS[Math.max(0, Math.min(3, m.stage - 1))];
+      m.logs.unshift({ s: m.stage, txt: gt(key) + " → " + m.dst });
+      if (m.stage >= 4) { m.done = true; m.result = "resolved"; }
+      hits++;
+    });
+    return hits;
+  }
+  function foeMarchLeft177(u, m) {
+    if (!m || m.done) return 0;
+    var due = (m.gm0 || 0) + (m.stage || 0) + 1 +
+      ((m.stage === 0) ? ((m.marchMonths || 1) - 1) : 0) +
+      ((m.stage >= 2) ? ((m.standMonths || 2) - 1) : 0);
+    return Math.max(0, due - gMonth(u));
+  }
   function coalChipHTML(u) {
     var st = u && u.coal;
     if (!st || st.done) return "";
@@ -18670,6 +18751,8 @@ var BOTS = [
       });
     });
     u.coal = { gm: gm, dueGm: gm + 2, lastGm: gm, target: target, troops: force, members: picked, done: 0 };
+    /* V177：同步生成 NPC 可视化行军（战况 Tab 显示各势力征战） */
+    try { v177AddMarch(u, u.coal); } catch (eV177add) {}
     var names = picked.map(function (m) { return m.lord; }).join("、");
     var msg = gt("coalComeT", { m: names, t: target, n: fmt(force) });
     warNews(u, "⚔ " + msg, "warn");
@@ -21884,6 +21967,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
     });
   })();
+  /* ================= V177：全势力战况 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v177FoeT: "各势力动向", v177NoFoeT: "暂无其他势力征战", v177FoeForceT: "来犯兵力" },
+      en: { v177FoeT: "Other Factions", v177NoFoeT: "No faction campaigns at present", v177FoeForceT: "Invading force" },
+      ja: { v177FoeT: "他勢力の動向", v177NoFoeT: "他勢力の戦行はなし", v177FoeForceT: "侵攻兵力" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V163：远征僵持阶段多种支援 三语 ================= */
   (function () {
     var ADD = {
@@ -23832,6 +23928,21 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         march159BarHTML(m) +
         '<div class="m162track"><i style="width:' + pct + '%"></i></div>' +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '" style="margin-top:4px">📜 ' + gt("v159DetailT") + "</button></div>";
+    });
+    h += "</div>";
+    /* ①b V177：各势力动向（NPC 行军，含敌方攻城/势力间调动） */
+    var foes = foeMarches177(u).filter(function (m) { return m && !m.done; });
+    h += '<div class="m162sec"><div class="m162lb">⚔ ' + gt("v177FoeT") + ' <span>' + foes.length + "</span></div>";
+    if (!foes.length) h += '<div class="m162none">' + gt("v177NoFoeT") + "</div>";
+    foes.forEach(function (fm) {
+      var pct = Math.max(0, Math.min(100, Math.round((fm.stage || 0) / 4 * 100)));
+      var stageKey = V159_STAGE_KEYS[Math.max(0, Math.min(3, (fm.stage || 0)))];
+      h += '<div class="m162card" style="border-color:' + esc(fm.color || "#b06a5a") + '55"><div class="m162row"><b style="color:' + esc(fm.color || "#e0a98a") + '">🚩 ' + esc(fm.lord || "敌将") + '</b>' +
+        '<span>' + esc(fm.src) + " → " + esc(fm.dst) + "</span></div>" +
+        '<div class="m162meta"><span>' + esc(gt("v177FoeForceT")) + " " + fmt(fm.troops || 0) + "</span>" +
+        "<span>📏 " + fmt(fm.distKm || 0) + "km</span><span>🛡 " + esc(gt(stageKey)) + "</span>" +
+        "<span>" + esc(gt("v159RemainT", { n: foeMarchLeft177(u, fm) })) + "</span></div>" +
+        '<div class="m162track hot"><i style="width:' + pct + '%"></i></div></div>';
     });
     h += "</div>";
     /* ② 讨伐山贼（秒级进度条） */
