@@ -14996,7 +14996,23 @@ var BOTS = [
       v185Open: function (uu, id) { return v185Open(uu || me(), id); },
       V185_MAX_TL: function () { return V185_MAX_TL; },
       march159Name: function (uu, mOrId) { var _u = uu || me(); return march159Name(_u, (mOrId && typeof mOrId === "object") ? mOrId : march159ById(_u, mOrId)); },
-      march159PanelHTML: function (uu) { return march159PanelHTML(uu || me()); }
+      march159PanelHTML: function (uu) { return march159PanelHTML(uu || me()); },
+      V186_TAG: function () { return V186_TAG; },
+      v186Key: function (uu, id) { var _u = uu || me(); return v186Key(_u, v185Campaign(_u, id)); },
+      v186CmdOf: function (uu, id) { var _u = uu || me(); return v186CmdOf(_u, v185Campaign(_u, id), v186Roster(_u, v185Campaign(_u, id))); },
+      v186Roster: function (uu, id) { var _u = uu || me(); return v186Roster(_u, v185Campaign(_u, id)); },
+      v186Data: function (uu, id) { return v186Data(uu || me(), id); },
+      v186CommandHTML: function (uu, id) { return v186CommandHTML(uu || me(), id); },
+      v186GatesHTML: function (uu, id) { return v186GatesHTML(uu || me(), id); },
+      v186DailySideHTML: function (uu, id) { return v186DailySideHTML(uu || me(), id); },
+      v186EnemyHTML: function (uu, id) { return v186EnemyHTML(uu || me(), id); },
+      v186TotalsHTML: function (uu, id) { return v186TotalsHTML(uu || me(), id); },
+      v186SetGate: function (uu, id, cardId, gate) { return v186SetGate(uu || me(), id, cardId, gate); },
+      v186SetMode: function (uu, id, gate, mode) { return v186SetMode(uu || me(), id, gate, mode); },
+      v186Raid: function (uu, id, cardId) { return v186Raid(uu || me(), id, cardId); },
+      v186RaidPlan: function (uu, id, cardId) { var _u = uu || me(); var d = v186Data(_u, id); if (!d) return null; var g = d.roster.filter(function (x) { return x.cardId === cardId; })[0]; return v186RaidPlan(_u, d, g); },
+      v186CSS: function () { return v186CSS(); },
+      v186Open: function (uu, id) { return v185Open(uu || me(), id); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -19274,10 +19290,13 @@ var BOTS = [
     var w = warState(u), ec = w.cities[m.dst];
     var coalition = march174Coalition(u, m.dst);
     if (!coalition.length) coalition = [m];
+    var snap186 = null;
+    try { snap186 = v186SnapBefore(u, coalition); } catch (eV186a) {}
     if (ec && rec.defLoss > 0) {
       try { march159HurtCity159(ec, rec.defLoss, 0.35); } catch (e) { ec.troops = Math.max(0, (ec.troops || 0) - rec.defLoss); }
     }
     if (rec.atkLoss > 0) v184ApplyAtkLoss(u, coalition, rec.atkLoss);
+    try { v186SnapAfter(u, m, rec, coalition, snap186); } catch (eV186b) {}
     var days = v184Days(m);
     days.push(rec);
     if (days.length > V184_MAX_ROWS) days.shift();
@@ -19669,6 +19688,7 @@ var BOTS = [
       '<small style="color:#9aa6b6">' + esc(gt("v185SubT", { n: c.n, c: c.dst })) + "</small></div>" +
       '<div class="v185hint">' + esc(gt("v185HintT")) + "</div>" +
       '<div class="v185grid">' + boxes + "</div>" +
+      v186CommandHTML(u, c) +
       v185UnitsHTML(u, c) +
       v185DailyHTML(u, c) +
       v185TimelineHTML(u, c) +
@@ -19684,6 +19704,477 @@ var BOTS = [
     var html = v185CampaignHTML(u, m);
     if (!html) return;
     modal(html, "xwide v182w");
+  }
+
+  /* ================= V186：联合指挥（XX攻城战役 · 统帅 · 四门分兵 · 逐将日损 · 调门/战法/突袭） =================
+     需求：同一城多支队联合行动 = 一场「XX攻城战役」，由统率最高者统一指挥（曹操参战则默认曹操统帅其余武将）；
+     按东南西北四门展示攻势；累计所有武将的兵力变化（总量与消耗），敌方同样按日递减；底部总计全部兵力变化；
+     侧栏按日统计全部武将合计并可展开到每个武将的损失明细；可按损失调整攻打方向/战法，或令武将施展技能突袭。
+     全部为叠加层：指挥状态存 u.bat.cmd186[cid]，不改 V174/V184/V185 结算与推进。 */
+  var V186_TAG = "V186_JOINT_COMMAND";
+  var V186_GATE_KEYS = ["v186GateET", "v186GateST", "v186GateWT", "v186GateNT"];
+  var V186_MODE_KEYS = ["v186ModeMainT", "v186ModeFeintT", "v186ModeSupportT", "v186ModeBlockT"];
+  var V186_MODE_HINT_KEYS = ["v186ModeMainHintT", "v186ModeFeintHintT", "v186ModeSupportHintT", "v186ModeBlockHintT"];
+  function v186Key(u, c) {
+    if (!c) return "";
+    return c.cid || ("solo_" + (c.leaderId || "x"));
+  }
+  function v186State(u, c, create) {
+    if (!u || !c || !u.bat) return null;
+    if (!u.bat.cmd186 || typeof u.bat.cmd186 !== "object") {
+      if (!create) return null;
+      u.bat.cmd186 = {};
+    }
+    var k = v186Key(u, c), st = u.bat.cmd186[k];
+    if (!st) {
+      if (!create) return null;
+      st = u.bat.cmd186[k] = { gates: {}, modes: [0, 1, 2, 3], raids: [] };
+    }
+    if (!st.gates) st.gates = {};
+    if (!st.modes || st.modes.length !== 4) st.modes = [0, 1, 2, 3];
+    if (!st.raids) st.raids = [];
+    return st;
+  }
+  /* 全部参战武将（跨部队），默认按序均匀分到东西南 4 门（idx%4） */
+  function v186Roster(u, c) {
+    if (!u || !c) return [];
+    var st = v186State(u, c, false), out = [], idx = 0;
+    (c.members || []).forEach(function (m) {
+      var uname = "";
+      try { uname = march159Name(u, m); } catch (e0) { uname = (m && m.nm) || ""; }
+      var cards = [];
+      try { cards = march159Cards(u, m); } catch (e1) { cards = []; }
+      cards.forEach(function (cd) {
+        var g = null;
+        try { g = gById(cd.gid); } catch (e2) { g = null; }
+        g = g || {};
+        var lead = Math.max(0, Math.round(+g.st || 0)) + Math.max(0, Math.round(+cd.st || 0));
+        var wu = Math.max(0, Math.round(+g.wu || 0)) + Math.max(0, Math.round(+cd.wu || 0));
+        var intel = Math.max(0, Math.round(+g["in"] || 0)) + Math.max(0, Math.round(+cd["in"] || 0));
+        var gate = idx % 4;
+        if (st && st.gates && st.gates[cd.id] != null) gate = +st.gates[cd.id] || 0;
+        gate = Math.max(0, Math.min(3, gate));
+        out.push({ cardId: cd.id, gid: cd.gid || "", name: g.name || ("武将" + (idx + 1)),
+          unitName: uname, unitId: m.id, lead: lead, wu: wu, intel: intel,
+          sold: Math.max(0, Math.round(+cd.sold || 0)), gate: gate, idx: idx });
+        idx++;
+      });
+    });
+    return out;
+  }
+  /* 统帅：曹操参战则默认曹操；否则统率（st）最高者 */
+  function v186CmdOf(u, c, roster) {
+    roster = roster || v186Roster(u, c);
+    var best = null, cao = null;
+    roster.forEach(function (r) {
+      if (!best || r.lead > best.lead) best = r;
+      if (!cao && String(r.name).replace(/\s+/g, "") === "曹操") cao = r;
+    });
+    var pick = cao || best || { name: "—", gid: "", cardId: "", lead: 0, wu: 0, intel: 0 };
+    return { name: pick.name, gid: pick.gid, cardId: pick.cardId, lead: pick.lead, wu: pick.wu, intel: pick.intel,
+      forced: !!cao, total: roster.length, unitN: c ? c.n : 1 };
+  }
+  /* 某日各武将损失明细：优先用 rec.g186 快照；旧记录按当日 atkLoss 依现存兵力比例折算 */
+  function v186DayGens(u, c, r, roster) {
+    roster = roster || v186Roster(u, c);
+    var map = {}, out = [];
+    roster.forEach(function (x) { map[x.cardId] = x; });
+    if (r && r.g186 && r.g186.length) {
+      r.g186.forEach(function (g) {
+        var ro = map[g.id];
+        out.push({ cardId: g.id, name: (ro && ro.name) || g.name || "?", gate: ro ? ro.gate : 0,
+          unitName: ro ? ro.unitName : "", loss: Math.max(0, Math.round(+g.loss || 0)),
+          before: g.before, after: g.after });
+      });
+    } else if (r && (+r.atkLoss || 0) > 0) {
+      var total = 0;
+      roster.forEach(function (x) { total += x.sold; });
+      var need = Math.max(0, Math.round(+r.atkLoss || 0));
+      if (total > 0) {
+        var left = need;
+        roster.forEach(function (x, i) {
+          var cut = (i === roster.length - 1) ? Math.min(x.sold, left) : Math.round(need * x.sold / total);
+          cut = Math.max(0, Math.min(x.sold, cut, left));
+          out.push({ cardId: x.cardId, name: x.name, gate: x.gate, unitName: x.unitName,
+            loss: cut, before: x.sold + cut, after: x.sold });
+          left -= cut;
+        });
+      }
+    }
+    out.sort(function (a, b) { return b.loss - a.loss; });
+    return out;
+  }
+  /* V184 日结快照钩子：日结前记录各卡兵力，日结后写 rec.g186（逐将当日损失） */
+  function v186SnapBefore(u, coalition) {
+    if (!u || !coalition) return null;
+    var snap = {};
+    try {
+      coalition.forEach(function (mm) {
+        march159Cards(u, mm).forEach(function (cd) {
+          snap[cd.id] = { id: cd.id, sold: Math.max(0, Math.round(+cd.sold || 0)) };
+        });
+      });
+    } catch (eSB) { return null; }
+    return snap;
+  }
+  function v186SnapAfter(u, m, rec, coalition, snap) {
+    if (!u || !rec || !snap) return;
+    var arr = [];
+    try {
+      coalition.forEach(function (mm) {
+        march159Cards(u, mm).forEach(function (cd) {
+          var b = snap[cd.id];
+          if (!b) return;
+          var a = Math.max(0, Math.round(+cd.sold || 0));
+          var g = null;
+          try { g = gById(cd.gid); } catch (eSG) { g = null; }
+          arr.push({ id: cd.id, name: (g && g.name) || "?", before: b.sold, after: a, loss: Math.max(0, b.sold - a) });
+        });
+      });
+    } catch (eSA) {}
+    if (arr.length) rec.g186 = arr;
+  }
+  /* 聚合数据（纯读） */
+  function v186Data(u, ref) {
+    u = u || me();
+    if (!u) return null;
+    if (ref && ref.c && ref.roster && ref.enemy) return ref;
+    var c = null;
+    if (ref && Array.isArray(ref.members) && Array.isArray(ref.units) && ref.leaderId) c = ref;
+    else {
+      try { c = v185Campaign(u, ref); } catch (e0) { c = null; }
+    }
+    if (!c) return null;
+    var roster = v186Roster(u, c);
+    var cmd = v186CmdOf(u, c, roster);
+    var st = v186State(u, c, false) || { gates: {}, modes: [0, 1, 2, 3], raids: [] };
+    var cumByCard = {}, days = [];
+    (c.daily || []).forEach(function (r) {
+      var gl = v186DayGens(u, c, r, roster);
+      gl.forEach(function (g) { cumByCard[g.cardId] = (cumByCard[g.cardId] || 0) + (g.loss || 0); });
+      days.push({ r: r, gens: gl });
+    });
+    roster.forEach(function (x) {
+      x.loss = Math.max(0, Math.round(cumByCard[x.cardId] || 0));
+      x.init = x.sold + x.loss;
+      x.lossPct = x.init > 0 ? Math.round(x.loss / x.init * 1000) / 10 : 0;
+      x.mode = st.modes[x.gate] || 0;
+    });
+    var lastMap = {}, hasLast = days.length > 0;
+    if (hasLast) days[days.length - 1].gens.forEach(function (g) { lastMap[g.cardId] = g.loss || 0; });
+    var gates = [0, 1, 2, 3].map(function (gi) {
+      var list = roster.filter(function (x) { return x.gate === gi; });
+      var now = 0, init = 0, loss = 0, dayLoss = 0;
+      list.forEach(function (x) {
+        now += x.sold; init += x.init; loss += x.loss;
+        if (hasLast) dayLoss += (lastMap[x.cardId] || 0);
+      });
+      var mode = Math.max(0, Math.min(3, +st.modes[gi] || 0));
+      return { idx: gi, name: gt(V186_GATE_KEYS[gi]), mode: mode,
+        modeName: gt(V186_MODE_KEYS[mode]), modeHint: gt(V186_MODE_HINT_KEYS[mode]),
+        gens: list, n: list.length, now: now, init: init, loss: loss, dayLoss: dayLoss,
+        lossPct: init > 0 ? Math.round(loss / init * 1000) / 10 : 0 };
+    });
+    var nowT = 0, initT = 0, lossT = 0, dayLossT = 0;
+    roster.forEach(function (x) { nowT += x.sold; initT += x.init; lossT += x.loss; });
+    if (hasLast) days[days.length - 1].gens.forEach(function (g) { dayLossT += (g.loss || 0); });
+    var ec = null;
+    try { ec = ((warState(u).cities) || {})[c.dst] || null; } catch (e6) { ec = null; }
+    var defNow = ec ? Math.max(0, Math.round(ec.troops || 0)) : 0;
+    var defLossCum = 0, defLossLast = 0;
+    days.forEach(function (dd) { defLossCum += Math.max(0, Math.round(+dd.r.defLoss || 0)); });
+    if (hasLast) defLossLast = Math.max(0, Math.round(+days[days.length - 1].r.defLoss || 0));
+    var decay = Math.max(0.34, Math.pow(0.97, days.length));
+    function nd(base) { return Math.max(500, Math.min(3000, Math.round(base * decay))); }
+    var raids = st.raids || [], raidDmg = 0;
+    raids.forEach(function (r) { raidDmg += Math.max(0, Math.round(+r.dmg || 0)); });
+    return { c: c, dst: c.dst, refId: c.leaderId, key: v186Key(u, c), roster: roster, cmd: cmd, state: st,
+      days: days, gates: gates, raids: raids, raidDmg: raidDmg,
+      totals: { n: roster.length, now: nowT, init: initT, loss: lossT, dayLoss: dayLossT,
+        lossPct: initT > 0 ? Math.round(lossT / initT * 1000) / 10 : 0 },
+      enemy: { now: defNow, init: defNow + defLossCum, loss: defLossCum, last: defLossLast,
+        nextMin: nd(500), nextMax: nd(3000), nextMid: nd(1750),
+        wall: c.wall, ratio: c.ratio, lord: (ec && ec.lord) || "" } };
+  }
+  /* 突袭：智力高于武力→火计夜袭；否则→精骑突袭；每将限一次，按战法修正威力 */
+  function v186RaidKind(g) { return (g && g.intel > g.wu) ? "fire" : "assault"; }
+  function v186RaidPlan(u, d, gen) {
+    if (!d || !gen) return { ok: false, reason: "nogen", label: gt("v186RaidNoneT") };
+    var used = (d.state.raids || []).some(function (r) { return r.cardId === gen.cardId; });
+    if (used) return { ok: false, reason: "used", label: gt("v186RaidUsedT") };
+    if (gen.sold <= 0) return { ok: false, reason: "empty", label: gt("v186RaidEmptyT") };
+    if (d.enemy.now <= 0) return { ok: false, reason: "none", label: gt("v186RaidNoneT") };
+    var kind = v186RaidKind(gen);
+    var stat = kind === "fire" ? gen.intel : gen.wu;
+    var frac = 0.025 + Math.min(0.06, stat / 1400);
+    var mode = Math.max(0, Math.min(3, +(d.state.modes[gen.gate] || 0)));
+    var modeMul = [1.15, 0.85, 1.0, 0.70][mode] || 1;
+    var dmg = Math.max(50, Math.round(gen.sold * frac * modeMul));
+    dmg = Math.min(dmg, d.enemy.now);
+    return { ok: true, kind: kind, stat: stat, dmg: dmg, modeMul: modeMul,
+      label: gt(kind === "fire" ? "v186RaidFireT" : "v186RaidAssaultT") };
+  }
+  function v186Raid(u, ref, cardId) {
+    u = u || me();
+    if (!u) return null;
+    var c = null;
+    try { c = v185Campaign(u, ref); } catch (e0) { c = null; }
+    if (!c) return null;
+    var d = v186Data(u, c);
+    if (!d) return null;
+    var gen = d.roster.filter(function (x) { return x.cardId === cardId; })[0];
+    if (!gen) return { ok: false, reason: "nogen", label: gt("v186RaidNoneT") };
+    var plan = v186RaidPlan(u, d, gen);
+    if (!plan.ok) return plan;
+    var st = v186State(u, c, true);
+    if (!st) return { ok: false, reason: "nostate" };
+    var ec = null;
+    try { ec = ((warState(u).cities) || {})[c.dst] || null; } catch (e1) { ec = null; }
+    if (ec && plan.dmg > 0) {
+      try { march159HurtCity159(ec, plan.dmg, 0.15); } catch (e2) { ec.troops = Math.max(0, (ec.troops || 0) - plan.dmg); }
+    }
+    var now = gameNow(u);
+    var date = now.y + "年" + now.mo + "月" + now.d + "日";
+    var rec = { cardId: gen.cardId, name: gen.name, kind: plan.kind, dmg: plan.dmg,
+      gate: gen.gate, gateName: gt(V186_GATE_KEYS[gen.gate]), day: (d.days.length || 0) + 1, date: date };
+    rec.txt = gt(plan.kind === "fire" ? "v186RaidFireLogT" : "v186RaidAssaultLogT",
+      { n: gen.name, g: rec.gateName, d: fmt(plan.dmg) });
+    st.raids.push(rec);
+    var lead = c.members && c.members[0];
+    if (lead && lead.logs) lead.logs.unshift({ s: Math.max(1, Math.min(4, lead.stage || 2)), k: "raid186", txt: rec.txt });
+    try { warNews(u, "⚡ " + rec.txt, "ok", { kind: "attack", title: gt("v186TitleT", { city: c.dst }), dst: c.dst, result: "raid186" }); } catch (e3) {}
+    try { toast("⚡ " + rec.txt, "ok", 6000); } catch (e4) {}
+    if (ec && Math.max(0, ec.troops || 0) <= 0) { try { v184CheckCapture(u, lead, { breach: true }); } catch (e5) {} }
+    return { ok: true, rec: rec, dmg: plan.dmg, kind: plan.kind, label: plan.label };
+  }
+  function v186SetGate(u, ref, cardId, gate) {
+    u = u || me();
+    if (!u) return -1;
+    var c = null;
+    try { c = v185Campaign(u, ref); } catch (e0) { c = null; }
+    if (!c) return -1;
+    var st = v186State(u, c, true);
+    if (!st) return -1;
+    gate = (((gate | 0) % 4) + 4) % 4;
+    st.gates[cardId] = gate;
+    return gate;
+  }
+  function v186SetMode(u, ref, gate, mode) {
+    u = u || me();
+    if (!u) return -1;
+    var c = null;
+    try { c = v185Campaign(u, ref); } catch (e0) { c = null; }
+    if (!c) return -1;
+    var st = v186State(u, c, true);
+    if (!st) return -1;
+    gate = Math.max(0, Math.min(3, gate | 0));
+    if (mode == null) st.modes[gate] = ((st.modes[gate] | 0) + 1) % 4;
+    else st.modes[gate] = ((((mode | 0) % 4) + 4) % 4);
+    return st.modes[gate];
+  }
+  /* ---------- 渲染 ---------- */
+  function v186PickData(u, ref) {
+    if (ref && ref.roster && ref.enemy && ref.gates) return ref;
+    return v186Data(u, ref);
+  }
+  function v186GatesHTML(u, ref) {
+    var d = v186PickData(u, ref);
+    if (!d) return "";
+    var refId = d.refId;
+    var gates = d.gates.map(function (g) {
+      var pct = g.init > 0 ? Math.max(0, Math.min(100, Math.round(g.now / g.init * 100))) : 0;
+      var rows = g.gens.map(function (x) {
+        var plan = v186RaidPlan(u, d, x);
+        var star = (x.cardId === d.cmd.cardId) ? " ★" : "";
+        var nextGate = (x.gate + 1) % 4;
+        var raidBtn = plan.ok
+          ? '<button class="v186mini raid" data-bat="v186-raid" data-id="' + esc(refId) + '" data-card="' + esc(x.cardId) +
+            '" title="' + esc(plan.label + " -" + fmt(plan.dmg)) + '">⚡ ' + esc(gt("v186RaidT")) + "</button>"
+          : '<span class="v186used">' + esc(plan.reason === "used" ? gt("v186RaidUsedT") : (plan.reason === "empty" ? gt("v186RaidEmptyT") : gt("v186RaidNoneT"))) + "</span>";
+        return '<div class="v186gen"><span class="v186gn">' + esc(x.name) + star + "<small>" + esc(gt("v186StatLeadT", { n: x.lead })) + "</small></span>" +
+          '<span class="v186gf">' + fmt(x.sold) + '</span><span class="v186gloss">-' + fmt(x.loss) + "</span>" +
+          '<button class="v186mini" data-bat="v186-gate" data-id="' + esc(refId) + '" data-card="' + esc(x.cardId) +
+          '" data-gate="' + nextGate + '" title="' + esc(gt("v186ChangeGateT")) + '">⇄</button>' + raidBtn + "</div>";
+      }).join("");
+      return '<div class="v186gate m' + g.mode + '" data-gate="' + g.idx + '">' +
+        '<div class="v186gh"><b>' + esc(g.name) + '</b><span class="v186mode m' + g.mode + '">' + esc(g.modeName) + "</span>" +
+        '<button class="v186mini" data-bat="v186-mode" data-id="' + esc(refId) + '" data-gate="' + g.idx + '">🔄 ' + esc(gt("v186ChangeModeT")) + "</button></div>" +
+        '<div class="v186gsub">' + esc(g.modeHint) + "</div>" +
+        '<div class="v186gstat"><span>' + esc(gt("v186GateNGenT", { n: g.n })) + " · " + esc(gt("v185RemainT")) + " <b>" + fmt(g.now) + "</b></span>" +
+        '<i class="v186gloss">-' + fmt(g.loss) + "</i></div>" +
+        '<div class="v186gbar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="v186glist">' + (rows || '<div class="v186none">' + esc(gt("v186GateEmptyT")) + "</div>") + "</div></div>";
+    }).join("");
+    return '<div class="v186sectt">⚔ ' + esc(gt("v186GatesT")) +
+      '<small>' + esc(gt("v186GateColsT")) + "</small></div>" +
+      '<div class="v186gates">' + gates + "</div>";
+  }
+  function v186EnemyHTML(u, ref) {
+    var d = v186PickData(u, ref);
+    if (!d) return "";
+    var en = d.enemy;
+    var avgB = d.days.length ? Math.round(en.loss / d.days.length) : 0;
+    var rows = d.days.slice(-10).map(function (x) {
+      var r = x.r;
+      return '<div class="v186er"><span>' + esc(gt("v184DayT", { n: r.d })) + '</span><span class="v186erd">' + esc(r.date || "") + "</span>" +
+        '<span class="v186erl">-' + fmt(r.defLoss || 0) + '</span><span class="v186ere">→ ' + fmt(r.defAfter) + "</span></div>";
+    }).join("");
+    var boxes = '<div class="v186egrid">' +
+      '<div><small>' + esc(gt("v186EnemyNowT")) + "</small><b>" + fmt(en.now) + "</b></div>" +
+      '<div><small>' + esc(gt("v186EnemyInitT")) + "</small><b>" + fmt(en.init) + "</b></div>" +
+      '<div><small>' + esc(gt("v186EnemyLossT")) + '</small><b class="v186red">-' + fmt(en.loss) + "</b></div>" +
+      '<div><small>' + esc(gt("v186EnemyLastT")) + '</small><b class="v186red">-' + fmt(en.last) + "</b></div>" +
+      '<div><small>' + esc(gt("v186EnemyNextT")) + "</small><b>" + esc(gt("v186EnemyNextVT", { m: fmt(en.nextMid), a: fmt(en.nextMin), b: fmt(en.nextMax) })) + "</b></div>" +
+      '<div><small>' + esc(gt("v185WallT")) + "</small><b>" + en.wall + " · 1:" + (Math.round((+en.ratio || 1) * 10) / 10) + "</b></div>" +
+      "</div>" +
+      (en.lord ? '<div class="v186lord">' + esc(gt("v186EnemyLordT")) + "：" + esc(en.lord) + "</div>" : "") +
+      '<div class="v186rule">' + esc(gt("v186EnemyRuleT")) + "</div>" +
+      (rows ? '<div class="v186elist">' + rows + "</div>" : '<div class="v186none">' + esc(gt("v186NoDaysT")) + "</div>") +
+      '<div class="v186eavg">' + esc(gt("v186AvgEnemyT", { a: fmt(avgB) })) + "</div>";
+    return '<div class="v186card"><div class="v186ct">🏯 ' + esc(gt("v186EnemyT")) + "<small>" + esc(d.dst) + "</small></div>" + boxes + "</div>";
+  }
+  function v186DailySideHTML(u, ref) {
+    var d = v186PickData(u, ref);
+    if (!d) return "";
+    if (!d.days.length) return '<div class="v186card"><div class="v186ct">📆 ' + esc(gt("v186DailySideT")) + '</div><div class="v186none">' + esc(gt("v186NoDaysT")) + "</div></div>";
+    var list = d.days.slice().reverse();
+    var rows = list.map(function (x) {
+      var r = x.r, sumGen = 0;
+      x.gens.forEach(function (g) { sumGen += (g.loss || 0); });
+      var genRows = x.gens.map(function (g) {
+        return '<div class="v186dg"><span class="v186dgname">' + esc(g.name) + '</span><span class="v186dggate">' +
+          esc(gt(V186_GATE_KEYS[g.gate] || V186_GATE_KEYS[0])) + '</span><span class="v186dgloss">-' + fmt(g.loss) + "</span></div>";
+      }).join("");
+      if (!genRows) genRows = '<div class="v186none">' + esc(gt("v186NoGenLossT")) + "</div>";
+      var dgHead = '<div class="v186dg v186dgh"><span class="v186dgname">' + esc(gt("v186ColGenT")) + '</span><span class="v186dggate">' +
+        esc(gt("v186ColGateT")) + '</span><span class="v186dgloss">' + esc(gt("v186ColLossT")) + "</span></div>";
+      var spells = (r.spells || []).map(function (sp) { return '<div class="v186dsp">✨ ' + esc(sp.txt) + "</div>"; }).join("");
+      var raids = (d.raids || []).filter(function (ra) { return ra.day === r.d; }).map(function (ra) {
+        return '<div class="v186dsp raid">⚡ ' + esc(ra.txt) + "</div>";
+      }).join("");
+      return '<details class="v186day"><summary><span class="v186dday">' + esc(gt("v184DayT", { n: r.d })) +
+        '</span><span class="v186ddate">' + esc(r.date || "") + "</span>" +
+        '<span class="v186dl">' + esc(gt("v186DayOurT")) + " -" + fmt(sumGen || r.atkLoss || 0) + "</span>" +
+        '<span class="v186del">' + esc(gt("v186DayEnemyT")) + " -" + fmt(r.defLoss || 0) + "</span>" +
+        '<span class="v186dleft">' + esc(gt("v186DayLeftT")) + " " + fmt(r.atkAfter) + " / " + fmt(r.defAfter) + "</span>" +
+        (r.breach ? '<span class="v185br">🏆</span>' : "") + "</summary>" +
+        '<div class="v186dayb"><div class="v186sectg">' + esc(gt("v186DayGensT")) + "</div>" + dgHead + genRows +
+        '<div class="v186dg def"><span class="v186dgname">' + esc(gt("v186EnemyDefT")) + '</span><span class="v186dggate">—</span><span class="v186dgloss">-' + fmt(r.defLoss || 0) + "</span></div>" +
+        spells + raids + "</div></details>";
+    }).join("");
+    return '<div class="v186card"><div class="v186ct">📆 ' + esc(gt("v186DailySideT")) +
+      "<small>" + esc(gt("v186DailySubT", { n: d.days.length })) + "</small></div>" +
+      '<div class="v186days">' + rows + "</div></div>";
+  }
+  function v186TotalsHTML(u, ref) {
+    var d = v186PickData(u, ref);
+    if (!d) return "";
+    var t = d.totals, en = d.enemy, nd = d.days.length || 0;
+    var avgA = nd ? Math.round(t.loss / nd) : 0, avgB = nd ? Math.round(en.loss / nd) : 0;
+    var raids = d.raids.length
+      ? '<div class="v186card"><div class="v186ct">⚡ ' + esc(gt("v186RaidTitleT")) + "<small>" +
+        esc(gt("v186RaidSumT", { d: fmt(d.raidDmg) })) + "</small></div>" +
+        d.raids.map(function (r) { return '<div class="v186raidln">' + esc(r.txt) + " <small>" + esc(r.date) + "</small></div>"; }).join("") + "</div>"
+      : "";
+    var tot = '<div class="v186tot"><div class="v186totT">📊 ' + esc(gt("v186TotalT")) + "</div>" +
+      '<div class="v186totl our">' + esc(gt("v186OurLineT", { i: fmt(t.init), n: fmt(t.now), l: fmt(t.loss), p: t.lossPct, a: fmt(avgA) })) + "</div>" +
+      '<div class="v186totl foe">' + esc(gt("v186EnemyLineT", { i: fmt(en.init), n: fmt(en.now), l: fmt(en.loss), a: fmt(avgB) })) + "</div>" +
+      (d.raidDmg > 0 ? '<div class="v186totl raid">' + esc(gt("v186RaidSumT", { d: fmt(d.raidDmg) })) + "</div>" : "") + "</div>";
+    return raids + tot;
+  }
+  function v186CommandHTML(u, ref) {
+    u = u || me();
+    if (!u) return "";
+    var d = v186Data(u, ref);
+    if (!d) return "";
+    var t = d.totals, en = d.enemy, cmd = d.cmd;
+    function bx(k, v, col) {
+      return '<div class="v186st"><small>' + esc(k) + "</small><b" + (col ? ' style="color:' + col + '"' : "") + ">" + v + "</b></div>";
+    }
+    var boxes = bx(gt("v186CmdT"), esc(cmd.name), "#f0cf7a") +
+      bx(gt("v185UnitsT"), d.c.n) +
+      bx(gt("v186GensT"), t.n) +
+      bx(gt("v185InvestT"), fmt(t.init)) +
+      bx(gt("v185RemainT"), fmt(t.now)) +
+      bx(gt("v185LossT"), fmt(t.loss), "#ff9d94") +
+      bx(gt("v185LossT") + "·" + esc(gt("v186TodayT")), fmt(t.dayLoss), "#ff9d94") +
+      bx(gt("v185DefLeftT"), fmt(en.now)) +
+      bx(gt("v185FoeLossT"), fmt(en.loss), "#9fd6a4") +
+      bx(gt("v185RatioT"), "1:" + (Math.round((+en.ratio || 1) * 10) / 10));
+    var head = '<div class="v186wrap" data-v186="1">' +
+      '<div class="v186hd"><b>⚔ ' + esc(gt("v186TitleT", { city: d.dst })) + "</b>" +
+      '<span class="v186cmd">🎖 ' + esc(gt("v186CmdT")) + "：" + esc(cmd.name) + " <small>" +
+      esc(cmd.forced ? gt("v186CmdCaoT") : gt("v186CmdHighT")) + " · " + esc(gt("v186StatLeadT", { n: cmd.lead })) + "</small></span>" +
+      '<span class="v186cmdby">' + esc(gt("v186CmdByT", { n: cmd.name, u: d.c.n, g: cmd.total })) + "</span></div>" +
+      '<div class="v186hint">' + esc(gt("v186CommandHintT")) + "</div>" +
+      '<div class="v186grid">' + boxes + "</div>" +
+      v186GatesHTML(u, d) +
+      '<div class="v186cols">' + v186DailySideHTML(u, d) + v186EnemyHTML(u, d) + "</div>" +
+      v186TotalsHTML(u, d) +
+      "</div>" + v186CSS();
+    return head;
+  }
+  function v186CSS() {
+    return "<style>" +
+      ".v186wrap{font-size:12px;color:#c8d0dc;border:1px solid rgba(201,164,92,.35);border-radius:12px;background:rgba(12,15,22,.55);padding:10px 11px;margin:8px 0}" +
+      ".v186hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}.v186hd b{color:#e8c988;font-size:14px}" +
+      ".v186cmd{font-size:11.5px;color:#f0cf7a;border:1px solid rgba(240,207,122,.45);background:rgba(240,207,122,.1);border-radius:99px;padding:2px 9px}" +
+      ".v186cmd small{color:#c9b98a;font-size:10px}" +
+      ".v186cmdby{font-size:10.5px;color:#9aa6b6}.v186hint{color:#9aa6b6;font-size:10.5px;line-height:1.6;margin-bottom:6px}" +
+      ".v186grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:5px;margin-bottom:8px}" +
+      ".v186st{border:1px solid rgba(201,164,92,.25);border-radius:8px;background:rgba(0,0,0,.3);padding:4px 7px;display:flex;flex-direction:column;gap:2px}" +
+      ".v186st small{color:#8b93a3;font-size:9.5px}.v186st b{font-size:12.5px;color:#e8dfc8}" +
+      ".v186sectt{display:flex;align-items:baseline;gap:8px;color:#e8c988;font-size:12.5px;font-weight:700;margin:8px 0 5px}" +
+      ".v186sectt small{color:#8b93a3;font-weight:400;font-size:10px}" +
+      ".v186gates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}" +
+      ".v186gate{border:1px solid rgba(201,164,92,.28);border-radius:10px;background:rgba(0,0,0,.26);padding:6px 8px}" +
+      ".v186gate.m0{border-color:rgba(226,99,90,.5)}.v186gate.m1{border-color:rgba(107,159,232,.4)}" +
+      ".v186gate.m2{border-color:rgba(79,179,125,.4)}.v186gate.m3{border-color:rgba(167,139,218,.4)}" +
+      ".v186gh{display:flex;align-items:center;gap:6px;margin-bottom:2px}.v186gh b{color:#e8dfc8;font-size:12.5px;flex:1}" +
+      ".v186mode{font-size:9.5px;border-radius:99px;padding:1px 7px;border:1px solid rgba(201,164,92,.4);color:#e8c988;background:rgba(201,164,92,.1)}" +
+      ".v186mode.m0{color:#ff9d94;border-color:rgba(226,99,90,.55);background:rgba(226,99,90,.14)}" +
+      ".v186mode.m1{color:#bcd0f0;border-color:rgba(107,159,232,.5);background:rgba(107,159,232,.12)}" +
+      ".v186mode.m2{color:#9fd6a4;border-color:rgba(79,179,125,.5);background:rgba(79,179,125,.12)}" +
+      ".v186mode.m3{color:#d7b7ff;border-color:rgba(167,139,218,.5);background:rgba(167,139,218,.12)}" +
+      ".v186gsub{font-size:9.5px;color:#8b93a3;line-height:1.45;margin-bottom:3px}" +
+      ".v186gstat{display:flex;align-items:center;gap:6px;font-size:10.5px;color:#b6c0cd;margin-bottom:3px}" +
+      ".v186gstat b{color:#e8dfc8}.v186gloss{color:#ff9d94;font-style:normal}" +
+      ".v186gbar{height:4px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:4px}" +
+      ".v186gbar i{display:block;height:100%;background:linear-gradient(90deg,#e2a26a,#c9a45c)}" +
+      ".v186glist{display:flex;flex-direction:column;gap:2px;max-height:170px;overflow:auto}" +
+      ".v186gen{display:flex;align-items:center;gap:5px;font-size:10px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.06)}" +
+      ".v186gen:last-child{border-bottom:0}.v186gn{flex:1;min-width:0;color:#e8dfc8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".v186gn small{color:#7f8a99;font-size:9px;margin-left:4px}.v186gf{color:#bcd0f0}.v186gloss{color:#ff9d94}" +
+      ".v186mini{font-size:9px;border:1px solid rgba(155,180,220,.4);background:rgba(155,180,220,.12);color:#bcd0f0;border-radius:4px;padding:1px 4px;cursor:pointer;white-space:nowrap}" +
+      ".v186mini.raid{border-color:rgba(240,207,122,.55);background:rgba(240,207,122,.14);color:#f0cf7a}" +
+      ".v186used{font-size:8.5px;color:#6f7a8a;white-space:nowrap}" +
+      ".v186cols{display:grid;grid-template-columns:1.12fr .88fr;gap:7px;margin-top:8px}" +
+      ".v186card{border:1px solid rgba(201,164,92,.28);border-radius:10px;background:rgba(0,0,0,.24);padding:7px 9px}" +
+      ".v186ct{display:flex;justify-content:space-between;align-items:center;color:#e8c988;font-size:12px;font-weight:700;margin-bottom:5px}" +
+      ".v186ct small{color:#8b93a3;font-weight:400;font-size:10px}" +
+      ".v186days{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:3px}" +
+      ".v186day{border:1px solid rgba(201,164,92,.18);border-radius:7px;background:rgba(255,255,255,.02);padding:3px 6px}" +
+      ".v186day summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;cursor:pointer;font-size:10.5px;color:#b6c0cd;list-style:none}" +
+      ".v186day summary::-webkit-details-marker{display:none}.v186dday{color:#e8dfc8;font-weight:700}" +
+      ".v186ddate{color:#7f8a99;font-size:9px}.v186dl{color:#ff9d94}.v186del{color:#e8a58a}.v186dleft{color:#9aa6b6;font-size:9.5px}" +
+      ".v186dayb{margin-top:4px;border-top:1px dashed rgba(255,255,255,.08);padding-top:4px}" +
+      ".v186sectg{color:#c9a45c;font-size:10px;font-weight:700;margin-bottom:2px}" +
+      ".v186dg{display:grid;grid-template-columns:1fr 46px 60px;gap:4px;font-size:10px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.05)}" +
+      ".v186dgh{color:#8b93a3;font-size:9px}.v186dgname{color:#e8dfc8}.v186dggate{color:#c9a45c}.v186dgloss{color:#ff9d94;text-align:right}" +
+      ".v186dg.def{color:#e8a58a}.v186dsp{font-size:10px;color:#e6d3f7;margin-top:3px}.v186dsp.raid{color:#f0cf7a}" +
+      ".v186egrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:4px}" +
+      ".v186egrid div{border:1px solid rgba(201,164,92,.18);border-radius:6px;padding:3px 6px;background:rgba(0,0,0,.25);display:flex;flex-direction:column}" +
+      ".v186egrid small{color:#8b93a3;font-size:9px}.v186egrid b{color:#e8dfc8;font-size:11.5px}.v186egrid b.v186red{color:#ff9d94}" +
+      ".v186lord{font-size:10.5px;color:#e8a58a;margin:2px 0}.v186rule{font-size:9.5px;color:#8b93a3;line-height:1.5;margin-bottom:4px}" +
+      ".v186elist{max-height:130px;overflow:auto}.v186er{display:grid;grid-template-columns:44px 76px 1fr 1fr;gap:4px;font-size:10px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.05)}" +
+      ".v186erd{color:#7f8a99;font-size:9px}.v186erl{color:#ff9d94}.v186ere{color:#b6c0cd}" +
+      ".v186eavg{font-size:9.5px;color:#8b93a3;margin-top:4px}" +
+      ".v186raidln{font-size:10.5px;color:#f0cf7a;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.06)}.v186raidln small{color:#7f8a99}" +
+      ".v186tot{margin-top:8px;border:1px solid rgba(201,164,92,.35);border-radius:10px;background:rgba(201,164,92,.07);padding:6px 9px}" +
+      ".v186totT{color:#e8c988;font-size:11.5px;font-weight:700;margin-bottom:3px}" +
+      ".v186totl{font-size:10.5px;line-height:1.65;color:#d8cba8}.v186totl.our{color:#bcd0f0}.v186totl.foe{color:#e8a58a}.v186totl.raid{color:#f0cf7a}" +
+      ".v186none{color:#8b93a3;padding:5px;text-align:center;font-size:10.5px}" +
+      "</style>";
   }
 
   /* ================= V178：按天战报 / 守军归零破城 / 僵持决战退兵 =================
@@ -23718,6 +24209,121 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V186：联合指挥 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: {
+        v186TitleT: "{city}攻城战役", v186OverviewT: "战役概览", v186CmdT: "统帅", v186GensT: "参战武将",
+        v186CmdCaoT: "曹操参战 · 默认统帅", v186CmdHighT: "统率最高者", v186StatLeadT: "统率 {n}",
+        v186CmdByT: "{n} 统领 {u} 支部队 · {g} 员武将",
+        v186CommandHintT: "统帅统一调度：按东/南/西/北四门分兵展示，可累计查看每位武将的兵力变化；点「⇄」调换城门、点「🔄 改战法」切换强攻/佯攻/策应/围堵，或令武将发动一次技能突袭。",
+        v186GatesT: "四门攻势", v186GateColsT: "东门 / 南门 / 西门 / 北门 分兵态势",
+        v186GateET: "东门", v186GateST: "南门", v186GateWT: "西门", v186GateNT: "北门",
+        v186ModeMainT: "强攻", v186ModeFeintT: "佯攻", v186ModeSupportT: "策应", v186ModeBlockT: "围堵",
+        v186ModeMainHintT: "全力强攻：消耗最大，突袭威力 +15%",
+        v186ModeFeintHintT: "虚张声势：消耗减小，突袭威力 -15%",
+        v186ModeSupportHintT: "两翼策应：常规消耗，突袭威力不变",
+        v186ModeBlockHintT: "封锁围堵：消耗最低，突袭威力 -30%",
+        v186ChangeModeT: "改战法", v186ChangeGateT: "调门", v186RaidT: "突袭",
+        v186RaidFireT: "火计夜袭", v186RaidAssaultT: "精骑突袭",
+        v186RaidUsedT: "已突袭", v186RaidEmptyT: "无兵可用", v186RaidNoneT: "守军已溃",
+        v186RaidFireLogT: "{n} 于{g}施行火计夜袭，守军损失 {d}",
+        v186RaidAssaultLogT: "{n} 自{g}率精骑突袭，守军损失 {d}",
+        v186RaidTitleT: "突袭记录", v186RaidSumT: "累计突袭杀伤 {d}",
+        v186GateNGenT: "{n} 将", v186GateEmptyT: "此门暂无部署",
+        v186DailySideT: "按日合计 · 可展开武将损失明细", v186DailySubT: "{n} 日",
+        v186NoDaysT: "尚无按日战报（进入僵持/攻坚后逐日生成）",
+        v186DayGensT: "武将损失明细（按损失降序）", v186NoGenLossT: "当日无武将损失",
+        v186DayOurT: "我军合计", v186DayEnemyT: "守军损失", v186DayLeftT: "战后现存",
+        v186ColGenT: "武将", v186ColGateT: "城门", v186ColLossT: "损失",
+        v186EnemyT: "敌方守城 · 逐日递减", v186EnemyDefT: "守军",
+        v186EnemyNowT: "现存守军", v186EnemyInitT: "初始守军", v186EnemyLossT: "累计损失",
+        v186EnemyLastT: "昨日消耗", v186EnemyNextT: "明日预计消耗", v186EnemyNextVT: "约 {m}（{a}~{b}）",
+        v186EnemyLordT: "守将",
+        v186EnemyRuleT: "守军日耗 500~3000 逐日概率递减（×0.97/日）；城防越高我军日耗越大（1:1~1:3）",
+        v186AvgEnemyT: "守军日均消耗 {a}",
+        v186TotalT: "总计 · 全部兵力变化",
+        v186OurLineT: "我军合计：初始 {i} → 现存 {n} · 累计损失 {l}（{p}%）· 日均 {a}",
+        v186EnemyLineT: "敌方守军：初始 {i} → 现存 {n} · 累计损失 {l} · 日均 {a}",
+        v186TodayT: "当日"
+      },
+      en: {
+        v186TitleT: "Siege of {city}", v186OverviewT: "Campaign Overview", v186CmdT: "Commander", v186GensT: "Generals",
+        v186CmdCaoT: "Cao Cao present · default commander", v186CmdHighT: "Highest leadership", v186StatLeadT: "LDR {n}",
+        v186CmdByT: "{n} commands {u} forces · {g} generals",
+        v186CommandHintT: "Unified command: forces are split across East/South/West/North gates with cumulative per-general troop changes. Click ⇄ to reassign a gate, 🔄 to change tactic (assault/feint/support/blockade), or launch a one-time skill raid.",
+        v186GatesT: "Four-Gate Assault", v186GateColsT: "East / South / West / North deployment",
+        v186GateET: "East Gate", v186GateST: "South Gate", v186GateWT: "West Gate", v186GateNT: "North Gate",
+        v186ModeMainT: "Assault", v186ModeFeintT: "Feint", v186ModeSupportT: "Support", v186ModeBlockT: "Blockade",
+        v186ModeMainHintT: "All-out assault: highest attrition, raid power +15%",
+        v186ModeFeintHintT: "Show of force: reduced attrition, raid power -15%",
+        v186ModeSupportHintT: "Flank support: normal attrition, raid power unchanged",
+        v186ModeBlockHintT: "Encircle & blockade: lowest attrition, raid power -30%",
+        v186ChangeModeT: "Tactic", v186ChangeGateT: "Switch gate", v186RaidT: "Raid",
+        v186RaidFireT: "Fire Night Raid", v186RaidAssaultT: "Cavalry Raid",
+        v186RaidUsedT: "Raid used", v186RaidEmptyT: "No troops", v186RaidNoneT: "Garrison broken",
+        v186RaidFireLogT: "{n} launches a fire night raid from {g}, defenders lose {d}",
+        v186RaidAssaultLogT: "{n} leads a cavalry raid from {g}, defenders lose {d}",
+        v186RaidTitleT: "Raid Log", v186RaidSumT: "Total raid damage {d}",
+        v186GateNGenT: "{n} generals", v186GateEmptyT: "No deployment at this gate",
+        v186DailySideT: "Daily Totals · expand for per-general losses", v186DailySubT: "{n} days",
+        v186NoDaysT: "No daily records yet (generated daily in standoff/assault)",
+        v186DayGensT: "Per-general losses (descending)", v186NoGenLossT: "No general losses this day",
+        v186DayOurT: "Our total", v186DayEnemyT: "Defender loss", v186DayLeftT: "After battle",
+        v186ColGenT: "General", v186ColGateT: "Gate", v186ColLossT: "Loss",
+        v186EnemyT: "Enemy Garrison · Daily Decay", v186EnemyDefT: "Defenders",
+        v186EnemyNowT: "Garrison Left", v186EnemyInitT: "Initial Garrison", v186EnemyLossT: "Total Loss",
+        v186EnemyLastT: "Last Day Loss", v186EnemyNextT: "Projected Next Day", v186EnemyNextVT: "~{m} ({a}~{b})",
+        v186EnemyLordT: "Defender Lord",
+        v186EnemyRuleT: "Garrison loses 500~3000 daily with decay (×0.97/day); higher walls raise our attrition (1:1~1:3)",
+        v186AvgEnemyT: "Average daily defender loss {a}",
+        v186TotalT: "Grand Total · All Troop Changes",
+        v186OurLineT: "Our forces: initial {i} → now {n} · total loss {l} ({p}%) · avg {a}/day",
+        v186EnemyLineT: "Enemy garrison: initial {i} → now {n} · total loss {l} · avg {a}/day",
+        v186TodayT: "Today"
+      },
+      ja: {
+        v186TitleT: "{city}攻城戦", v186OverviewT: "戦役概況", v186CmdT: "総大将", v186GensT: "参戦武将",
+        v186CmdCaoT: "曹操参戦 · 既定の総大将", v186CmdHighT: "統率最高者", v186StatLeadT: "統率 {n}",
+        v186CmdByT: "{n} が {u} 部隊・{g} 名の武将を指揮",
+        v186CommandHintT: "総大将が統率：東・南・西・北の四門に分けて展示し、全武将の兵力変化を累計表示。⇄で城門を変更、🔄で戦法（強攻/陽動/援護/包囲）を切替、武将は一度だけ特技突撃を発動可能。",
+        v186GatesT: "四門攻勢", v186GateColsT: "東門 / 南門 / 西門 / 北門 の布陣",
+        v186GateET: "東門", v186GateST: "南門", v186GateWT: "西門", v186GateNT: "北門",
+        v186ModeMainT: "強攻", v186ModeFeintT: "陽動", v186ModeSupportT: "援護", v186ModeBlockT: "包囲",
+        v186ModeMainHintT: "全力強攻：消耗最大、突撃威力 +15%",
+        v186ModeFeintHintT: "陽動：消耗減、突撃威力 -15%",
+        v186ModeSupportHintT: "両翼援護：通常消耗、突撃威力不変",
+        v186ModeBlockHintT: "封鎖包囲：消耗最少、突撃威力 -30%",
+        v186ChangeModeT: "戦法変更", v186ChangeGateT: "城門変更", v186RaidT: "突撃",
+        v186RaidFireT: "火計夜襲", v186RaidAssaultT: "精騎突撃",
+        v186RaidUsedT: "突撃済", v186RaidEmptyT: "兵なし", v186RaidNoneT: "守軍壊滅",
+        v186RaidFireLogT: "{n} が{g}より火計夜襲、守軍 {d} 損失",
+        v186RaidAssaultLogT: "{n} が{g}より精騎突撃、守軍 {d} 損失",
+        v186RaidTitleT: "突撃記録", v186RaidSumT: "累計突撃戦果 {d}",
+        v186GateNGenT: "{n} 将", v186GateEmptyT: "この門に配置なし",
+        v186DailySideT: "日別合計 · 武将別損失を展開可能", v186DailySubT: "{n} 日",
+        v186NoDaysT: "日別記録なし（僵持・攻撃段階で毎日生成）",
+        v186DayGensT: "武将別損失（降順）", v186NoGenLossT: "当日の武将損失なし",
+        v186DayOurT: "我軍合計", v186DayEnemyT: "守軍損失", v186DayLeftT: "戦後残存",
+        v186ColGenT: "武将", v186ColGateT: "城門", v186ColLossT: "損失",
+        v186EnemyT: "敵守軍 · 日別漸減", v186EnemyDefT: "守軍",
+        v186EnemyNowT: "現存守軍", v186EnemyInitT: "初期守軍", v186EnemyLossT: "累計損失",
+        v186EnemyLastT: "前日消耗", v186EnemyNextT: "翌日予測消耗", v186EnemyNextVT: "約 {m}（{a}~{b}）",
+        v186EnemyLordT: "守将",
+        v186EnemyRuleT: "守軍は毎日 500~3000 を確率漸減（×0.97/日）、城防が高いほど我軍消耗増（1:1~1:3）",
+        v186AvgEnemyT: "守軍日平均消耗 {a}",
+        v186TotalT: "総計 · 全兵力変化",
+        v186OurLineT: "我軍合計：初期 {i} → 現存 {n} · 累計損失 {l}（{p}%）· 日平均 {a}",
+        v186EnemyLineT: "敵守軍：初期 {i} → 現存 {n} · 累計損失 {l} · 日平均 {a}",
+        v186TodayT: "当日"
+      }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V185：联合作战战役化 三语 ================= */
   (function () {
     var ADD = {
@@ -30367,6 +30973,25 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "campaign-report185": {
         var uC185 = me(); if (!uC185) return;
         v185Open(uC185, t.getAttribute("data-id"));
+        return;
+      }
+      /* ---------- V186：联合指挥（调门 / 改战法 / 技能突袭） ---------- */
+      case "v186-gate": {
+        var uG186 = me(); if (!uG186) return;
+        v186SetGate(uG186, t.getAttribute("data-id"), t.getAttribute("data-card"), +t.getAttribute("data-gate"));
+        v185Open(uG186, t.getAttribute("data-id"));
+        return;
+      }
+      case "v186-mode": {
+        var uM186 = me(); if (!uM186) return;
+        v186SetMode(uM186, t.getAttribute("data-id"), +t.getAttribute("data-gate"), null);
+        v185Open(uM186, t.getAttribute("data-id"));
+        return;
+      }
+      case "v186-raid": {
+        var uR186 = me(); if (!uR186) return;
+        v186Raid(uR186, t.getAttribute("data-id"), t.getAttribute("data-card"));
+        v185Open(uR186, t.getAttribute("data-id"));
         return;
       }
       /* ---------- V181：袭击敌方行军并收编 ---------- */
