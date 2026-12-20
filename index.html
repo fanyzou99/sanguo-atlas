@@ -15034,6 +15034,17 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V194_TAG: function () { return V194_TAG; },
+      v194Unlocked: function (uu) { return v194Unlocked(uu || me()); },
+      v194Get: function (uu) { var m = v194Get(uu || me()); return m ? JSON.parse(JSON.stringify(m)) : null; },
+      v194Status: function (uu) { return v194Status(uu || me()); },
+      v194Appoint: function (uu, cid) { return v194Appoint(uu || me(), cid); },
+      v194Dismiss: function (uu) { return v194Dismiss(uu || me()); },
+      v194SetCities: function (uu, names) { return v194SetCities(uu || me(), names); },
+      v194ToggleCity: function (uu, name) { return v194ToggleCity(uu || me(), name); },
+      v194SetGoal: function (uu, kind, target) { return v194SetGoal(uu || me(), kind, target); },
+      v194Holder: function (uu) { var h = v194Holder(uu || me()); return h ? { name: h.g.name || "", cid: h.card.id, lv: cardLv(h.card) } : null; },
+      v194GoalText: function (uu) { return v194GoalText(uu || me()); },
       V193_TAG: function () { return V193_TAG; },
       v193Reach: function (uu, dst) { return v193Reach(uu || me(), dst); },
       v193CanAttack: function (uu, dst) { return v193CanAttack(uu || me(), dst); },
@@ -15075,7 +15086,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -18349,13 +18360,92 @@ var BOTS = [
     return '<div class="sg-note" style="margin:0 0 8px">' + gt("genDispHintT") + "　·　" + T("rosterFull", { n: rosterCap() }) + "</div>" +
       '<div class="sgchips" style="margin-bottom:8px">' + chips + "</div>" + rows;
   }
+  /* V194：军团长页签主体——未解锁提示 / 任命 / 管辖城 / 目标 / 卸任 */
+  function v194BodyHTML(u) {
+    if (!v194Unlocked(u)) {
+      return '<div class="sg-note" style="padding:14px;line-height:1.9">🔒 ' + esc(gt("v194LockT", { n: ownedCities(u).length })) + "</div>";
+    }
+    var m = v194Get(u), h = v194Holder(u), owned = ownedCities(u);
+    if (!m || !h) {
+      return '<div class="sg-note" style="padding:10px 0 12px;line-height:1.9">' + esc(gt("v194NoneT")) + " · " + esc(gt("v194HintT")) + "</div>" +
+        '<div style="text-align:center;margin-top:8px"><button class="sgbtn primary" data-bat="marshal-appoint-open">🎖 ' + esc(gt("v194AppointBtnT")) + "</button></div>";
+    }
+    var g = h.g, cd = h.card;
+    var hd = '<div class="sg-palrow" style="display:flex;align-items:center;gap:10px"><span class="i" style="background:#5b4a2f;color:#f5e6c4">元</span>' +
+      "<span><b style='color:#e8c988'>" + esc(g.name || "?") + "</b> Lv." + cardLv(cd) + " <small style='color:var(--ink-3)'>" + esc(g.title || "") + "</small><br>" +
+      '<small>' + esc(gt("v194HolderT")) + " · " + esc(gt("v194CitiesT")) + " " + (m.cities || []).length + "</small></span><span class='sp'></span>" +
+      '<button class="sgbtn sm ghost" data-bat="marshal-appoint-open">↻ ' + esc(gt("v194AppointBtnT")) + "</button>" +
+      '<button class="sgbtn sm ghost" data-bat="marshal-dismiss">✕ ' + esc(gt("v194DismissT")) + "</button></div>";
+    /* 管辖城池：点选切换 */
+    var cityChips = owned.map(function (nm) {
+      var on = (m.cities || []).indexOf(nm) >= 0;
+      return '<button class="sgchip' + (on ? " on" : "") + '" data-bat="marshal-city" data-n="' + esc(nm) + '">' + (on ? "✓ " : "") + esc(nm) + "</button>";
+    }).join("");
+    var citySec = '<div class="sg-note" style="margin:10px 0 4px;color:#e8c988">🏰 ' + esc(gt("v194CitiesT")) + ' <small style="color:var(--ink-3)">' + esc(gt("v194CitiesHintT")) + "</small></div>" +
+      '<div class="sgchips" style="margin-bottom:8px">' + cityChips + "</div>";
+    /* 目标类型 */
+    var kindNames = { attack: gt("v194GoalAttackT", { c: "" }).replace(/\s*·?\s*$/, "").trim(), economy: gt("v194GoalEconT"), defend: gt("v194GoalDefendT") };
+    var kindChips = V194_GOALS.map(function (k) {
+      var on = m.goal && m.goal.kind === k;
+      return '<button class="sgchip' + (on ? " on" : "") + '" data-bat="marshal-goal-kind" data-k="' + k + '">' + (on ? "✓ " : "") + esc(kindNames[k] || k) + "</button>";
+    }).join("");
+    var kindSec = '<div class="sg-note" style="margin:6px 0 4px;color:#e8c988">🎯 ' + esc(gt("v194GoalT")) + "</div>" +
+      '<div class="sgchips" style="margin-bottom:6px">' + kindChips + "</div>";
+    /* 目标城：attack 列敌城，其余列己城 + 全部 */
+    var goalKind = (m.goal && m.goal.kind) || "";
+    var targetSec = "";
+    if (V194_GOALS.indexOf(goalKind) >= 0) {
+      var pool = [];
+      if (goalKind === "attack") {
+        try { var w = warState(u); pool = Object.keys(w.cities || {}); } catch (e194w) { pool = []; }
+      } else { pool = owned.slice(); }
+      var tgts = (goalKind === "attack" ? [] : ['<button class="sgchip' + (!m.goal.target ? " on" : "") + '" data-bat="marshal-goal-target" data-n="">' + esc(gt("v194AllT")) + "</button>"]) +
+        pool.map(function (nm) {
+          var on = m.goal.target === nm;
+          return '<button class="sgchip' + (on ? " on" : "") + '" data-bat="marshal-goal-target" data-n="' + esc(nm) + '">' + (on ? "✓ " : "") + esc(nm) + "</button>";
+        }).join("");
+      if (!tgts) tgts = '<small style="color:var(--ink-3)">' + esc(T("empty")) + "</small>";
+      targetSec = '<div class="sg-note" style="margin:4px 0 4px;color:var(--ink-3)">' + esc(gt("v194TargetT")) + "</div>" +
+        '<div class="sgchips" style="margin-bottom:6px">' + tgts + "</div>";
+    }
+    var curGoal = v194GoalText(u);
+    var GoalLine = curGoal ? '<div class="sg-note" style="margin-top:4px;color:#8fd694">✅ ' + esc(curGoal) + "</div>" : "";
+    return hd + citySec + kindSec + targetSec + GoalLine;
+  }
+  /* V194：任命军团长弹窗——列全部武将，按统率排序，点击即任 */
+  function v194AppointOpen() {
+    var u = me(); if (!u) return;
+    if (!v194Unlocked(u)) { toast(gt("v194LockT", { n: ownedCities(u).length }), "err"); return; }
+    var m = v194Get(u), curId = m ? m.cid : "";
+    var list = (u.cards || []).slice().sort(function (a, b) {
+      var ga = gById(a.gid) || {}, gb = gById(b.gid) || {};
+      return ((Number(gb.st) || 0) - (Number(ga.st) || 0)) || (cardLv(b) - cardLv(a));
+    });
+    var rows = list.map(function (c0) {
+      var g = gById(c0.gid); if (!g) return "";
+      var tr = TIERS[cardTier(c0)], on = c0.id === curId;
+      return '<tr class="pkrow' + (on ? " on" : "") + '" data-bat="marshal-pick" data-id="' + c0.id + '" style="cursor:pointer">' +
+        '<td><span class="pkcb">' + (on ? "✓" : "") + "</span></td>" +
+        '<td><span class="pk-pill" style="border-color:' + tr.c + ';color:' + tr.c + '">' + tierLabel(tr) + "</span></td>" +
+        '<td class="l"><b>' + esc(g.name) + "</b></td><td>" + cardLv(c0) + "</td>" +
+        '<td><b style="color:#ffd76a">' + (Number(g.st) || 0) + "</b></td><td>" + (Number(g.wu) || 0) + "</td>" +
+        '<td><b style="color:#8fd694">' + (Number(g.in) || 0) + "</b></td></tr>";
+    }).join("") || '<tr><td colspan="7" class="l">' + esc(T("empty")) + "</td></tr>";
+    var th = ["", T("pkTier"), T("pkGen"), T("pkLv"), "统", "武", "智"].map(function (h) { return "<th>" + h + "</th>"; }).join("");
+    modal("<h3>🎖 " + esc(gt("v194AppointBtnT")) + "</h3>" +
+      '<div class="sg-note" style="margin-bottom:8px;color:#e0b76a">' + esc(gt("v194HintT")) + "</div>" +
+      '<div class="pkwrap"><table class="pktb"><thead><tr>' + th + "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+      '<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="flex:1"></span>' +
+      (curId ? '<button class="sgbtn sm ghost" data-bat="marshal-dismiss">✕ ' + esc(gt("v194DismissT")) + "</button>" : "") +
+      '<button class="sgbtn" data-sgact="close">' + T("close") + "</button></div>", "xwide");
+  }
   function palaceOpen() {
     var u = me(); if (!u) return;
     ensureCity(u);
     var c = u.bat.city, cards = u.cards || [], inc = cityPreview(u);
     /* V64：三页签，避免整页过长把底部按钮顶出屏幕 */
     var tk = BATUI.palTab || "off";
-    if (["off", "city", "gov", "rank", "houses", "gens"].indexOf(tk) < 0) tk = "off";
+    if (["off", "city", "gov", "rank", "houses", "gens", "marshal"].indexOf(tk) < 0) tk = "off";
     var offRows = OFFICES.map(function (o) {
       var cid = u.bat.off[o.k], holder = null, hg = null;
       if (cid) holder = cards.filter(function (x) { return x.id === cid; })[0];
@@ -18381,8 +18471,10 @@ var BOTS = [
     var incLine = '<div class="sg-note" style="margin:4px 0 8px">' + gt("incomeT") + "：🌾 +" + fmt(inc.rice) + " · 🪵 +" + fmt(inc.wood) + " · 🔩 +" + fmt(inc.iron) + " · 🪙 +" + fmt(inc.coin) +
       "　·　👥 " + gt("popGrowYearT", { p: yp.rate, n: fmt(yp.next) }) + '　<small style="color:#8fd694">' + gt("popBonusT", { n: popBonusPct(u) }) + "</small></div>";
     var offN = OFFICES.filter(function (o) { return !!u.bat.off[o.k]; }).length;
-    var tabs = [["off", "🎖 " + gt("officeT")], ["rank", "🏅 " + gt("rankT")], ["gens", "👥 " + gt("genMgmtT")], ["city", "🏰 " + gt("cityUpSecT")], ["gov", "📜 " + gt("polT")], ["houses", "🏛 " + gt("warHouseTabT")]]
-      .map(function (t) {
+    var _tab194 = [["off", "🎖 " + gt("officeT")], ["rank", "🏅 " + gt("rankT")], ["gens", "👥 " + gt("genMgmtT")], ["city", "🏰 " + gt("cityUpSecT")], ["gov", "📜 " + gt("polT")], ["houses", "🏛 " + gt("warHouseTabT")]];
+    if (v194Unlocked(u)) _tab194.push(["marshal", "🎖 " + gt("v194TabT")]);
+    else if (tk === "marshal") tk = "off";   /* V194：未解锁回退到任命页 */
+    var tabs = _tab194.map(function (t) {
         return '<button class="sgchip' + (tk === t[0] ? " on" : "") + '" data-bat="pal-tab" data-k="' + t[0] + '">' + t[1] + "</button>";
       }).join("");
     var body = "";
@@ -18392,6 +18484,7 @@ var BOTS = [
     else if (tk === "city") body = cityUpHTML(u, true);
     /* V80：特种兵页签已迁移至招募处 */
     else if (tk === "houses") body = housesTabHTML(u);
+    else if (tk === "marshal") body = v194BodyHTML(u);   /* V194：军团长 */
     else body = polRow + incLine + taxHTML +
       /* V82：人口与卸甲归田统一迁至招募处（兵民互转唯一出口） */
       '<div class="sg-note" style="margin:6px 0 0;display:flex;gap:9px;align-items:center;flex-wrap:wrap">' +
@@ -19950,6 +20043,71 @@ var BOTS = [
       try { warNews(u, gt("v192FamineT", { c: cn, s: src.cn, n: fmt(give) }), "warn"); } catch (eT) {}
     });
     return out;
+  }
+  /* ================= V194：军团长（城池 > 5 解锁） =================
+     规则：拥有超过 5 座城池后，可在大殿任命一名武将为军团长；
+     军团长可自行决定所管辖的城市（可多个），并领受一个战略目标（攻陷某城 / 发展经济 / 守土）。
+     数据 u.bat.marshal194 = { cid, cities:[城名], goal:{kind,target} }；仅 UI 层，不动引擎函数。 */
+  var V194_TAG = "V194_MARSHAL_COMMAND";
+  var V194_MIN_CITIES = 5;
+  var V194_GOALS = ["attack", "economy", "defend"];
+  function v194Unlocked(u) { return !!(u && u.bat && ownedCities(u).length > V194_MIN_CITIES); }
+  function v194Get(u) { return (u && u.bat && u.bat.marshal194 && u.bat.marshal194.cid) ? u.bat.marshal194 : null; }
+  function v194Holder(u) {
+    var m = v194Get(u); if (!m) return null;
+    var cd = (u.cards || []).filter(function (x) { return x.id === m.cid; })[0];
+    if (!cd) return null;
+    return { card: cd, g: gById(cd.gid) || {} };
+  }
+  function v194Appoint(u, cid) {
+    if (!u || !u.bat || !v194Unlocked(u)) return false;
+    if (cid && typeof cid === "object") cid = cid.id || cid.cid || "";
+    var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+    if (!cd) return false;
+    u.bat.marshal194 = { cid: cid, cities: [], goal: { kind: "", target: "" } };
+    return true;
+  }
+  function v194Dismiss(u) { if (!u || !u.bat) return false; delete u.bat.marshal194; return true; }
+  function v194SetCities(u, names) {
+    var m = v194Get(u); if (!m) return false;
+    var owned = ownedCities(u);
+    m.cities = (names || []).filter(function (n) { return owned.indexOf(n) >= 0; });
+    return true;
+  }
+  function v194ToggleCity(u, name) {
+    var m = v194Get(u); if (!m) return false;
+    if (ownedCities(u).indexOf(name) < 0) return false;
+    m.cities = m.cities || [];
+    var i = m.cities.indexOf(name);
+    if (i >= 0) m.cities.splice(i, 1); else m.cities.push(name);
+    return true;
+  }
+  function v194SetGoal(u, kind, target) {
+    var m = v194Get(u); if (!m) return false;
+    if (V194_GOALS.indexOf(kind) < 0) return false;
+    m.goal = { kind: kind, target: target || "" };
+    return true;
+  }
+  function v194GoalText(u) {
+    var m = v194Get(u); if (!m || !m.goal || !m.goal.kind) return "";
+    var k = m.goal.kind, t = m.goal.target || "";
+    if (k === "attack") return gt("v194GoalAttackT", { c: t });
+    if (k === "economy") return gt("v194GoalEconT") + (t ? " · " + t : " · " + gt("v194AllT"));
+    if (k === "defend") return gt("v194GoalDefendT") + (t ? " · " + t : " · " + gt("v194AllT"));
+    return "";
+  }
+  function v194Status(u) {
+    var m = v194Get(u), h = v194Holder(u);
+    return {
+      unlocked: v194Unlocked(u),
+      cityN: u && u.bat ? ownedCities(u).length : 0,
+      appointed: !!m,
+      cid: m ? m.cid : "",
+      name: h ? (h.g.name || "") : "",
+      cities: m ? (m.cities || []).slice() : [],
+      goal: m && m.goal ? { kind: m.goal.kind || "", target: m.goal.target || "" } : { kind: "", target: "" },
+      goalText: v194GoalText(u)
+    };
   }
   /* ================= V193：接壤攻打策略（邻接扩张） =================
      规则：敌城须与我方任一城池接壤，或与我方同势力城池接触，才可攻打；否则须先攻下临近城池。
@@ -25220,6 +25378,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V194：军团长 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v194TabT: "军团长", v194LockT: "任命军团长需拥有超过 5 座城池（当前 {n} 座）——继续扩张方可启用", v194AppointBtnT: "任命军团长", v194NoneT: "尚未任命军团长", v194HolderT: "军团长", v194CitiesT: "管辖城池（可多选）", v194CitiesHintT: "点击城池切换管辖权", v194GoalT: "战略目标", v194GoalAttackT: "攻陷 {c}", v194GoalEconT: "发展经济", v194GoalDefendT: "守土防御", v194AllT: "全部管辖城", v194DismissT: "卸任", v194HintT: "军团长统辖所选多城，并按战略目标施政；一人一职，随时可改任或卸任", v194AppOkT: "已任命 {n} 为军团长", v194DismissOkT: "已卸任军团长", v194GoalOkT: "战略目标已设定：{n}" },
+      en: { v194TabT: "Marshal", v194LockT: "Appointing a Marshal requires more than 5 cities (currently {n}) — keep expanding to unlock", v194AppointBtnT: "Appoint Marshal", v194NoneT: "No Marshal appointed yet", v194HolderT: "Marshal", v194CitiesT: "Commanded cities (multi-select)", v194CitiesHintT: "Click a city to toggle command", v194GoalT: "Strategic goal", v194GoalAttackT: "Capture {c}", v194GoalEconT: "Develop economy", v194GoalDefendT: "Defend territory", v194AllT: "All commanded cities", v194DismissT: "Dismiss", v194HintT: "The Marshal commands the selected cities and pursues the strategic goal; one officer at a time, reassign or dismiss anytime", v194AppOkT: "{n} appointed as Marshal", v194DismissOkT: "Marshal dismissed", v194GoalOkT: "Strategic goal set: {n}" },
+      ja: { v194TabT: "軍団長", v194LockT: "軍団長の任命には5つ以上の城が必要（現在 {n} つ）—— 支配を広げて解禁", v194AppointBtnT: "軍団長を任命", v194NoneT: "軍団長はまだ任命されていません", v194HolderT: "軍団長", v194CitiesT: "管轄城（複数選択可）", v194CitiesHintT: "城をクリックして管轄を切り替え", v194GoalT: "戦略目標", v194GoalAttackT: "{c} を攻略", v194GoalEconT: "経済発展", v194GoalDefendT: "領土防衛", v194AllT: "全管轄城", v194DismissT: "解任", v194HintT: "軍団長は選んだ複数城を統轄し戦略目標に従う。一人一職、いつでも改任・解任可能", v194AppOkT: "{n} を軍団長に任命", v194DismissOkT: "軍団長を解任", v194GoalOkT: "戦略目標を設定：{n}" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V193：接壤攻打策略 三语 ================= */
   (function () {
     var ADD = {
@@ -32263,6 +32434,26 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         return;
       }
       case "office": appointOpen(t.getAttribute("data-k")); return;
+      /* V194：军团长 */
+      case "marshal-appoint-open": v194AppointOpen(); return;
+      case "marshal-pick": {
+        var cid194 = t.getAttribute("data-id");
+        if (v194Appoint(u, cid194)) { save(); toast(gt("v194AppOkT", { n: (gById((u.cards || []).filter(function (x) { return x.id === cid194; })[0] ? (u.cards || []).filter(function (x) { return x.id === cid194; })[0].gid : "") || {}).name || "" }), "ok", 2600); }
+        try { refreshBattle(); } catch (e194r) {}
+        closeModal(); palaceOpen(); return;
+      }
+      case "marshal-dismiss": { v194Dismiss(u); save(); toast(gt("v194DismissOkT"), "ok", 2200); try { refreshBattle(); } catch (e194d) {} closeModal(); palaceOpen(); return; }
+      case "marshal-city": { v194ToggleCity(u, t.getAttribute("data-n")); save(); palaceOpen(); return; }
+      case "marshal-goal-kind": {
+        var gk194 = t.getAttribute("data-k"), mm194 = v194Get(u);
+        if (mm194) { var oldK194 = mm194.goal && mm194.goal.kind; mm194.goal = mm194.goal || {}; mm194.goal.kind = gk194; if (gk194 !== oldK194) mm194.goal.target = ""; save(); }
+        palaceOpen(); return;
+      }
+      case "marshal-goal-target": {
+        var mt194 = t.getAttribute("data-n") || "", mm194b = v194Get(u);
+        if (mm194b) { mm194b.goal = mm194b.goal || {}; mm194b.goal.target = mt194; save(); toast(gt("v194GoalOkT", { n: v194GoalText(u) }), "ok", 2200); }
+        palaceOpen(); return;
+      }
       case "appoint-sort": {
         /* V49：任命列表按该职务主属性升/降序切换 */
         BATUI.appointSort = { k: t.getAttribute("data-k"), dir: parseInt(t.getAttribute("data-d"), 10) === 1 ? 1 : -1 };
