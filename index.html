@@ -15033,6 +15033,9 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V190_TAG: function () { return V190_TAG; },
+      v190InAmt: function (p) { return v190InAmt(p); },
+      v190Tiers: function () { return v190Tiers(); },
       V189_TAG: function () { return V189_TAG; },
       V189_CONST: function () { return { superior: V189_SUPERIOR, wallLv: V189_FORT_WALL_LV, core: V189_CORE_CITIES.slice(), haozhao: V189_HAOZHAO_GID, rate: JSON.parse(JSON.stringify(V189_XCH_RATE)) }; },
       v189XchRate: function (p) { return v189XchRate(p); },
@@ -15045,7 +15048,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19773,6 +19776,10 @@ var BOTS = [
      ③ v189XchRate/Amt：1000★=200:1、1万★=150:1、10万★=100:1，积分→资源按档位浮动。
      ④ v189SlotNum/v189TeamDesc：编队卡实时兵力/满编与武将所在部队描述，随战斗/配兵即时刷新。 */
   var V189_TAG = "V189_CASUALTY_SPELL_FORT_EXCH";
+  /* V190：反向兑换（资源→积分）跟随档位比例，与 V189 正向对称 */
+  var V190_TAG = "V190_REVERSE_EXCHANGE_TIER";
+  function v190InAmt(pts) { return v189XchAmt(pts); }   /* 反向投入资源 = 正向产出资源（同档位同比例） */
+  function v190Tiers() { return XCH_PTS158.map(function (p) { return { pts: p, amt: v189XchAmt(p), rate: v189XchRate(p) }; }); }
   var V189_SUPERIOR = 2;
   var V189_FORT_WALL_LV = 8;
   var V189_CORE_CITIES = ["洛阳", "长安", "许昌"];
@@ -21540,7 +21547,8 @@ var BOTS = [
         shopCaravanSubT: "商队已将 {n} {r} 运抵城库，兑换的物资即刻入库。",
         shopXchTier158: "兑换档位",
         xchOutOkN158: "兑换成功：{p} 积分 → {r} {k}",
-        shopCamelSubT: "20万{r} 已交付西域驼队，换回的 1000 积分已入账。",
+        shopCamelSubT: "{n}{r} 已交付西域驼队，换回的 {p} 积分已入账。",
+        shopXchIn: "每 {n} 资源可兑换 {p} 积分",
         shopBgHintT: "市列珠玑 · 户盈罗绮，积分商店百货云集",
         shopGoT: "兑换",
         shopFromT: "{p} ★ 换",
@@ -21551,7 +21559,8 @@ var BOTS = [
         shopCaravanSubT: "The supply convoy has delivered {n} {r} to your city storage.",
         shopXchTier158: "Tier",
         xchOutOkN158: "Exchanged: {p} points \u2192 {r} {k}",
-        shopCamelSubT: "200k {r} handed to the Silk Road caravan \u2014 1,000 points credited.",
+        shopCamelSubT: "{n} {r} handed to the Silk Road caravan \u2014 {p} points credited.",
+        shopXchIn: "{n} of a resource \u2192 {p} points",
         shopBgHintT: "A bustling bazaar where points turn into treasures",
         shopGoT: "Trade",
         shopFromT: "{p} \u2605 \u2192",
@@ -21562,7 +21571,8 @@ var BOTS = [
         shopCaravanSubT: "輸送隊が {n} {r} を城の庫へ届けました。",
         shopXchTier158: "段階",
         xchOutOkN158: "両替完了：{p}ポイント \u2192 {r} {k}",
-        shopCamelSubT: "20万{r}を隊商に渡し、1000ポイントを受け取りました。",
+        shopCamelSubT: "{n}{r}を隊商に渡し、{p}ポイントを受け取りました。",
+        shopXchIn: "{n} 資源で {p} ポイントに交換",
         shopBgHintT: "行商人で賑わう市場、ポイントで百貨を交換",
         shopGoT: "両替",
         shopFromT: "{p} \u2605 \u2192",
@@ -21585,7 +21595,8 @@ var BOTS = [
     /* V158：积分→资源支持分档，弹窗副文案按实际兑换量显示 */
     var amtN = Math.round(+amt || 0) || (kind === "out" ? 100000 : 200000);
     var title = kind === "out" ? ("\uD83D\uDE9A " + T("xchOutOk")) : ("\uD83D\uDC2A " + T("xchInOk"));
-    var sub = kind === "out" ? gt("shopCaravanSubT", { n: fmtAmt158(amtN), r: rname }) : gt("shopCamelSubT", { r: rname });
+    var ptsN = Math.round(+pts || 0) || 1000;   /* V190：反向弹窗按实际档位积分 */
+    var sub = kind === "out" ? gt("shopCaravanSubT", { n: fmtAmt158(amtN), r: rname }) : gt("shopCamelSubT", { n: fmtAmt158(amtN), p: fmt(ptsN), r: rname });
     modal('<div>' +
       '<h3 style="margin:0 0 10px;color:#e8c988">' + title + "</h3>" +
       '<img class="sg-ximg136" src="' + img + '" alt="">' +
@@ -30290,12 +30301,12 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       XCH_PTS158.map(function (p) { return '<button class="sgchip' + (p === tierPts ? " on" : "") + '" data-bat="xch-tier158" data-pts="' + p + '">' + fmtAmt158(p) + " ★</button>"; }).join("") +
       '<small style="color:var(--ink-3,#9fb0c8);margin-left:auto">' + fmtAmt158(tierPts) + " ★ → " + fmtAmt158(tierAmt) + " · " + esc(gt("v189RateT", { a: v189XchRate(tierPts) })) + "</small></div>";
     var exOut = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="pts2res" data-r="' + x[0] + '" data-pts="' + tierPts + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>' + fmtAmt158(tierAmt) + ' ' + esc(T(x[1])) + '</b><small>' + gt("shopFromT", { p: fmtAmt158(tierPts) }) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");
-    var exIn = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="res2pts" data-r="' + x[0] + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>1000 ★</b><small>20万 ' + x[2] + " " + esc(T(x[1])) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");
+    var exIn = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="res2pts" data-r="' + x[0] + '" data-pts="' + tierPts + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>' + fmtAmt158(tierPts) + ' ★</b><small>' + fmtAmt158(tierAmt) + ' ' + x[2] + " " + esc(T(x[1])) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");   /* V190：反向兑换跟随档位比例 */
     return '<style>' + CSSV136 + '</style><div class="sg-shopbg136"><div class="sg-shopbg-hd136">🏪 ' + T("shopT") + ' · <small style="color:#c9b98a;font-weight:600">' + gt("shopBgHintT") + '</small></div><div class="sg-note" style="margin-bottom:10px">' + T("shopT") + " · " + T("points") + " <b>" + fmt(u.points) + "</b>　·　🪙 " + fmt((u.res || {}).coin || 0) + " · ⛏ " + fmt((u.res || {}).copper || 0) + " · 🔩 " + fmt((u.res || {}).iron || 0) + "</div>" +
       shopCfgSection(u) +
       '<div class="sg-panel-hd"><h3><i>·</i>' + T("shopXch") + '</h3></div>' +
       '<div class="sg-note" style="margin:6px 0 4px">' + T("shopXchOut") + '</div>' + tierRow + '<div class="sg-xrow136">' + exOut + '</div>' +
-      '<div class="sg-note" style="margin:6px 0 4px">' + T("shopXchIn") + '</div><div class="sg-xrow136">' + exIn + '</div>' +
+      '<div class="sg-note" style="margin:6px 0 4px">' + gt("shopXchIn", { n: fmtAmt158(tierAmt), p: fmtAmt158(tierPts) }) + '</div><div class="sg-xrow136">' + exIn + '</div>' +
       '<div class="sg-panel-hd"><h3><i>·</i>' + T("bagEq") + "</h3></div><div style='display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'>" + eqRow + "</div>" +
       '<div class="sg-panel-hd"><h3><i>·</i>' + T("bagMt") + "</h3></div><div style='display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'>" + mtRow + "</div>" +
       '<div class="sg-panel-hd"><h3><i>·</i>' + T("bagShard") + "</h3></div><div style='margin:8px 0'><button class=" + '"sgbtn sm primary" data-bat="buy-shard">' + T("shopShard") + " · 300 " + T("pts") + "</button></div></div>";
@@ -32880,10 +32891,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "res2pts": {
         ensureRes(u);
         var yr = t.getAttribute("data-r"); if (!yr) return;
-        if ((u.res[yr] || 0) < 200000) return toast(T("resLackCity"), "err");
-        u.res[yr] -= 200000;
-        addPoints(u, 1000, T("shopXchIn") + " · " + yr);
-        save(); toast(T("xchInOk"), "ok", 3200); refreshBattle(); shopXchImgModal("inn", _rname136(yr)); return;
+        var inPts = xchTier158Of(t), inAmt = v189XchAmt(inPts);   /* V190：反向兑换按档位比例，与正向对称 */
+        if ((u.res[yr] || 0) < inAmt) return toast(T("resLackCity"), "err");
+        u.res[yr] -= inAmt;
+        addPoints(u, inPts, gt("shopXchIn", { n: fmtAmt158(inAmt), p: fmtAmt158(inPts) }) + " · " + yr);
+        save(); toast(T("xchInOk"), "ok", 3200); refreshBattle(); shopXchImgModal("inn", _rname136(yr), inAmt, inPts); return;
       }
       case "synth": { var g3 = gById(id); if (!g3) return; var ti3 = tierOf(g3), need3 = SYNTH[ti3]; if ((u.shards[id] || 0) < need3) return toast(T("synthNot"), "err"); u.shards[id] -= need3; var nc = mkCard(id); u.cards.unshift(nc); checkBadges(u); save(); toast(T("synthOk", { n: g3.name }), "ok"); refreshBattle(); return; }
       case "grow-open": growOpen(id); return;
