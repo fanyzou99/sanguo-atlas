@@ -15034,6 +15034,12 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V193_TAG: function () { return V193_TAG; },
+      v193Reach: function (uu, dst) { return v193Reach(uu || me(), dst); },
+      v193CanAttack: function (uu, dst) { return v193CanAttack(uu || me(), dst); },
+      v193ReachableList: function (uu) { return v193ReachableList(uu || me()); },
+      v193LockedList: function (uu) { return v193LockedList(uu || me()); },
+      v193MyCities: function (uu) { return v193MyCities(uu || me()); },
       V192_TAG: function () { return V192_TAG; },
       v192BestEco: function (uu, ex) { var u192 = uu || me(), b = v192BestEco(u192, ex); return b ? { cn: b.cn, score: v192EcoScore(b.c) } : null; },
       v192SupportCapture: function (uu, cn) { var u192 = uu || me(), c = v192City(u192, cn); if (!c) return null; return v192SupportCapture(u192, cn, c); },
@@ -15069,7 +15075,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19943,6 +19949,49 @@ var BOTS = [
       out.rescued.push({ cn: cn, from: src.cn, n: give });
       try { warNews(u, gt("v192FamineT", { c: cn, s: src.cn, n: fmt(give) }), "warn"); } catch (eT) {}
     });
+    return out;
+  }
+  /* ================= V193：接壤攻打策略（邻接扩张） =================
+     规则：敌城须与我方任一城池接壤，或与我方同势力城池接触，才可攻打；否则须先攻下临近城池。
+     ① 接壤：我方城与目标城地理距离 ≤ V193_ADJ_KM（复用 V167 经纬度距离）；
+     ② 同势力接触：目标与我方某城同势力标签(f) 且距离 ≤ V193_ADJ_KM*1.4；
+     ③ 仅约束玩家 UI 出征入口（march-go / v167-go 路由 + 选目标面板），引擎 march159Start159 不加硬拦截以兼容调试直调。 */
+  var V193_TAG = "V193_ADJACENT_CONQUEST";
+  var V193_ADJ_KM = 300;
+  function v193MyCities(u) { return (u && u.bat && u.bat.owned) ? u.bat.owned.slice() : []; }
+  /* 目标可达性 → { ok, via, km, why }；ok=可攻 */
+  function v193Reach(u, dst) {
+    if (!u || !u.bat || !dst) return { ok: false, km: Infinity, via: "", why: "no_u" };
+    var owned = v193MyCities(u);
+    if (owned.indexOf(dst) >= 0) return { ok: true, via: dst, km: 0, why: "own" };
+    var w = warState(u);
+    if (!w.cities[dst]) return { ok: false, km: Infinity, via: "", why: "no_dst" };
+    var best = Infinity, via = "", i = 0, km = 0;
+    for (i = 0; i < owned.length; i++) {
+      km = v167DistKm(owned[i], dst);
+      if (km < best) { best = km; via = owned[i]; }
+      if (km <= V193_ADJ_KM) return { ok: true, via: owned[i], km: km, why: "adj" };
+    }
+    /* ② 同势力城池接触：同势力标签(f) 且距离在延伸半径内 */
+    var dstF = (cityMetaOf(dst).f) || "";
+    for (i = 0; i < owned.length; i++) {
+      var ocF = (cityMetaOf(owned[i]).f) || "";
+      if (dstF && ocF && dstF === ocF) {
+        km = v167DistKm(owned[i], dst);
+        if (km <= V193_ADJ_KM * 1.4) return { ok: true, via: owned[i], km: km, why: "sameF" };
+      }
+    }
+    return { ok: false, km: best, via: via, why: "far" };
+  }
+  function v193CanAttack(u, dst) { return v193Reach(u, dst).ok; }
+  function v193ReachableList(u) {
+    var w = warState(u), out = [];
+    Object.keys(w.cities).forEach(function (cn) { if (v193CanAttack(u, cn)) out.push(cn); });
+    return out;
+  }
+  function v193LockedList(u) {
+    var w = warState(u), out = [];
+    Object.keys(w.cities).forEach(function (cn) { if (!v193CanAttack(u, cn)) out.push(cn); });
     return out;
   }
   function v190Tiers() { return XCH_PTS158.map(function (p) { return { pts: p, amt: v189XchAmt(p), rate: v189XchRate(p) }; }); }
@@ -25171,6 +25220,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V193：接壤攻打策略 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v193RuleT: "攻城规则：只能攻打与我方城池接壤（≤300km）或同势力接触的敌城；远方城池须先攻下临近城池", v193ReachTagT: "接壤·可攻", v193LockTagT: "未接壤·需先攻临近城", v193SameFTagT: "同势力接壤", v193LockToastT: "「{c}」尚未接壤我方城池：须先攻下临近城池才可攻打" },
+      en: { v193RuleT: "Siege rule: only cities adjacent to (≤300km) or in contact with your same-faction cities can be attacked; distant cities require capturing neighbors first", v193ReachTagT: "adjacent·attackable", v193LockTagT: "not adjacent·capture neighbors first", v193SameFTagT: "same-faction adjacent", v193LockToastT: "{c} is not adjacent to your cities: capture neighboring cities first" },
+      ja: { v193RuleT: "攻城規則：自城に接壤（≤300km）または同勢力と接触する敵城のみ攻撃可。遠方は隣城を先に攻略すること", v193ReachTagT: "接壤·攻撃可", v193LockTagT: "未接壤·隣城を先に", v193SameFTagT: "同勢力接壤", v193LockToastT: "「{c}」は自城に未接壤：隣城を先に攻略する必要があります" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V192：攻陷支援/自动建设/粮食救济 三语 ================= */
   (function () {
     var ADD = {
@@ -28222,25 +28284,28 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<span class="nm"><b>🏯 ' + esc(cn) + '</b><small>Lv.' + (oc.lv || 1) + " · 🛡 " + fmt(gt2) + " · " + (room ? gt("v159MoveT") : gt("v159NoSlotT")) + "</small></span>" +
         '<span class="go">→</span></button>';
     }).join("");
-    var foeRows = Object.keys(w.cities).map(function (cn) { return { cn: cn, ec: w.cities[cn] }; })
-      .sort(function (a, b) { return (a.ec.troops || 0) - (b.ec.troops || 0); })
-      .slice(0, 16).map(function (x) {
+    var _foe193 = Object.keys(w.cities).map(function (cn) { return { cn: cn, ec: w.cities[cn], r193: v193Reach(u, cn) }; })
+      .sort(function (a, b) { return (a.r193.ok ? 0 : 1) - (b.r193.ok ? 0 : 1) || (a.ec.troops || 0) - (b.ec.troops || 0); });
+    var _row193 = function (x, locked) {
         var ec = x.ec, be = march159OfTarget(u, x.cn);
         var archTip164 = v164ArcherGuardOf(x.cn, u) ? " · " + gt("v164ArcherGuardT") : "";
-        /* V167：按地图距离显示里数与预计月数 */
         var _km167 = v167DistKm(cur, x.cn), _tm167 = v167TermOf(_km167);
         var _tip167 = " · 📏 " + fmt(_km167 * 2) + gt("v167KmT", { n: "" }).replace("{n}", "") +
                       " · 🕒 " + gt("v167TermT", { n: _tm167.months }) + "(" + gt(_tm167.key) + ")";
         var _along167 = v167Along(u, cur, x.cn);
         if (_along167.length) _tip167 += " · 🛤 " + _along167.length + gt("v167AlongT");
         var _coalN174 = be ? march174Coalition(u, x.cn).length : 0;
-        return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack">' +
-          '<span class="nm"><b>' + (be ? "🛡 " : "⚔ ") + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + (be ? " · " + gt("v174JoinTagT") + (_coalN174 > 1 ? "×" + _coalN174 : "") : "") + "</small></span>" +
-          '<span class="go">→</span></button>';
-      }).join("");
+        var _tag193 = locked ? (" · " + gt("v193LockTagT")) : ((x.r193.why === "sameF" ? " · " + gt("v193SameFTagT") : "") + " · " + gt("v193ReachTagT"));
+        return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack" data-v193="' + (locked ? "0" : "1") + '"' + (locked ? " disabled" : "") + '>' +
+          '<span class="nm"><b>' + (locked ? "🔒 " : (be ? "🛡 " : "⚔ ")) + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + _tag193 + (be ? " · " + gt("v174JoinTagT") + (_coalN174 > 1 ? "×" + _coalN174 : "") : "") + "</small></span>" +
+          '<span class="go">' + (locked ? "🔒" : "→") + "</span></button>";
+    };
+    var foeRows = _foe193.filter(function (x) { return x.r193.ok; }).slice(0, 16).map(function (x) { return _row193(x, false); }).join("")
+      + _foe193.filter(function (x) { return !x.r193.ok; }).slice(0, 6).map(function (x) { return _row193(x, true); }).join("");
     modal("<h3>⚔ " + gt("v159PickT") + "</h3>" +
       '<div class="sg-note" style="margin-bottom:6px">' + gt("v167PickRouteHintT") + "</div>" +
       '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#e8c988">' + gt("v174RuleShortT") + "</div>" +
+      '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#9fb0c0">' + gt("v193RuleT") + "</div>" +
       '<div class="m159pick"><div class="m159team"><span class="av">' + styledArtSVG(lg, null, true) + "</span>" +
       '<span class="nm"><b>' + esc(t.nm || (T("teamT") + " " + (ti + 1))) + "</b>" +
       "<small>" + gt("v159LeaderT") + " " + esc(lg.name || "?") + " Lv." + cardLv(lead) + " · " + gt("v159TroopsT") + " " + fmt(troops) + "</small>" +
@@ -32001,6 +32066,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         var uM159 = me(); if (!uM159) return;
         var _ti159 = parseInt(t.getAttribute("data-t"), 10) || 0;
         var _dst159 = t.getAttribute("data-n"), _k159 = t.getAttribute("data-k") || "attack";
+        if (_k159 === "attack" && !v193CanAttack(uM159, _dst159)) { toast(gt("v193LockToastT", { c: _dst159 }), "err"); return; }   /* V193：接壤限制 */
         if (_k159 === "attack") { v167Confirm(uM159, _ti159, _dst159); return; }   /* V167：途经城确认 */
         march159Start159(uM159, _ti159, _dst159, _k159);
         return;
@@ -32008,6 +32074,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "v167-go": {
         var uV167 = me(); if (!uV167) return;
         var tiV167 = parseInt(t.getAttribute("data-t"), 10) || 0, dstV167 = t.getAttribute("data-n");
+        if (!v193CanAttack(uV167, dstV167)) { toast(gt("v193LockToastT", { c: dstV167 }), "err"); return; }   /* V193 */
         var alongV167 = [];
         try {
           var _boxes167 = document.querySelectorAll("[data-v167-cn]");
