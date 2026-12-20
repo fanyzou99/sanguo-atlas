@@ -14425,6 +14425,7 @@ var BOTS = [
       c.incGm = gm;
       try { tickXun(u); } catch (eX110m) {}   /* V110：跨月先补结上一月末旬（幂等，jxGm 已对齐则空转） */
       var inc = cityMonthly(u);
+      try { v192FoodRescue(u); } catch (e192f) {}
       /* V82：人口年度增长 + 天灾（所有城池，跨年时结算一次） */
       try { popYearly(u); } catch (eP82) {}
       /* V37：伤兵痊愈 + 兵耗（所有城池，每月结算一次） */
@@ -15033,6 +15034,15 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V192_TAG: function () { return V192_TAG; },
+      v192BestEco: function (uu, ex) { var u192 = uu || me(), b = v192BestEco(u192, ex); return b ? { cn: b.cn, score: v192EcoScore(b.c) } : null; },
+      v192SupportCapture: function (uu, cn) { var u192 = uu || me(), c = v192City(u192, cn); if (!c) return null; return v192SupportCapture(u192, cn, c); },
+      v192BuildAll: function (uu, cn) { var u192 = uu || me(), c = v192City(u192, cn); return c ? v192BuildAll(u192, cn, c) : null; },
+      v192OnCapture: function (uu, cn) { var u192 = uu || me(), c = v192City(u192, cn); return c ? v192OnCapture(u192, cn, c) : null; },
+      v192AutoBuild: function (uu) { return v192AutoBuild(uu || me()); },
+      v192FoodRescue: function (uu) { return v192FoodRescue(uu || me()); },
+      v192City: function (uu, cn) { var u192 = uu || me(), c = v192City(u192, cn); if (!c) return null; return { name: c.name, lv: c.lv, autoBuild192: !!c.autoBuild192, autoUp: !!c.autoUp, res: JSON.parse(JSON.stringify(c.res || {})), bld: JSON.parse(JSON.stringify(c.bld || {})) }; },
+      v192EcoScore: function (uu, cn) { var u192 = uu || me(), c = cn ? v192City(u192, cn) : (u192 && u192.bat ? u192.bat.city : null); return v192EcoScore(c); },
       V191_TAG: function () { return V191_TAG; },
       v191CheckConquest: function (uu, cn, lordOverride) {
         var u191 = uu || me();
@@ -15059,7 +15069,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19790,6 +19800,151 @@ var BOTS = [
   /* V190：反向兑换（资源→积分）跟随档位比例，与 V189 正向对称 */
   var V190_TAG = "V190_REVERSE_EXCHANGE_TIER";
   function v190InAmt(pts) { return v189XchAmt(pts); }   /* 反向投入资源 = 正向产出资源（同档位同比例） */
+  /* ================= V192：攻陷新城自动支援 / 自动建设 / 粮食救济 =================
+     ① 攻陷新城：从经济最好的城调拨 粮1000万/钱1000万/木铜铁各200万 到新城本地仓储；
+     ② 攻陷同时新城所有建筑各 +1 级（扣新城自身资源）；
+     ③ 新城 autoBuild192/autoUp=1 进入自动建设；
+     ④ 心跳对所有 autoBuild192 城持续建设（建筑+城市升级），六职齐全才继续；
+     ⑤ 月结算遍历所有城，粮不足 1 月粮耗 → 经济最好城自动支援 1000 万粮。 */
+  var V192_TAG = "V192_CAPTURE_SUPPORT_AUTOBUILD";
+  var V192_SUPPORT = { rice: 10000000, coin: 10000000, wood: 2000000, copper: 2000000, iron: 2000000 };
+  var V192_FAMINE_RICE = 10000000;
+  var V192_RES = ["rice", "wood", "copper", "iron", "coin"];
+  function v192City(u, cn) { return (u && u.bat && u.bat.cur === cn) ? u.bat.city : (u && u.bat ? u.bat.cities[cn] : null); }
+  function v192EcoScore(c) {
+    if (!c || !c.bld) return -1;
+    var sc = 0;
+    BUILDINGS.forEach(function (b) { var lv = c.bld[b.k] || 0, w = 0; Object.keys(b.out || {}).forEach(function (rk) { w += (b.out[rk] || 0); }); sc += lv * (w || 10); });
+    sc += (c.lv || 1) * 120;
+    return sc;
+  }
+  /* 经济最好的城（排除 excludeCn），返回 {cn, c}；无候选返回 null */
+  function v192BestEco(u, excludeCn) {
+    if (!u || !u.bat) return null;
+    var best = null, bs = -1;
+    (u.bat.owned || []).forEach(function (cn) {
+      if (cn === excludeCn) return;
+      var c = v192City(u, cn); if (!c) return;
+      var sc = v192EcoScore(c);
+      if (sc > bs) { bs = sc; best = { cn: cn, c: c }; }
+    });
+    return best;
+  }
+  function v192Pay(c, cost) {
+    var r = c.res || (c.res = {});
+    var lack = V192_RES.some(function (k) { return (cost[k] || 0) > 0 && (r[k] || 0) < cost[k]; });
+    if (lack) return false;
+    V192_RES.forEach(function (k) { if (cost[k] > 0) r[k] = Math.max(0, (r[k] || 0) - cost[k]); });
+    return true;
+  }
+  function v192BldCost(c, b) {
+    var lv = c.bld[b.k] || 0, out = {};
+    var m = (typeof offEff === "function") ? (1 - offEff(me(), "jz")) : 1;
+    Object.keys(b.cost).forEach(function (rk) { out[rk] = Math.round(b.cost[rk] * (lv + 1) * (1 + 0.6 * lv) * m); });
+    return out;
+  }
+  function v192MaxLv(c) { return 10 * (c.lv || 1); }
+  function v192CityUpCost(c) {
+    var lv = c.lv || 1, k = Math.pow(lv, 1.7);
+    return { rice: Math.round(1500 * k), wood: Math.round(1100 * k), iron: Math.round(500 * k), coin: Math.round(1800 * k) };
+  }
+  /* ① 攻陷支援：从经济最好城调拨定额资源到新城 */
+  function v192SupportCapture(u, cn, nc) {
+    try {
+      if (!u || !u.bat || !nc) return null;
+      var src = v192BestEco(u, cn); if (!src) return null;
+      var sr = src.c.res || (src.c.res = {}), dr = nc.res || (nc.res = {});
+      var moved = {};
+      V192_RES.forEach(function (k) {
+        var want = V192_SUPPORT[k] || 0, give = Math.min(want, Math.max(0, Math.round(sr[k] || 0)));
+        if (give > 0) { sr[k] = Math.max(0, sr[k] - give); dr[k] = (dr[k] || 0) + give; }
+        moved[k] = give;
+      });
+      nc.v192Src = src.cn;
+      try { warNews(u, gt("v192CaptureSupT", { c: cn, s: src.cn, r: fmt(moved.rice), p: fmt(moved.coin), w: fmt(moved.wood), u: fmt(moved.copper), i: fmt(moved.iron) }), "ok"); } catch (eT) {}
+      return moved;
+    } catch (e192s) { return null; }
+  }
+  /* ② 攻陷同时：新城所有建筑各 +1 级 */
+  function v192BuildAll(u, cn, nc) {
+    try {
+      if (!nc || !nc.bld) return { built: 0 };
+      var built = 0, max = v192MaxLv(nc);
+      BUILDINGS.forEach(function (b) {
+        var lv = nc.bld[b.k] || 0;
+        if (lv >= max) return;
+        var cost = v192BldCost(nc, b);
+        if (v192Pay(nc, cost)) { nc.bld[b.k] = lv + 1; built++; }
+      });
+      try { warNews(u, gt("v192BuildAllT", { c: cn, n: built }), "ok"); } catch (eT) {}
+      return { built: built };
+    } catch (e192b) { return { built: 0 }; }
+  }
+  /* 攻陷总入口：支援 + 建筑全升 + 打自动建设标记（切城交给 V192 引擎处理，不打断玩家所在城） */
+  function v192OnCapture(u, cn, nc) {
+    try {
+      if (!u || !u.bat || !nc) return null;
+      if (u.bat.v192Cap && u.bat.v192Cap[cn]) return null;   /* 防重复 */
+      if (!u.bat.v192Cap) u.bat.v192Cap = {};
+      u.bat.v192Cap[cn] = { gm: gMonth(u) };
+      var sup = v192SupportCapture(u, cn, nc);
+      var bld = v192BuildAll(u, cn, nc);
+      nc.autoBuild192 = 1; nc.autoUp = 1;
+      try { warNews(u, gt("v192AutoOnT", { c: cn }), "ok"); } catch (eT) {}
+      return { cn: cn, support: sup, built: bld.built, auto: 1 };
+    } catch (e192o) { return null; }
+  }
+  /* ④ 持续自动建设：对所有 autoBuild192 城推进建筑 + 城市升级（六职齐全才继续） */
+  function v192AutoBuild(u) {
+    u = u || me(); if (!u || !u.bat) return { cities: 0, built: 0, up: 0, paused: 0 };
+    var full = (typeof officesAllFilled === "function") ? officesAllFilled(u) : false;
+    var out = { cities: 0, built: 0, up: 0, paused: 0 };
+    (u.bat.owned || []).forEach(function (cn) {
+      var c = v192City(u, cn);
+      if (!c || !c.autoBuild192) return;
+      out.cities++;
+      if (!full) { out.paused++; return; }   /* 缺成员 → 暂停，不清除标记 */
+      var max = v192MaxLv(c);
+      BUILDINGS.forEach(function (b) {
+        var lv = c.bld[b.k] || 0;
+        if (lv >= max) return;
+        if (v192Pay(c, v192BldCost(c, b))) { c.bld[b.k] = lv + 1; out.built++; }
+      });
+      if (c.upEnd != null) {
+        if (Date.now() >= c.upEnd) {
+          c.lv = (c.lv || 1) + 1; c.upEnd = null;
+          BUILDINGS.forEach(function (b) { var v = c.bld[b.k] || 0; if (v > 0) c.bld[b.k] = Math.min(v + 10, v192MaxLv(c)); });
+          out.up++;
+        }
+      } else {
+        var uc = v192CityUpCost(c);
+        if (v192Pay(c, uc)) { c.upEnd = Date.now() + 60000; c.upTot = 60; }
+      }
+    });
+    return out;
+  }
+  /* ⑤ 粮食救济：月结算遍历所有城，粮不足 1 月粮耗 → 经济最好城支援 1000 万粮 */
+  function v192FoodRescue(u) {
+    u = u || me(); if (!u || !u.bat) return { checked: 0, rescued: [] };
+    var out = { checked: 0, rescued: [] };
+    (u.bat.owned || []).forEach(function (cn) {
+      var c = v192City(u, cn); if (!c) return;
+      out.checked++;
+      var need = 0;
+      try { need = Math.max(1, Math.round((xunRiceCost(u, c).rice || 0) * 3)); } catch (eN) { need = 1; }
+      var r = c.res || (c.res = {});
+      if ((r.rice || 0) >= need) return;
+      var src = v192BestEco(u, cn); if (!src) return;
+      var sr = src.c.res || (src.c.res = {});
+      var give = Math.min(V192_FAMINE_RICE, Math.max(0, Math.round(sr.rice || 0)));
+      if (give <= 0) return;
+      sr.rice = Math.max(0, sr.rice - give); r.rice = (r.rice || 0) + give;
+      c.osup = 0;
+      out.rescued.push({ cn: cn, from: src.cn, n: give });
+      try { warNews(u, gt("v192FamineT", { c: cn, s: src.cn, n: fmt(give) }), "warn"); } catch (eT) {}
+    });
+    return out;
+  }
   function v190Tiers() { return XCH_PTS158.map(function (p) { return { pts: p, amt: v189XchAmt(p), rate: v189XchRate(p) }; }); }
   /* ================= V191：灭国归降抉择（恢复 V120 功能到新版远征破城） =================
      老版 siegeBattle 胜 → siegeVictory step3 弹「允许归降建府邸 / 满门抄斩」；
@@ -24333,6 +24488,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       try { addPoints(u, Math.round(cap / 10), gt("warRelReasonT", { n: cn })); } catch (e) {}
       warNews(u, "「" + cn + "」既下 · 俘获伤兵 " + fmt(cap) + " 放归田野", "ok");
     }
+    try { v192OnCapture(u, cn, nc); } catch (e192cap) {}
     return nc;
   }
   /* ================= V159：编队远征（行军 1 月 + 攻城三月三阶段） =================
@@ -25015,6 +25171,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V192：攻陷支援/自动建设/粮食救济 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v192CaptureSupT: "「{c}」新附 · 自「{s}」调拨 粮{r}·钱{p}·木{w}·铜{u}·铁{i}", v192BuildAllT: "「{c}」城内设施全面开工（各 +1 级，共 {n} 处）", v192AutoOnT: "「{c}」进入自动建设（六职齐全则持续）", v192FamineT: "「{c}」粮不足一月 · 自「{s}」急调 粮{n}" },
+      en: { v192CaptureSupT: "{c} captured — from {s}: grain {r}, coin {p}, wood {w}, copper {u}, iron {i}", v192BuildAllT: "{c}: all facilities +1 level ({n} built)", v192AutoOnT: "{c} entered auto-build (continues when six offices are filled)", v192FamineT: "{c} low on grain — {s} sends {n} grain" },
+      ja: { v192CaptureSupT: "「{c}」新規攻略 · 「{s}」から 粮{r}・銭{p}・木{w}・銅{u}・鉄{i} を輸送", v192BuildAllT: "「{c}」城内施設を一斉着工（各 +1 級、計 {n}）", v192AutoOnT: "「{c}」自動建設開始（六官そろえば継続）", v192FamineT: "「{c}」粮不足 · 「{s}」から粮{n} を緊急輸送" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V189：伤亡快报/攻城强化/兑换档位 三语 ================= */
   (function () {
     var ADD = {
@@ -33117,6 +33286,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
   setInterval(function () {
     var _u2 = me(); if (!_u2) return;
     try { tickCityUp(_u2); } catch (e56c) {}
+    try { v192AutoBuild(_u2); } catch (e192a) {}
     try { tickMarches(_u2); } catch (e56d) {}
     try {
       var _xs110b = tickXun(_u2);
