@@ -15032,8 +15032,20 @@ var BOTS = [
       v188FacTable: function (uu) { return v188FacTable(uu || me()); },
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
-      v188CSS: function () { return v188CSS(); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED */
+      v188CSS: function () { return v188CSS(); },
+      V189_TAG: function () { return V189_TAG; },
+      V189_CONST: function () { return { superior: V189_SUPERIOR, wallLv: V189_FORT_WALL_LV, core: V189_CORE_CITIES.slice(), haozhao: V189_HAOZHAO_GID, rate: JSON.parse(JSON.stringify(V189_XCH_RATE)) }; },
+      v189XchRate: function (p) { return v189XchRate(p); },
+      v189XchAmt: function (p) { return v189XchAmt(p); },
+      v189CasualtyOf: function (uu, ref, rec) { var _u = uu || me(); var _m = (ref && typeof ref === "object") ? ref : march159ById(_u, ref); return v189CasualtyOf(_u, _m, rec); },
+      v189CasualtyHTML: function (uu, ref, rec) { var _u = uu || me(); var _m = (ref && typeof ref === "object") ? ref : march159ById(_u, ref); return v189CasualtyHTML(_u, _m, rec); },
+      v189MonthlySpells: function (uu, ref, gm, opt) { var _u = uu || me(); var _m = (ref && typeof ref === "object") ? ref : march159ById(_u, ref); return v189MonthlySpells(_u, _m, gm == null ? gMonth(_u) : gm, opt || {}); },
+      v189FortMul: function (uu, cn) { return v189FortMul(uu || me(), cn); },
+      v189HaozhaoDef: function (uu, cn) { return v189HaozhaoDef(uu || me(), cn); },
+      v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
+      v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
+      v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19275,6 +19287,7 @@ var BOTS = [
     aLoss = Math.max(0, Math.min(atkBefore, Math.round(aLoss)));
     var capt = Math.max(0, Math.min(defBefore - gLoss, Math.round(gLoss * (0.06 + Math.random() * 0.08))));
     var spells = v184Spells(u, m, gLoss, opt);
+    try { spells = spells.concat(v189MonthlySpells(u, m, gMonth(u), { noSpell: opt.noSpell, forceSpell: opt.forceSpell, gLoss: gLoss })); } catch (e189sp) {}
     var ops = v184OpLines(u, m, aLoss, gLoss, capt, coalition);
     var now = gameNow(u);
     var cumA = (m.lossA || 0) + aLoss;
@@ -19431,7 +19444,7 @@ var BOTS = [
       '<div class="v184dlg"><span>' + esc(gt("v184RatioT")) + '</span><b>1:' + (Math.round(r.ratio * 10) / 10) + " · " + esc(gt("v184WallT")) + " " + r.wall + "</b></div>" +
       '<div class="v184dlg"><span>' + esc(gt("v184CaptT")) + '</span><b>+' + fmt(r.capt || 0) + "</b></div>" +
       '<div class="v184sect">✨ ' + esc(gt("v184SpellT")) + "</div>" + spHtml +
-      '<div class="v184sect">🪖 ' + esc(gt("v184OpsT")) + "</div>" + opHtml +
+      '<div class="v184sect">🪖 ' + esc(gt("v184OpsT")) + "</div>" + opHtml + v189CasualtyHTML(u, m, r) +
       (r.breach ? '<div class="v184brbig">🏆 ' + esc(gt("v184BreachDayT", { n: r.d })) + "</div>" : "") +
       '<div style="text-align:center;margin-top:10px"><button class="sgbtn sm" data-sgact="close">' + T("close") + "</button></div>" + v184CSS() + "</div>";
   }
@@ -19752,6 +19765,157 @@ var BOTS = [
      ④ 城池标牌：旗帜加大，城名加深色胶囊底牌（描边取势力色，我方金框），更易读；
      ⑤ 图例重做：按势力分区卡片（色块 + 名称 + 城数 + 城名），我方置顶高亮。
      全部为显示叠加层：v187OwnerOf / v187CityColor 的归属语义不变，只替换展示色与渲染样式。 */
+  /* ================= V189：逐将伤亡快报 + 每月智力技能 + 敌方攻城强化 + 兑换档位 + 编队实时描述 =================
+     ① v189CasualtyOf/HTML：按出战兵力比例分摊当日我军损失，逐将列出「战前→战后 / 损失」，解释姜维队伤亡大的原因；
+        v189MonthlySpells：每个智力武将每月可施法一次（fire/sow/chaos/tire，火攻有效），结果并入 rec.spells 展示。
+     ② v189FortMul/v189HaozhaoDef/v189CoalWin：敌方需超 2 倍兵力方可破城；城墙>8级、核心城（洛阳/长安/许昌）加固；
+        郝昭守城时敌方战损最高 50:1，胜后追击多俘。win 判定两极与旧逻辑一致（极小/极大 troops 不变）。
+     ③ v189XchRate/Amt：1000★=200:1、1万★=150:1、10万★=100:1，积分→资源按档位浮动。
+     ④ v189SlotNum/v189TeamDesc：编队卡实时兵力/满编与武将所在部队描述，随战斗/配兵即时刷新。 */
+  var V189_TAG = "V189_CASUALTY_SPELL_FORT_EXCH";
+  var V189_SUPERIOR = 2;
+  var V189_FORT_WALL_LV = 8;
+  var V189_CORE_CITIES = ["洛阳", "长安", "许昌"];
+  var V189_HAOZHAO_GID = "s8614";
+  var V189_XCH_RATE = { 1000: 200, 10000: 150, 100000: 100 };
+  function v189XchRate(pts) { return V189_XCH_RATE[+pts] || 100; }
+  function v189XchAmt(pts) { return Math.round((+pts || 1000) * v189XchRate(pts)); }
+
+  /* ---- ① 逐将伤亡快报 ---- */
+  function v189CasualtyOf(u, m, rec) {
+    var arr = [];
+    if (!rec) return arr;
+    if (rec.g186 && rec.g186.length) {
+      rec.g186.forEach(function (x) {
+        if (x && x.loss > 0) arr.push({ name: x.name, gid: x.gid || "", before: x.before, after: x.after, loss: x.loss });
+      });
+    }
+    if (!arr.length && rec.atkLoss > 0) {
+      try {
+        var coalition = march174Coalition(u, m.dst);
+        if (!coalition.length) coalition = [m];
+        var pools = [];
+        coalition.forEach(function (mm) {
+          march159Cards(u, mm).forEach(function (cd) {
+            var g = gById(cd.gid) || {};
+            pools.push({ name: g.name || "?", gid: cd.gid || "", sold: Math.max(0, Math.round(+cd.sold || 0)) });
+          });
+        });
+        var total = 0;
+        pools.forEach(function (p) { total += p.sold; });
+        if (total > 0) pools.forEach(function (p) {
+          var loss = Math.round(rec.atkLoss * p.sold / total);
+          if (loss > 0) arr.push({ name: p.name, gid: p.gid, before: p.sold, after: p.sold - loss, loss: loss });
+        });
+      } catch (e189c) {}
+    }
+    arr.sort(function (a, b) { return b.loss - a.loss; });
+    return arr;
+  }
+  function v189CasualtyHTML(u, m, rec) {
+    var arr = v189CasualtyOf(u, m, rec);
+    if (!arr.length) return "";
+    var rows = arr.map(function (x) {
+      return '<div class="v189crow"><b>' + esc(x.name) + '</b><span>' + fmt(x.before) + " → " + fmt(x.after) + "</span><em>-" + fmt(x.loss) + "</em></div>";
+    }).join("");
+    return '<div class="v189cas"><div class="v189cashd">🩸 ' + esc(gt("v189CasT")) + " <small>" + esc(gt("v189CasHintT")) + "</small></div>" + rows + "</div>" + v189CasCSS();
+  }
+  function v189CasCSS() {
+    return '<style>.v189cas{border:1px solid rgba(224,150,120,.35);border-radius:9px;padding:7px 9px;margin:8px 0;background:rgba(224,120,90,.06)}' +
+      ".v189cashd{font-size:12px;color:#ffc9ae;font-weight:700;margin-bottom:5px}.v189cashd small{font-weight:400;color:#c79e8e;font-size:10px}" +
+      ".v189crow{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-1,#dfe6ef);padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.06)}" +
+      ".v189crow b{min-width:56px;color:#f0d9b0}.v189crow span{color:#9fb0c8}.v189crow em{margin-left:auto;font-style:normal;color:#ff9a86;font-weight:700}</style>";
+  }
+  /* 每个智力武将每月一次技能（火攻等有效），并入 rec.spells 展示；不改 v184Spells 语义 */
+  function v189MonthlySpells(u, m, gm, opt) {
+    opt = opt || {};
+    var out = [];
+    if (opt.noSpell || !u || !m) return out;
+    if (!m.sp189 || typeof m.sp189 !== "object") m.sp189 = {};
+    var cards = march159Cards(u, m);
+    cards.forEach(function (cd) {
+      var g = gById(cd.gid) || {};
+      var intel = Math.max(0, +g["in"] || 0) + Math.max(0, +cd["in"] || 0);
+      if (intel < 50) return;
+      var key = (cd.gid || cd.id || "") + "_" + gm;
+      if (m.sp189[key]) return;
+      var chance = Math.min(0.9, 0.45 + intel / 130);
+      if (!opt.forceSpell && Math.random() >= chance) return;
+      m.sp189[key] = 1;
+      var pool = V184_SPELLS.slice();
+      var pick = pool[Math.floor(Math.random() * pool.length)] || V184_SPELLS[0];
+      var dmg = Math.max(1, Math.round((opt.gLoss || 1000) * (0.08 + Math.random() * 0.12)));
+      out.push({ who: g.name || "?", kind: pick.k, intel: intel, gid: cd.gid || "", dmg: dmg,
+        txt: gt(pick.key, { n: g.name || "?", d: fmt(dmg) }) });
+    });
+    return out;
+  }
+
+  /* ---- ② 敌方攻城强化 ---- */
+  function v189FortMul(u, cn) {
+    var mul = 1;
+    try {
+      var c = cityObjOf(u, cn);
+      if (c) {
+        var wall = Math.max(0, +((c.bld && c.bld.wall) || 0));
+        if (wall > V189_FORT_WALL_LV) mul += Math.min(1.2, (wall - V189_FORT_WALL_LV) * 0.06);
+        if (V189_CORE_CITIES.indexOf(cn) >= 0) mul += 0.35;
+      }
+    } catch (e189f) {}
+    return mul;
+  }
+  function v189HaozhaoDef(u, cn) {
+    try {
+      var c = cityObjOf(u, cn);
+      if (!c) return false;
+      var hit = false;
+      (c.teams || []).forEach(function (t) {
+        TEAM_POS.forEach(function (p) {
+          var cid = t.slots && t.slots[p.k];
+          if (!cid) return;
+          var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+          if (cd && cd.gid === V189_HAOZHAO_GID) hit = true;
+        });
+      });
+      return hit;
+    } catch (e189h) { return false; }
+  }
+  function v189CoalWin(u, cn, defP, atkP) {
+    /* 敌方不足 2 倍兵力不能胜：守方战力×2 >= 攻方则守方胜 */
+    return (defP * V189_SUPERIOR) >= atkP;
+  }
+
+  /* ---- ④ 编队实时描述 ---- */
+  function v189SlotNum(u, cd, c) {
+    var capR = troopCapEff(cd, gById(cd.gid) || {}, c);
+    var cur = Math.max(0, Math.round(cd.sold == null ? capR : Math.min(+cd.sold, capR)));
+    return fmt(cur) + "/" + fmt(capR) + (cur >= capR * 0.98 ? " ✅" : "");
+  }
+  function v189TeamDesc(u, cid) {
+    if (!u || !u.bat) return "";
+    var out = "";
+    try {
+      Object.keys(u.bat.cities || {}).concat([u.bat.cur]).forEach(function (nm) {
+        var oc = cityObjOf(u, nm);
+        if (!oc) return;
+        (oc.teams || []).forEach(function (t, ti) {
+          TEAM_POS.forEach(function (p) {
+            if (t.slots && t.slots[p.k] === cid) {
+              var g = gById(cdGid(u, cid)) || {};
+              out = (nm || "") + " · " + (t.nm || "队" + (ti + 1)) + " · " + posName(p) +
+                (ti === 0 ? "" : " · " + fmt(troopOfCard((u.cards || []).filter(function (x) { return x.id === cid; })[0] || {}, g)));
+            }
+          });
+        });
+      });
+    } catch (e189d) {}
+    return out;
+  }
+  function cdGid(u, cid) {
+    var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
+    return cd ? cd.gid : "";
+  }
+
   var V188_TAG = "V188_MAP_TERRITORY_STYLE";
   var V188_DIAMOND = "600,84 1170,408 609,690 44,401";
   var V188_GRID = 20;
@@ -21292,9 +21456,11 @@ var BOTS = [
     var df = coalDefForce(u, cn);
     var wallF = wallDefMul(u, cn);
     var militia = Math.round((c.pool || 0) * 0.35);
-    var defP = (df.sold + militia) * wallF * (manual ? 1 : 0.85) * (0.85 + Math.random() * 0.35);
+    var v189fort = v189FortMul(u, cn);
+    var v189hz = v189HaozhaoDef(u, cn);
+    var defP = (df.sold + militia) * wallF * v189fort * (manual ? 1 : 0.85) * (0.85 + Math.random() * 0.35);
     var atkP = (st.troops || 0) * (0.85 + Math.random() * 0.35);
-    var win = defP >= atkP;
+    var win = v189CoalWin(u, cn, defP, atkP);   /* V189：敌方不足 2 倍兵力不能破城 */
     var names = st.members.map(function (m) { return m.lord; }).join("、");
     var res = c.res || u.res, r = { win: win, target: cn, members: names, foe: st.troops, def: Math.round(defP) };
     /* V153：联军名将出阵特技——守城战亦会大量杀伤守军（阵前突击/火攻）
@@ -21323,7 +21489,8 @@ var BOTS = [
     c.pool = Math.max(0, (c.pool || 0) - militia);       /* 民兵参战消耗 */
     if (win) {
       var foeLoss = Math.round((st.troops || 0) * (0.4 + Math.random() * 0.2));
-      var drafted = refillLowestSoldier(u, Math.round(foeLoss * 0.6), cn);
+      if (v189hz) foeLoss = Math.min(st.troops || 0, Math.max(foeLoss, Math.round((st.troops || 0) * 0.92)));   /* V189：郝昭守城 50:1 敌战损 */
+      var drafted = refillLowestSoldier(u, Math.round(foeLoss * (v189hz ? 0.75 : 0.6)), cn);
       var capt = foeLoss - drafted;
       c.pool = (c.pool || 0) + capt;
       var copper = 300 + Math.round((st.troops || 0) * 0.08);
@@ -24794,6 +24961,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V189：伤亡快报/攻城强化/兑换档位 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v189CasT: "逐将伤亡明细", v189CasHintT: "（按出战兵力比例分摊，兵多者损失多）", v189RateT: "比例 {a}:1" },
+      en: { v189CasT: "Casualties by general", v189CasHintT: "(split by deployed troops; more troops, more loss)", v189RateT: "Rate {a}:1" },
+      ja: { v189CasT: "武将別の損害", v189CasHintT: "（出兵兵力比で按分、兵が多いほど損失大）", v189RateT: "比率 {a}:1" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V188：地图势力显示优化 三语 ================= */
   (function () {
     var ADD = {
@@ -28745,6 +28925,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         (card ? '<span class="sg-slot-av">' + styledArtSVG(g, null, true) + "</span>" : '<span class="sg-slot-av sg-slot-av-e">＋</span>') +
         "<b>" + posName(p) + "</b>" + (card ? "<span>" + esc(g ? g.name : "?") + " <i>Lv." + cardLv(card) + "</i></span>" : '<span style="opacity:.45">' + T("slotEmpty") + "</span>") +
         (card ? '<span class="sg-slot-arm">' + esc(armTxt) + "</span>" : "") +
+        (card ? '<span class="v189slotnum">' + esc(v189SlotNum(u, card, c)) + "</span>" : "") +
         (card ? '<span style="display:block;width:100%">' + v73BarsHTML(cb73).both + "</span>" : "") +
         "</button>" };
   }
@@ -28813,6 +28994,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       ".sg-slot-av{width:40px;height:40px;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;flex:none;border:1px solid rgba(201,164,92,.35)}" +
       ".sg-slot-av img{width:100%;height:100%;object-fit:cover;object-position:top}.sg-slot-av svg{width:100%;height:100%}.sg-slot-av-e{font-size:18px;color:#5a6172}" +
       ".sg-slot-arm{font-size:9px;color:#9ec9ff!important}" +
+      ".v189slotnum{font-size:9px;color:#e8c988!important;font-weight:700}" +
       ".sg-slot-bar{width:100%;height:7px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;display:block;position:relative}" +
       ".sg-slot-bar i{display:block;height:100%;border-radius:4px;transition:width .3s}.sg-slot-bar em{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:7px;line-height:1;color:#f2f6fa;text-shadow:0 1px 1px rgba(0,0,0,.9);pointer-events:none}" +
       ".sg-slot-miss{font-size:8px!important;color:#e6a887!important}.sg-slot-cap{font-size:8.5px!important;color:var(--ink-3)!important}" +
@@ -30102,11 +30284,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     /* V28 积分⇄资源兑换 */
     var RESDEF = [["rice", "gsGrain", "🌾"], ["wood", "gsWood", "🪵"], ["copper", "gsCopper", "⛏"], ["iron", "gsIron", "🔩"], ["coin", "gsCoin", "🪙"]];
     /* V158：积分→资源可选档位（1★ = 100 资源）：1千 / 1万 / 10万，默认 1千＝10万资源（与旧版一致） */
-    var tierPts = xchTier158(), tierAmt = tierPts * 100;
+    var tierPts = xchTier158(), tierAmt = v189XchAmt(tierPts);   /* V189：兑换比例随档位 200:1/150:1/100:1 */
     var tierRow = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px">' +
       '<small style="color:var(--ink-3,#9fb0c8)">' + gt("shopXchTier158") + "</small>" +
       XCH_PTS158.map(function (p) { return '<button class="sgchip' + (p === tierPts ? " on" : "") + '" data-bat="xch-tier158" data-pts="' + p + '">' + fmtAmt158(p) + " ★</button>"; }).join("") +
-      '<small style="color:var(--ink-3,#9fb0c8);margin-left:auto">' + fmtAmt158(tierPts) + " ★ → " + fmtAmt158(tierAmt) + "</small></div>";
+      '<small style="color:var(--ink-3,#9fb0c8);margin-left:auto">' + fmtAmt158(tierPts) + " ★ → " + fmtAmt158(tierAmt) + " · " + esc(gt("v189RateT", { a: v189XchRate(tierPts) })) + "</small></div>";
     var exOut = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="pts2res" data-r="' + x[0] + '" data-pts="' + tierPts + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>' + fmtAmt158(tierAmt) + ' ' + esc(T(x[1])) + '</b><small>' + gt("shopFromT", { p: fmtAmt158(tierPts) }) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");
     var exIn = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="res2pts" data-r="' + x[0] + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>1000 ★</b><small>20万 ' + x[2] + " " + esc(T(x[1])) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");
     return '<style>' + CSSV136 + '</style><div class="sg-shopbg136"><div class="sg-shopbg-hd136">🏪 ' + T("shopT") + ' · <small style="color:#c9b98a;font-weight:600">' + gt("shopBgHintT") + '</small></div><div class="sg-note" style="margin-bottom:10px">' + T("shopT") + " · " + T("points") + " <b>" + fmt(u.points) + "</b>　·　🪙 " + fmt((u.res || {}).coin || 0) + " · ⛏ " + fmt((u.res || {}).copper || 0) + " · 🔩 " + fmt((u.res || {}).iron || 0) + "</div>" +
@@ -32687,7 +32869,7 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "pts2res": {
         ensureRes(u);
         var xr = t.getAttribute("data-r"); if (!xr) return;
-        var needP = xchTier158Of(t), amtR = needP * 100;
+        var needP = xchTier158Of(t), amtR = v189XchAmt(needP);   /* V189：兑换比例随档位 */
         if ((u.points || 0) < needP) return toast(T("ptsLack"), "err");
         addPoints(u, -needP, T("shopXchOut") + " · " + xr);
         u.res[xr] = (u.res[xr] || 0) + amtR;
