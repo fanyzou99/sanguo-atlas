@@ -15033,6 +15033,17 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V191_TAG: function () { return V191_TAG; },
+      v191CheckConquest: function (uu, cn, lordOverride) {
+        var u191 = uu || me();
+        var w191 = u191 ? warState(u191) : null;
+        var ec191 = w191 && cn ? w191.cities[cn] : null;
+        if (ec191 && !ec191.name) ec191.name = cn;
+        return v191CheckConquest(u191, ec191, { dst: cn, capt: 0 }, lordOverride);
+      },
+      v191Asked: function (uu) { var u191 = uu || me(); return u191 && u191.bat ? JSON.parse(JSON.stringify(u191.bat.v191Asked || {})) : {}; },
+      v191Sgs: function () { return SGS ? { step: SGS.step, lord: SGS.lord, cn: SGS.cn, fled: SGS.fled, exec: SGS.exec, houseInfo: !!SGS.houseInfo } : null; },
+      houseExecute: function (uu, ref) { var _u = uu || me(); return houseExecute(_u, ref && typeof ref === "object" ? ref : { lord: (ref || ""), cn: "" }); },
       V190_TAG: function () { return V190_TAG; },
       v190InAmt: function (p) { return v190InAmt(p); },
       v190Tiers: function () { return v190Tiers(); },
@@ -15048,7 +15059,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19780,6 +19791,37 @@ var BOTS = [
   var V190_TAG = "V190_REVERSE_EXCHANGE_TIER";
   function v190InAmt(pts) { return v189XchAmt(pts); }   /* 反向投入资源 = 正向产出资源（同档位同比例） */
   function v190Tiers() { return XCH_PTS158.map(function (p) { return { pts: p, amt: v189XchAmt(p), rate: v189XchRate(p) }; }); }
+  /* ================= V191：灭国归降抉择（恢复 V120 功能到新版远征破城） =================
+     老版 siegeBattle 胜 → siegeVictory step3 弹「允许归降建府邸 / 满门抄斩」；
+     新版远征/零守军占领走 v178BreachWin → siegeCapture 直接占领，绕过抉择。
+     破城后若被攻破君主已无余城（灭国）→ 复用老版 step3 画面弹归降抉择。 */
+  var V191_TAG = "V191_CONQUEST_SURRENDER";
+  function v191CheckConquest(u, ec, m, lordOverride) {
+    try {
+      if (!u || !ec || !u.bat) return false;
+      var lord = lordOverride || ec.lord || "";
+      if (!lord || lord === "—" || lord === "?" || lord === "我方") return false;
+      var cn = ec.name || (m && m.dst) || "";
+      var wlk = ec.wlk || "";
+      var wl = warlordByKey(wlk) || warlordOf(cn) || { k: wlk, lord: lord, title: "", color: "#c9a45c" };
+      /* 敌君主是否还有别城：真实流程当前城已被 siegeCapture 删除；诊断场景需排除自身 */
+      var rest = lordRestCities(u, lord).filter(function (cn2) { return cn2 !== cn; });
+      if (rest.length) return false;                     /* 尚有别城 → 君主逃走，不弹 */
+      if (!u.bat.v191Asked) u.bat.v191Asked = {};
+      if (u.bat.v191Asked[lord]) return false;           /* 防重复 */
+      u.bat.v191Asked[lord] = { city: cn, gm: gMonth(u) };
+      var capt = Math.max(0, Math.round((m && m.capt) || 0));
+      SGS = {
+        cn: cn, lord: lord, wl: wl, ec: ec,
+        step: 3, fled: null, captured: true, fin: false,
+        kill: 0, capt: capt, loss: 0,
+        vic: { kill: 0, capt: capt, loot: {} }
+      };
+      try { save(); } catch (eS191) {}
+      try { siegeVictory(); } catch (eV191) {}
+      return true;
+    } catch (e191) { return false; }
+  }
   var V189_SUPERIOR = 2;
   var V189_FORT_WALL_LV = 8;
   var V189_CORE_CITIES = ["洛阳", "长安", "许昌"];
@@ -20964,6 +21006,7 @@ var BOTS = [
         loot: { coin: Math.round(cap * 0.22), rice: Math.round(cap * 0.35), wood: Math.round(cap * 0.12),
           copper: Math.round(cap * 0.08), iron: Math.round(cap * 0.08) } } };
     try { siegeCapture(u, S178, "enl"); } catch (eBCap178) {}
+    try { v191CheckConquest(u, ec, m); } catch (e191c) {}   /* V191：灭国 → 归降/抄斩抉择 */
     m.capt = (S178.vic && S178.vic.capt) || 0;
     m.battle = { rounds: 0, win: true, lossA: m.lossA || 0, foeTot: 0, foeLeft: 0,
       pR: march159Troops(u, m), pM: 0, breach178: true };
