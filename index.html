@@ -15034,6 +15034,10 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V195_TAG: function () { return V195_TAG; },
+      v195FoeAdjacent: function (uu, cn) { return v195FoeAdjacent(uu || me(), cn); },
+      v195FoeReachable: function (uu, owned) { var x = uu || me(); return v195FoeReachable(x, owned || v193MyCities(x)); },
+      v195FoeLocked: function (uu, owned) { var x = uu || me(); return v195FoeLocked(x, owned || v193MyCities(x)); },
       V194_TAG: function () { return V194_TAG; },
       v194Unlocked: function (uu) { return v194Unlocked(uu || me()); },
       v194Get: function (uu) { var m = v194Get(uu || me()); return m ? JSON.parse(JSON.stringify(m)) : null; },
@@ -15086,7 +15090,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -19122,8 +19126,16 @@ var BOTS = [
     if (cns.length < 2) return null;
     var pool = cns.filter(function (cn) { return w.cities[cn] && (w.cities[cn].troops || 0) >= 5000; });
     if (pool.length < 2) return null;
+    /* V195：势力互攻亦须接壤——dst 至少与一座不同势力的敌城地理接壤，避免跨图互攻 */
+    var _adj194dst = pool.filter(function (cn) {
+      return v195FoeAdjacent(u, cn, w).ok;
+    });
+    if (_adj194dst.length) pool = _adj194dst;
+    if (pool.length < 2) return null;
     var dst = pool[Math.floor(Math.random() * pool.length)], dec = w.cities[dst] || {};
-    var srcs = pool.filter(function (cn) { return cn !== dst && (w.cities[cn].wlk || "") !== (dec.wlk || ""); });
+    var srcs = pool.filter(function (cn) {
+      return cn !== dst && (w.cities[cn].wlk || "") !== (dec.wlk || "") && v195FoeAdjacent(u, cn, w).ok;
+    });
     if (!srcs.length) return null;
     var src = srcs[Math.floor(Math.random() * srcs.length)], sc = w.cities[src];
     var wl = warlordByKey(sc.wlk) || warlordOf(src) || { k: sc.wlk || "", lord: gt("v181FoeT"), color: "#b06a5a" };
@@ -20108,6 +20120,36 @@ var BOTS = [
       goal: m && m.goal ? { kind: m.goal.kind || "", target: m.goal.target || "" } : { kind: "", target: "" },
       goalText: v194GoalText(u)
     };
+  }
+  /* ================= V195：敌方攻击也须接壤（修复不接触城被跨图攻击 BUG） =================
+     V193 只约束玩家出征；敌方联盟进犯(coalitionMonthly)与势力互攻(v181MakeFactionMarch)
+     仍从全部城池随机挑目标，导致与我方不接触、也不接壤任何敌城的我方城（如被己方
+     城池包围的濮阳）仍被跨图攻击。本版令敌方目标同样遵守「地理接壤」：我方城须与至少
+     一座敌城距离 ≤ V195_ADJ_KM(300km) 才会被列为进犯目标。注：不采用同势力标签(f)判定，
+     因所有城历史标签均为魏/蜀/吴，同标签会把包围城误判为接壤（如濮阳-临淄320km）。 */
+  var V195_TAG = "V195_FOE_ADJACENT_ATTACK";
+  var V195_ADJ_KM = 300;
+  function v195FoeAdjacent(u, myCity, w) {
+    if (!u || !u.bat || !myCity) return { ok: false, km: Infinity, via: "", why: "no_city" };
+    w = w || warState(u);
+    var best = Infinity, via = "", i = 0, km = 0;
+    var keys = Object.keys(w.cities || {});
+    for (i = 0; i < keys.length; i++) {
+      var ec = keys[i]; if (ec === myCity) continue;
+      km = v167DistKm(myCity, ec);
+      if (km < best) { best = km; via = ec; }
+      if (km <= V195_ADJ_KM) return { ok: true, via: ec, km: km, why: "adj" };
+    }
+    return { ok: false, km: best, via: via, why: "far" };
+  }
+  /* 过滤出「与敌城接壤」的我方城，作为敌方进犯候选池 */
+  function v195FoeReachable(u, owned, w) {
+    w = w || warState(u);
+    return (owned || []).filter(function (cn) { return v195FoeAdjacent(u, cn, w).ok; });
+  }
+  function v195FoeLocked(u, owned, w) {
+    w = w || warState(u);
+    return (owned || []).filter(function (cn) { return !v195FoeAdjacent(u, cn, w).ok; });
   }
   /* ================= V193：接壤攻打策略（邻接扩张） =================
      规则：敌城须与我方任一城池接壤，或与我方同势力城池接触，才可攻打；否则须先攻下临近城池。
@@ -21828,6 +21870,9 @@ var BOTS = [
     if (force < 600) return null;
     /* V154：先估兵力再挑目标——优先偷袭势力弱、守备薄且能凑够倍数的城（主城可被进犯但永不可陷落） */
     var gc154c = function (cn154c) { return cityObjOf(u, cn154c); };
+    /* V195：只从与敌城接壤的我方城挑进犯目标——不接触的城（如被己方城包围者）不再被跨图攻击 */
+    owned = v195FoeReachable(u, owned, w);
+    if (!owned.length) return null;
     var target = pickPrey154(owned, force, null, null, gc154c);
     if (!target) return null;
     var tc = gc154c(target);
@@ -25378,6 +25423,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V195：敌方接壤攻击 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v195RuleT: "攻守同律：敌方也只能进犯与我方城池地理接壤（≤300km）的城；被己方城包围、不与任何敌城接壤的城不会被跨图攻击", v195SafeT: "未接壤敌城·安全", v195FoeAdjT: "接壤敌城·可遭进犯" },
+      en: { v195RuleT: "Same rule both ways: foes can only attack cities geographically adjacent (≤300km) to our cities; cities surrounded by our own territory and not touching any foe are safe from cross-map attacks", v195SafeT: "no adjacent foe·safe", v195FoeAdjT: "foe adjacent·attackable" },
+      ja: { v195RuleT: "攻守同律：敵も自城に地理接壤（≤300km）する城のみ攻撃可。自城に囲まれ敵城と接しない城は遠隔攻撃されない", v195SafeT: "敵城未接壤·安全", v195FoeAdjT: "敵城接壤·攻撃可" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V194：军团长 三语 ================= */
   (function () {
     var ADD = {
