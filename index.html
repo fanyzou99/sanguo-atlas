@@ -15034,6 +15034,9 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V196_TAG: function () { return V196_TAG; },
+      v196CanRecall: function (uu, ref) { var _u = uu || me(); return v196CanRecall(_u, (ref && typeof ref === "object") ? ref : march159ById(_u, ref)); },
+      v196Recall: function (uu, ref) { var _u = uu || me(); return v196Recall(_u, (ref && typeof ref === "object") ? ref.id : ref); },
       V195_TAG: function () { return V195_TAG; },
       v195FoeAdjacent: function (uu, cn) { return v195FoeAdjacent(uu || me(), cn); },
       v195FoeReachable: function (uu, owned) { var x = uu || me(); return v195FoeReachable(x, owned || v193MyCities(x)); },
@@ -15090,7 +15093,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -20120,6 +20123,41 @@ var BOTS = [
       goal: m && m.goal ? { kind: m.goal.kind || "", target: m.goal.target || "" } : { kind: "", target: "" },
       goalText: v194GoalText(u)
     };
+  }
+  /* ================= V196：出征部队详情「撤回原城」（原兵力无损返回对应城池） =================
+     V178 退兵仅限僵持/攻坚且折损 20%，行军/抵达阶段无法撤回。本版在出征详情弹窗与远征军情
+     面板行新增「↩ 撤回原城」：任意存活远征（进攻/调防、stage 0~3）均可随时召回，不额外折损，
+     原兵力全额返回 m.src 对应城池。兵力本体即武将卡 cd.sold，出征时 t.m159 标离开源城，
+     故清 t.m159（march159Return159）后卡牌 sold 原样计入源城驻军即完成「原兵力返回对应城池」；
+     既有战损 m.lossA 仍按原逻辑记伤兵，不复活已阵亡士卒。不动 v178CanRetreat/v178Retreat。 */
+  var V196_TAG = "V196_RECALL_OPTION";
+  function v196CanRecall(u, m) {
+    if (!u || !m || m.done) return false;
+    if (!cityObjOf(u, m.src)) return false;   /* 源城须仍在，确保「返回对应城池」 */
+    return march159Troops(u, m) > 0;
+  }
+  function v196Recall(u, id) {
+    u = u || me(); if (!u) return { err: "no user" };
+    var m = march159ById(u, id);
+    if (!m || m.done) return { err: gt("v196NoMarchT") };
+    if (!v196CanRecall(u, m)) return { err: gt("v196RecallHintT", { c: m.src }) };
+    var st0 = m.stage || 0, src = m.src, before = march159Troops(u, m);
+    try { v178DayPush(u, m, st0, gt("v196RecallT")); } catch (eD196) {}
+    try { if (sup165Joined(m)) march165ReturnAlly(u, m, false); } catch (eAlly196) {}
+    try { march159Return159(u, m); } catch (eRet196) {}
+    m.done = true; m.result = "retreat"; m.stage = 4; m.recall196 = true;
+    m.logs.unshift({ s: st0, k: "recall196", txt: gt("v196RecallDoneT", { t: march159Name(u, m), c: src, n: fmt(before) }) });
+    try {
+      warLogPush162(u, { kind: "expedition", title: gt("v159AttackT") + "·" + m.dst,
+        detail: gt("v196RecallDoneT", { t: march159Name(u, m), c: src, n: fmt(before) }), win: false,
+        a: before, b: 0, result: "recall196", src: src, dst: m.dst, weather: "", moments: [] });
+    } catch (eLog196) {}
+    warNews(u, "↩ " + gt("v196RecallDoneT", { t: march159Name(u, m), c: src, n: fmt(before) }), "warn");
+    try { v180OnRetreat(u, { city: m.dst, to: src, cut: 0, left: before, stage: st0 }); } catch (eCine196) {}
+    toast("↩ " + gt("v196RecallDoneT", { t: march159Name(u, m), c: src, n: fmt(before) }), "warn", 7000);
+    try { save(); } catch (eSave196) {}
+    try { refreshBattle(); } catch (eRef196) {}
+    return { ok: 1, back: before, src: src };
   }
   /* ================= V195：敌方攻击也须接壤（修复不接触城被跨图攻击 BUG） =================
      V193 只约束玩家出征；敌方联盟进犯(coalitionMonthly)与势力互攻(v181MakeFactionMarch)
@@ -25423,6 +25461,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V196：出征撤回原城 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v196RecallT: "撤回原城", v196RecallHintT: "随时撤回出征部队，原兵力全额返回「{c}」（无折损）", v196RecallDoneT: "「{t}」已撤回「{c}」，{n} 兵力归城", v196NoMarchT: "无此出征部队", v196RecallNoneT: "该部队已无兵可撤回" },
+      en: { v196RecallT: "Recall", v196RecallHintT: "Recall the expedition anytime; all troops return to {c} intact", v196RecallDoneT: "{t} recalled to {c}, {n} troops returned", v196NoMarchT: "No such expedition", v196RecallNoneT: "No troops left to recall" },
+      ja: { v196RecallT: "撤兵帰城", v196RecallHintT: "遠征部隊をいつでも撤回、原兵力は無傷で「{c}」へ帰還", v196RecallDoneT: "「{t}」が「{c}」へ撤回、{n} 兵力が帰還", v196NoMarchT: "その遠征部隊なし", v196RecallNoneT: "撤回可能な兵力なし" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V195：敌方接壤攻击 三语 ================= */
   (function () {
     var ADD = {
@@ -28234,7 +28285,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         '<span class="sp"></span><small style="color:#ffd76a">' + gt("v159RemainT", { n: march159Left(u, m) }) + "</small>" +
         (canTianji174 ? '<button class="sgbtn sm ghost" data-bat="march-tianji174" data-id="' + esc(m.id) + '" title="' + esc(gt("v174TianjiHintT")) + '">🐴 ' + gt("v174TianjiT") + "</button>" : "") +
         (isLead174 && coal174.length > 1 ? '<button class="sgbtn sm ghost" data-bat="campaign-report185" data-id="' + esc(m.id) + '" title="' + esc(gt("v185HintT")) + '" style="border-color:rgba(201,164,92,.6);color:#e8c988">🏰 ' + gt("v185CampaignT") + "</button>" : "") +
-        (v178CanRetreat(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-retreat178" data-id="' + esc(m.id) + '" title="' + esc(gt("v178RetreatHintT")) + '" style="border-color:rgba(224,99,90,.45);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
+                (v196CanRecall(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-recall196" data-id="' + esc(m.id) + '" title="' + esc(gt("v196RecallHintT", { c: m.src })) + '" style="border-color:rgba(143,214,148,.55);color:#b8f0c6">↩ ' + gt("v196RecallT") + "</button>" : "") +
+(v178CanRetreat(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-retreat178" data-id="' + esc(m.id) + '" title="' + esc(gt("v178RetreatHintT")) + '" style="border-color:rgba(224,99,90,.45);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
         (v179CanChallenge(u, m) ? '<button class="sgbtn sm ghost" data-bat="march-duel179" data-id="' + esc(m.id) + '" title="' + esc(gt("v179ChallengeHintT")) + '" style="border-color:rgba(201,164,92,.5);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
         '<button class="sgbtn sm ghost" data-bat="march-report" data-id="' + esc(m.id) + '">📜 ' + gt("v159DetailT") + "</button></div>" +
         '<div class="m159sub"><span>' + gt("v159LeaderT") + " <b>" + esc(lead.name) + "</b></span><span>" + gt("v159TroopsT") + " <b>" + fmt(march159Troops(u, m)) + "</b></span>" +
@@ -28270,6 +28322,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     var res = m.done ? (m.result === "win" ? "🏆 " + gt("v159WinT", { c: m.dst, t: march159Name(u, m) })
       : m.result === "lose" ? "🏳 " + gt("v159LoseT", { t: march159Name(u, m), s: m.src })
         : m.result === "move" ? "🚩 " + gt("v159MovedT", { t: march159Name(u, m), c: m.dst })
+          : m.result === "retreat" ? "↩ " + gt("v196RecallDoneT", { t: march159Name(u, m), c: m.src, n: fmt(march159Troops(u, m)) })
           : "⚠ " + gt("v159AbortT", { c: m.dst })) : gt("v159RemainT", { n: march159Left(u, m) });
     /* V174：联合攻城态势 / 田忌赛马 / 车轮战逐阵对决记录（修复：原占位变量 coal174Html/tianji174Html/duel174Html 未定义导致打开战报报错） */
     var coal174Html = "", tianji174Html = "", duel174Html = "";
@@ -28333,7 +28386,8 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       sup163PanelHTML(u, m) +
     '<div style="margin-top:9px;text-align:center;font-size:12px;color:#e8c988">' + res + "</div>" +
       '<div style="text-align:center;margin-top:11px">' +
-      (v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
+            (v196CanRecall(u, m) ? '<button class="sgbtn sm" data-bat="march-recall196" data-id="' + esc(m.id) + '" title="' + esc(gt("v196RecallHintT", { c: m.src })) + '" style="margin-right:8px;border-color:rgba(143,214,148,.6);color:#b8f0c6">↩ ' + gt("v196RecallT") + "</button>" : "") +
+(v178CanRetreat(u, m) ? '<button class="sgbtn sm" data-bat="march-retreat178" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(224,99,90,.55);color:#ffc9a8">🏳 ' + gt("v178RetreatT") + "</button>" : "") +
       (v179CanChallenge(u, m) ? '<button class="sgbtn sm" data-bat="march-duel179" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">⚔ ' + gt("v179ChallengeT") + "</button>" : "") +
       (v185Has(u, m) ? '<button class="sgbtn sm" data-bat="campaign-report185" data-id="' + esc(m.id) + '" style="margin-right:8px;border-color:rgba(201,164,92,.6);color:#e8c988">🏰 ' + gt("v185CampaignT") + "</button>" : "") +
       '<button class="sgbtn sm" data-bat="v180-replay" style="margin-right:8px;border-color:rgba(155,180,220,.5);color:#bcd0f0">🎬 ' + gt("v180ReplayT") + "</button>" +
@@ -32356,6 +32410,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
         try { modal(kV187 ? v187ResultHTML(uV181g, rV181) : v181ResultHTML(uV181g, rV181), "march"); } catch (eV181m) {}
         try { toast((rV181.win ? "🏆 " : "🏳 ") + rV181.txt, rV181.win ? "ok" : "warn", 6800); } catch (eV181t) {}
         try { refreshBattle(); } catch (eV181r) {}
+        return;
+      }
+      /* ---------- V196：出征详情「撤回原城」（原兵力无损返回对应城池） ---------- */
+      case "march-recall196": {
+        var uR196 = me(); if (!uR196) return;
+        var rR196 = v196Recall(uR196, t.getAttribute("data-id"));
+        if (rR196 && rR196.err) toast(rR196.err, "err");
+        else { try { closeModal(); } catch (eRc196) {} try { refreshBattle(); } catch (eRr196) {} }
         return;
       }
       /* ---------- V178：僵持/决战阶段退兵回原城 ---------- */
