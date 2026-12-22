@@ -15039,10 +15039,13 @@ var BOTS = [
       V198_TAG: function () { return V198_TAG; },
       V198_SIDES: function () { return V198_SIDES; },
       V198_MULT: function () { return V198_MULT; },
+      V199_TAG: function () { return V199_TAG; },
+      V199_INHERIT: function () { return V199_INHERIT; },
       v198Adjacent: function (cn) { return v198Adjacent(me(), cn); },
       v198OwnerOf: function (uu, cn) { var _u = uu || me(); return v198OwnerOf(_u, cn, warState(_u)); },
       v198FactionTroops: function (uu, key) { var _u = uu || me(); return v198FactionTroops(_u, key, warState(_u)); },
       v198CityTroops: function (uu, cn) { var _u = uu || me(); return v198CityTroops(_u, cn, warState(_u)); },
+      v198SiegeTroops: function (uu, cn, key) { var _u = uu || me(); return v198SiegeTroops(_u, cn, warState(_u), key); },
       v198Check: function (uu, cn) { var _u = uu || me(); return v198Check(_u, cn, warState(_u)); },
       v198Uprise: function (uu, cn, opt) { var _u = uu || me(); return v198Uprise(_u, cn, warState(_u), opt); },
       v198Cine: function (uu, ev) { return v198Cine(uu || me(), ev); },
@@ -15112,7 +15115,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED V197_A_INJECTED V198_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED V197_A_INJECTED V198_A_INJECTED V199_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -20151,6 +20154,9 @@ var BOTS = [
   var V198_TAG = "V198_SIEGE_UPRISING";
   var V198_SIDES = 3;
   var V198_MULT = 5;
+  var V199_TAG = "V199_UPRISING_ADJACENT_TROOPS";
+  var V199_INHERIT = 0.6;
+  /* V199：围城兵力改按「实际接壤围城城」统计，防止全球总兵力误判导致城池莫名起义失城 */
   function v198Adjacent(u, cn) {
     var out = [], cd = (window.__SGAtlas && window.__SGAtlas.cityData) || [], i = 0;
     for (i = 0; i < cd.length; i++) {
@@ -20180,6 +20186,15 @@ var BOTS = [
     }
     return Math.round(t);
   }
+  function v198SiegeTroops(u, cn, w, key) {
+    var t = 0, nbs = v198Adjacent(u, cn);
+    nbs.forEach(function (nb) {
+      var ow = v198OwnerOf(u, nb, w);
+      if (!ow || ow.key !== key) return;
+      t += v198CityTroops(u, nb, w);
+    });
+    return Math.round(t);
+  }
   function v198CityTroops(u, cn, w) {
     if ((u.bat.owned || []).indexOf(cn) >= 0) {
       var c = cityObjOf(u, cn); if (!c) return 0;
@@ -20204,7 +20219,7 @@ var BOTS = [
     Object.keys(byF).forEach(function (k) {
       if (byF[k].n > maxSide) maxSide = byF[k].n;
       if (byF[k].n < V198_SIDES) return;
-      var facT = v198FactionTroops(u, k, w), ratio = cityT > 0 ? facT / cityT : 0;
+      var facT = v198SiegeTroops(u, cn, w, k), ratio = cityT > 0 ? facT / cityT : 0;   /* V199：只算接壤围城兵力 */
       if (ratio < V198_MULT) return;
       if (!best || ratio > best.ratio) best = { key: k, lord: byF[k].lord, color: byF[k].color,
         sides: byF[k].n, factionTroops: facT, ratio: ratio };
@@ -20223,7 +20238,7 @@ var BOTS = [
       var nc = newCityObj(cn); nc.name = cn; nc.lv = Math.max(1, Math.round(ec.lv || 5));
       try { v166ApplyCapture(u, nc, ec); } catch (eV198b) {}
       nc.res = { rice: 0, wood: 0, copper: 0, iron: 0, coin: 0 };
-      nc.pool = Math.round((ec.troops || 0) * 0.25);
+      nc.pool = Math.round(((ec.troops || 0) + (ec.pool || 0)) * V199_INHERIT);   /* V199：兵力继承 25%→60% */
       nc.morale = 60; nc.mood = 62;
       if ((u.bat.owned || []).indexOf(cn) < 0) u.bat.owned.push(cn);
       u.bat.cities[cn] = nc;
@@ -25705,9 +25720,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
   /* ================= V198：三面围城起义投降 三语 ================= */
   (function () {
     var ADD = {
-      zh: { v198TitleT: "城池起义 · 献城来降", v198DescT: "「{c}」三面被围（原属{a}），城中军民见大势已去，起义献城，投降{b}！围城势力 {b} 总兵力 {n}，为城中守军 {d} 的 {r} 倍。", v198NewsT: "🏳「{c}」起义投降 {b}（原属 {a}，{s} 面被围）", v198ContinueT: "继续", v198MeT: "我军", v198SidesT: "被围面数", v198RatioT: "兵力对比", v198DestT: "起义投向", v198CityT: "城池", v198RuleT: "三面被围且围城势力总兵力达守军 5 倍以上时，城池自动起义投降。" },
-      en: { v198TitleT: "City Uprising · Gates Open", v198DescT: "{c} (formerly {a}) is surrounded on three sides. Seeing no hope, the garrison rises up and opens the gates to {b}! The besieging faction {b} has {n} troops — {r} times the {d} defenders.", v198NewsT: "🏳 {c} uprises and surrenders to {b} (formerly {a}, surrounded on {s} sides)", v198ContinueT: "Continue", v198MeT: "Our forces", v198SidesT: "Sides surrounded", v198RatioT: "Troop ratio", v198DestT: "Surrender to", v198CityT: "City", v198RuleT: "When surrounded on three sides by a faction with 5x the defenders, a city uprises and surrenders automatically." },
-      ja: { v198TitleT: "城の蜂起・開城降伏", v198DescT: "{c}（旧領 {a}）は三方を包囲され、もはや勝ち目なしと見た城内は蜂起し、{b} に城を明け渡した！包囲勢力 {b} の総兵力は {n} で、守軍 {d} の {r} 倍。", v198NewsT: "🏳「{c}」が蜂起し {b} に降伏（旧領 {a}、{s} 面包囲）", v198ContinueT: "続ける", v198MeT: "我が軍", v198SidesT: "包囲面数", v198RatioT: "兵力比", v198DestT: "降伏先", v198CityT: "城池", v198RuleT: "三方を包囲され、包囲勢力の総兵力が守軍の 5 倍以上になると城は自動で蜂起し降伏する。" },
+      zh: { v198TitleT: "城池起义 · 献城来降", v198DescT: "「{c}」三面被围（原属{a}），城中军民见大势已去，起义献城，投降{b}！接壤围城兵力 {n}，为城中守军 {d} 的 {r} 倍。", v198NewsT: "🏳「{c}」起义投降 {b}（原属 {a}，{s} 面被围）", v198ContinueT: "继续", v198MeT: "我军", v198SidesT: "被围面数", v198RatioT: "兵力对比", v198DestT: "起义投向", v198CityT: "城池", v198RuleT: "三面被围且接壤围城兵力达守军 5 倍以上时，城池自动起义投降。" },
+      en: { v198TitleT: "City Uprising · Gates Open", v198DescT: "{c} (formerly {a}) is surrounded on three sides. Seeing no hope, the garrison rises up and opens the gates to {b}! The adjacent besieging forces of {b} total {n} troops — {r} times the {d} defenders.", v198NewsT: "🏳 {c} uprises and surrenders to {b} (formerly {a}, surrounded on {s} sides)", v198ContinueT: "Continue", v198MeT: "Our forces", v198SidesT: "Sides surrounded", v198RatioT: "Troop ratio", v198DestT: "Surrender to", v198CityT: "City", v198RuleT: "When surrounded on three sides by adjacent forces with 5x the defenders, a city uprises and surrenders automatically." },
+      ja: { v198TitleT: "城の蜂起・開城降伏", v198DescT: "{c}（旧領 {a}）は三方を包囲され、もはや勝ち目なしと見た城内は蜂起し、{b} に城を明け渡した！包囲勢力 {b} の接壌兵力は {n} で、守軍 {d} の {r} 倍。", v198NewsT: "🏳「{c}」が蜂起し {b} に降伏（旧領 {a}、{s} 面包囲）", v198ContinueT: "続ける", v198MeT: "我が軍", v198SidesT: "包囲面数", v198RatioT: "兵力比", v198DestT: "降伏先", v198CityT: "城池", v198RuleT: "三方を包囲され、接壌包囲兵力が守軍の 5 倍以上になると城は自動で蜂起し降伏する。" },
     };
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
