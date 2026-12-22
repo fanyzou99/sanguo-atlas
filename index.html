@@ -15034,6 +15034,11 @@ var BOTS = [
       v188ColorOf: function (uu, cn) { return v188ColorOf(uu || me(), cn); },
       v188TerritorySVG: function (uu) { return v188TerritorySVG(uu || me()); },
       v188CSS: function () { return v188CSS(); },
+      V197_TAG: function () { return V197_TAG; },
+      v197Linked: function (a, b) { return v197Linked(a, b); },
+      v197LinkOf: function (a) { return v197LinkOf(a); },
+      v197AllLinks: function () { return v197AllLinks(); },
+      v197Nearest: function (a) { return v197Nearest(a); },
       V196_TAG: function () { return V196_TAG; },
       v196CanRecall: function (uu, ref) { var _u = uu || me(); return v196CanRecall(_u, (ref && typeof ref === "object") ? ref : march159ById(_u, ref)); },
       v196Recall: function (uu, ref) { var _u = uu || me(); return v196Recall(_u, (ref && typeof ref === "object") ? ref.id : ref); },
@@ -15093,7 +15098,7 @@ var BOTS = [
       v189CoalWin: function (uu, cn, defP, atkP) { return v189CoalWin(uu || me(), cn, defP, atkP); },
       v189SlotNum: function (uu, cd, c) { return v189SlotNum(uu || me(), cd, c || ensureCity(uu || me())); },
       v189TeamDesc: function (uu, cid) { return v189TeamDesc(uu || me(), cid); }
-    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED */
+    };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED V197_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
   function eqOf(c) {
@@ -20124,6 +20129,63 @@ var BOTS = [
       goalText: v194GoalText(u)
     };
   }
+  /* ================= V197：孤城塞道接壤（修复朔方等城与天下皆不接壤 BUG） =================
+     根因：V193/V195 以「300km 内有无城池」判定接壤。朔方 (108.6,40.6) 在河套北，距最近城池
+     平城 402km、次近晋阳 450km，均超出 300km（同势力接触 420km 亦不够），故与任何城都不接壤：
+     玩家永远无法攻取朔方（马腾残城清不掉、无法灭国），朔方也永远无法出征/进犯。并非坐标错误，
+     而是 52 城序列在河套/云中/陕北缺中间城（史实有上郡/西河/云中/五原，本作未收录）。
+     修法：以 300km 为边求连通分量，对孤立分量按「跨分量最近城对」逐条补一条边塞通道（Kruskal
+     最小生成树，补边数最少），补出的边与 300km 邻接等价。结果：朔方↔平城 402km、武威↔天水 460km、
+     交趾↔建宁 540km、建宁↔江州 528km、敦煌↔伊吾 323km、敦煌↔武威 725km、番禺↔桂阳 302km，
+     全图 52 城由此连通；其余原有 ≤300km 邻接关系与 V193 同势力接触规则完全不变。 */
+  var V197_TAG = "V197_LONELY_ROUTE";
+  function v197Links() {
+    if (v197Links._m) return v197Links._m;
+    var names = [], i = 0, j = 0, km = 0;
+    var _cd = (window.__SGAtlas && window.__SGAtlas.cityData) || [];
+    for (i = 0; i < _cd.length; i++) names.push(_cd[i].n);
+    var par = {};
+    for (i = 0; i < names.length; i++) par[names[i]] = names[i];
+    function find(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
+    function uni(a, b) { par[find(a)] = find(b); }
+    var pairs = [];
+    for (i = 0; i < names.length; i++) for (j = i + 1; j < names.length; j++) {
+      km = v167DistKm(names[i], names[j]);
+      pairs.push({ a: names[i], b: names[j], km: km });
+      if (km <= V193_ADJ_KM) uni(names[i], names[j]);
+    }
+    pairs.sort(function (p, q) { return p.km - q.km; });
+    var links = {}, list = [];
+    for (i = 0; i < pairs.length; i++) {
+      var p = pairs[i];
+      if (find(p.a) === find(p.b)) continue;
+      uni(p.a, p.b);
+      links[(p.a < p.b ? p.a + "|" + p.b : p.b + "|" + p.a)] = p.km;
+      list.push({ a: p.a, b: p.b, km: p.km });
+    }
+    v197Links._m = links; v197Links._list = list;
+    return links;
+  }
+  function v197Linked(a, b) {
+    if (!a || !b || a === b) return 0;
+    var m = v197Links();
+    return m[(a < b ? a + "|" + b : b + "|" + a)] || 0;
+  }
+  function v197LinkOf(a) {
+    v197Links();
+    return (v197Links._list || []).filter(function (p) { return p.a === a || p.b === a; });
+  }
+  function v197AllLinks() { v197Links(); return (v197Links._list || []).slice(); }
+  function v197Nearest(a) {
+    var best = Infinity, via = "", i = 0, km = 0;
+    var cd = (window.__SGAtlas && window.__SGAtlas.cityData) || [];
+    for (i = 0; i < cd.length; i++) {
+      if (cd[i].n === a) continue;
+      km = v167DistKm(a, cd[i].n);
+      if (km < best) { best = km; via = cd[i].n; }
+    }
+    return { city: via, km: best };
+  }
   /* ================= V196：出征部队详情「撤回原城」（原兵力无损返回对应城池） =================
      V178 退兵仅限僵持/攻坚且折损 20%，行军/抵达阶段无法撤回。本版在出征详情弹窗与远征军情
      面板行新增「↩ 撤回原城」：任意存活远征（进攻/调防、stage 0~3）均可随时召回，不额外折损，
@@ -20177,6 +20239,7 @@ var BOTS = [
       km = v167DistKm(myCity, ec);
       if (km < best) { best = km; via = ec; }
       if (km <= V195_ADJ_KM) return { ok: true, via: ec, km: km, why: "adj" };
+      if (v197Linked(myCity, ec)) return { ok: true, via: ec, km: km, why: "link" };   /* V197 孤城塞道 */
     }
     return { ok: false, km: best, via: via, why: "far" };
   }
@@ -20209,6 +20272,7 @@ var BOTS = [
       km = v167DistKm(owned[i], dst);
       if (km < best) { best = km; via = owned[i]; }
       if (km <= V193_ADJ_KM) return { ok: true, via: owned[i], km: km, why: "adj" };
+      if (v197Linked(owned[i], dst)) return { ok: true, via: owned[i], km: km, why: "link" };   /* V197 孤城塞道 */
     }
     /* ② 同势力城池接触：同势力标签(f) 且距离在延伸半径内 */
     var dstF = (cityMetaOf(dst).f) || "";
@@ -25461,6 +25525,19 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
     if (typeof GT === "undefined") return;
     Object.keys(ADD).forEach(function (lg) {
       if (!GT[lg]) GT[lg] = {};
+  /* ================= V197：孤城塞道接壤 三语 ================= */
+  (function () {
+    var ADD = {
+      zh: { v197RuleT: "边塞孤城：300km 内无邻城的要塞（如朔方）与最近城池打通「边塞通道」（朔方↔平城 402km），视为接壤，须先夺取该城才能进军；其余城池仍按 300km 接壤规则", v197LinkTagT: "边塞通道 {km}km", v197LonelyT: "不接壤 · 需先取 {c}（{km}km 塞道）" },
+      en: { v197RuleT: "Frontier outpost: a fortress with no city within 300km (e.g. Shuofang) is linked to its nearest city by a frontier route (Shuofang↔Pingcheng 402km) and counts as adjacent — take that city first; all other cities keep the 300km rule", v197LinkTagT: "Frontier route {km}km", v197LonelyT: "No border · take {c} first ({km}km route)" },
+      ja: { v197RuleT: "辺塞の孤城：300km 内に城がない要塞（朔方など）は最寄り城と「辺塞路」で結ばれ（朔方↔平城 402km）、接壤とみなす。先にその城を攻略のこと。他の城は従来の 300km 規則", v197LinkTagT: "辺塞路 {km}km", v197LonelyT: "非接壤・先に {c} を攻略（{km}km 辺塞路）" }
+    };
+    if (typeof GT === "undefined") return;
+    Object.keys(ADD).forEach(function (lg) {
+      if (!GT[lg]) GT[lg] = {};
+      Object.keys(ADD[lg]).forEach(function (k) { GT[lg][k] = ADD[lg][k]; });
+    });
+  })();
   /* ================= V196：出征撤回原城 三语 ================= */
   (function () {
     var ADD = {
@@ -28578,7 +28655,9 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
         var _along167 = v167Along(u, cur, x.cn);
         if (_along167.length) _tip167 += " · 🛤 " + _along167.length + gt("v167AlongT");
         var _coalN174 = be ? march174Coalition(u, x.cn).length : 0;
-        var _tag193 = locked ? (" · " + gt("v193LockTagT")) : ((x.r193.why === "sameF" ? " · " + gt("v193SameFTagT") : "") + " · " + gt("v193ReachTagT"));
+        var _lon197 = v197LinkOf(x.cn);
+        var _tag193 = locked ? (" · " + (_lon197.length ? gt("v197LonelyT", { c: _lon197[0].a === x.cn ? _lon197[0].b : _lon197[0].a, km: _lon197[0].km }) : gt("v193LockTagT")))
+          : ((x.r193.why === "sameF" ? " · " + gt("v193SameFTagT") : (x.r193.why === "link" ? " · " + gt("v197LinkTagT", { km: x.r193.km }) : "")) + " · " + gt("v193ReachTagT"));
         return '<button class="m159t" data-bat="march-go" data-t="' + ti + '" data-n="' + esc(x.cn) + '" data-k="attack" data-v193="' + (locked ? "0" : "1") + '"' + (locked ? " disabled" : "") + '>' +
           '<span class="nm"><b>' + (locked ? "🔒 " : (be ? "🛡 " : "⚔ ")) + esc(x.cn) + '</b><small>' + esc(ec.lord || "") + " · ⚔ " + fmt(ec.troops || 0) + archTip164 + _tip167 + _tag193 + (be ? " · " + gt("v174JoinTagT") + (_coalN174 > 1 ? "×" + _coalN174 : "") : "") + "</small></span>" +
           '<span class="go">' + (locked ? "🔒" : "→") + "</span></button>";
@@ -28589,6 +28668,7 @@ var CSSV136 = ".sg-shopbg136{position:relative;border-radius:14px;border:1px sol
       '<div class="sg-note" style="margin-bottom:6px">' + gt("v167PickRouteHintT") + "</div>" +
       '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#e8c988">' + gt("v174RuleShortT") + "</div>" +
       '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#9fb0c0">' + gt("v193RuleT") + "</div>" +
+      '<div class="sg-note" style="margin-bottom:9px;font-size:11px;color:#9fb0c0">' + gt("v197RuleT") + "</div>" +
       '<div class="m159pick"><div class="m159team"><span class="av">' + styledArtSVG(lg, null, true) + "</span>" +
       '<span class="nm"><b>' + esc(t.nm || (T("teamT") + " " + (ti + 1))) + "</b>" +
       "<small>" + gt("v159LeaderT") + " " + esc(lg.name || "?") + " Lv." + cardLv(lead) + " · " + gt("v159TroopsT") + " " + fmt(troops) + "</small>" +
