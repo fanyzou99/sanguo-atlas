@@ -11020,7 +11020,17 @@ var BOTS = [
   }
   function setApp(html) {
     var a = document.getElementById("app");
+    /* V202：城市列表滚动位置跨任意重绘保持——心跳跨月 refreshBattle / 云同步 rerender / 其它操作
+       都会经 setApp 重建列表 DOM；写 innerHTML 前记下 scrollTop，重建后恢复，不再跳回顶部 */
+    try {
+      var _wl202 = document.querySelector(".sg-wlist");
+      if (_wl202) BATUI._wlistScroll202 = _wl202.scrollTop;
+    } catch (e202a) {}
     if (a) a.innerHTML = html;
+    try {
+      var _wl202b = document.querySelector(".sg-wlist");
+      if (_wl202b && BATUI._wlistScroll202 > 0) _wl202b.scrollTop = BATUI._wlistScroll202;
+    } catch (e202b) {}
     /* V54：士兵环形布点（需要 DOM 真实尺寸） */
     try { setTimeout(function () { layoutSoldiers(document); }, 0); } catch (e) {}
   }
@@ -15138,6 +15148,8 @@ var BOTS = [
       , v201EnemyTroops: function (uu, k) { return v201EnemyTroops(uu || me(), k); }
       , v201Ratio: function (uu, k) { return v201Ratio(uu || me(), k); }
       , v201TruceActive: function (uu, k) { return v201TruceActive(uu || me(), k); }
+      , V202_TAG: function () { return V202_TAG; }
+      , v202Scroll: function () { return BATUI._wlistScroll202 || 0; }
       , v201TruceOfCity: function (uu, cn) { return v201TruceOfCity(uu || me(), cn); }
       , v201Persuade: function (uu, k) { return v201Persuade(uu || me(), k); }
       , v201Surrender: function (uu, k) { return v201Surrender(uu || me(), k); }
@@ -20189,6 +20201,7 @@ var BOTS = [
   var V199_TAG = "V199_UPRISING_ADJACENT_TROOPS";
   var V199_INHERIT = 0.6;
   var V200_TAG = "V200_CONQUEST_CINEMATIC";
+  var V202_TAG = "V202_WLIST_SCROLL_KEEP";   /* V202：城市列表滚动位置跨任意重绘保持 */
   var V201_TAG = "V201_WAR_CINEMATICS_PERSUADE";
   /* V201：战事过场公示 + 智力武将攻城技能 + 大殿劝降（内存队列心跳逐条弹，不污染存档） */
   var V201_MAJOR_DMG = 120;
@@ -33376,7 +33389,9 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       case "war-side-tab": BATUI.warSideTab = t.getAttribute("data-k") || "city"; refreshBattle(); return;   /* V162：右侧面板 Tab */
       case "war-hist": warHistOpen162("all"); return;   /* V162：战史查询 */
       case "warhist-filter": warHistOpen162(t.getAttribute("data-k") || "all"); return;
-      case "war-filter": BATUI.warFilter = t.getAttribute("data-k") || "all"; refreshBattle(); return;
+      case "war-filter": BATUI.warFilter = t.getAttribute("data-k") || "all";
+        var _wlf202 = document.querySelector(".sg-wlist"); if (_wlf202) _wlf202.scrollTop = 0;
+        BATUI._wlistScroll202 = 0; refreshBattle(); return;   /* V202：切换分组从顶部看起 */
       case "war-houses": BATUI.palTab = "houses"; palaceOpen(); return;
       /* V120：府邸迁徙提示横幅关闭 */
       case "hmove-clear": if (u.war) { u.war.hmove = null; save(); } refreshBattle(); palaceOpen(); return;
@@ -33900,14 +33915,14 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       /* ---------- V27 多城池 / 编队 / 商队 ---------- */
       case "cityswitch": {
         ensureCity(u);
-        /* V200：点击城市列表切换后保持原滚动位置，不跳回列表顶部 */
+        /* V200/V202：点击城市列表切换后保持原滚动位置，不跳回列表顶部（统一走 BATUI._wlistScroll202） */
         var _wl200 = document.querySelector(".sg-wlist");
-        var _st200 = _wl200 ? _wl200.scrollTop : 0;
+        if (_wl200) BATUI._wlistScroll202 = _wl200.scrollTop;
         if (switchCity(u, t.getAttribute("data-n"))) {
           try { trimOverTroops(u); } catch (e94c) {}   /* V94：换城后按新城兵营上限校正 */
           save(); toast(t.getAttribute("data-n"), "ok"); closeModal(); refreshBattle();
           var _wl200b = document.querySelector(".sg-wlist");
-          if (_wl200b) _wl200b.scrollTop = _st200;
+          if (_wl200b && BATUI._wlistScroll202 > 0) _wl200b.scrollTop = BATUI._wlistScroll202;
         }
         return;
       }
