@@ -12680,7 +12680,7 @@ var BOTS = [
       /* V97：3 槽（中军/左军/右军）——旧档前锋→左军、骑军→右军，特种兵槽丢弃；
          V100/V101：size 编队规模（3/5/7）持久化，默认 5 */
       var p0 = prev && prev[i], ps = (p0 && p0.slots) || {};
-      var t = { n: i + 1, nm: (p0 && p0.nm) || "", size: teamSizeOf(p0), slots: { center: ps.center || null, left: ps.left || ps.front || null, right: ps.right || ps.cav || null, s4: ps.s4 || null, s5: ps.s5 || null, s6: ps.s6 || null, s7: ps.s7 || null } };
+      var t = { n: i + 1, nm: (p0 && p0.nm) || "", size: teamSizeOf(p0), m159: (p0 && p0.m159) || undefined, slots: { center: ps.center || null, left: ps.left || ps.front || null, right: ps.right || ps.cav || null, s4: ps.s4 || null, s5: ps.s5 || null, s6: ps.s6 || null, s7: ps.s7 || null } };
       arr.push(t);
     }
     return arr;
@@ -13479,10 +13479,11 @@ var BOTS = [
   function v148PopBand() { return { keep: V148_POP_KEEP, lo: V148_POP_LO, hi: V148_POP_HI }; }
   /* 单城在编武将的常规兵合计（不含预备役/特种兵/伤兵） */
   function cityFormTroops148(u, c) {
-    var sum = 0;
+    var sum = 0, _away204 = v204AwayIds(u);
     (c.teams || []).forEach(function (t) {
+      if (t && t.m159) return;   /* V204：出征编队不在城内，不计入城内编队兵力 */
       TEAM_POS.forEach(function (p) {
-        var cid = t.slots[p.k]; if (!cid) return;
+        var cid = t.slots[p.k]; if (!cid || _away204[cid]) return;   /* V204：出征卡牌不计入 */
         var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
         if (cd && cd.sold > 0) sum += cd.sold;
       });
@@ -13499,10 +13500,11 @@ var BOTS = [
   function trimForm148(u, c) {
     var tot = cityFormTroops148(u, c);
     if (tot <= V148_FORM_CAP) return 0;
-    var ratio = V148_FORM_CAP / tot, back = 0;
+    var ratio = V148_FORM_CAP / tot, back = 0, _away204 = v204AwayIds(u);
     (c.teams || []).forEach(function (t) {
+      if (t && t.m159) return;   /* V204：出征编队不在城内，不参与编队超限压缩 */
       TEAM_POS.forEach(function (p) {
-        var cid = t.slots[p.k]; if (!cid) return;
+        var cid = t.slots[p.k]; if (!cid || _away204[cid]) return;   /* V204：出征卡牌不压缩 */
         var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0];
         if (!cd || !(cd.sold > 0)) return;
         var nv = Math.floor(cd.sold * ratio);
@@ -15159,6 +15161,9 @@ var BOTS = [
       , v203IMG: function () { return SG_IMG_V203_PERSUADE; }
       , v203EnvoyCine: function (uu, k) { return v203EnvoyCine(uu || me(), k); }
       , v203AfterResolve: function (uu, k, out) { return v203AfterResolve(uu || me(), k, out); }
+      , V204_TAG: function () { return V204_TAG; }
+      , v204AwayIds: function (uu) { return v204AwayIds(uu || me()); }
+      , march159ApplyLoss159: march159ApplyLoss159
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED V197_A_INJECTED V198_A_INJECTED V199_A_INJECTED V200_A_INJECTED V201_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -15246,13 +15251,28 @@ var BOTS = [
   /* V94：单将带兵上限校正——超过上限的现役兵退回该将所在城预备役（不吞兵），返回退回总数。
      启动、切换城池、月度结算、进入点将台前都会跑一次，保证旧档/异常档自动收敛。
      V148：退回预备役后即做单城编队50万压缩与预备役100万归田归一化。 */
+  /* ================= V204：出征兵力守恒 =================
+     出征卡牌 cd.sold 归远征序列所有，不能被源城月度归一化（trimOverTroops / cityResNorm148）
+     当成城内驻军压回标准份额或单将上限。仅保护 !m.done 的活跃远征；
+     撤回/失败/占领入驻后 m.done=true 或卡牌迁入目标城，保护自动解除，账面守恒。 */
+  var V204_TAG = "V204_MARCH_TROOP_PRESERVE";
+  function v204AwayIds(u) {
+    var map = {};
+    if (!u || !u.bat || !Array.isArray(u.bat.march159)) return map;
+    u.bat.march159.forEach(function (m) {
+      if (!m || m.done || !m.slots) return;
+      TEAM_POS.forEach(function (p) { var id = m.slots[p.k]; if (id) map[id] = 1; });
+    });
+    return map;
+  }
   function trimOverTroops(u) {
     if (!u || !u.cards) return 0;
-    var back = 0;
+    var back = 0, _away204 = v204AwayIds(u);
     u.cards.forEach(function (c) {
       if (!c || c.sold == null) return;
       var cap = troopCapEff(c, gById(c.gid));
       if (c.cap !== cap) c.cap = cap;
+      if (_away204[c.id]) return;   /* V204：出征中卡牌不做城内单将上限校正，不削兵、不退 pool */
       if (c.sold > cap) {
         var over = c.sold - cap;
         c.sold = cap;
@@ -16086,11 +16106,12 @@ var BOTS = [
   }
   /* 按新口径归一化单个编队：副将压到 depShare、主将拿剩余，超出各自上限的退回 pool；返回退回总量。 */
   function normTeam149(u, c, team) {
-    if (!team || !team.slots) return 0;
+    if (!team || !team.slots || team.m159) return 0;   /* V204：出征编队不在城内，跳过归一化 */
     var ids = TEAM_POS.map(function (p) { return team.slots[p.k]; }).filter(Boolean);
     var n = ids.length; if (!n) return 0;
-    var mainId = team.slots[TEAM_POS[0].k] || ids[0], back = 0;
+    var mainId = team.slots[TEAM_POS[0].k] || ids[0], back = 0, _away204 = v204AwayIds(u);
     ids.forEach(function (cid, ri) {
+      if (_away204[cid]) return;   /* V204：出征卡牌不受城内归一化 */
       var cd = (u.cards || []).filter(function (x) { return x.id === cid; })[0]; if (!cd) return;
       var tgt = armySlotPos151(n, ri);   /* V151：按人数档位配比（idx=0 主将，其余副将） */
       var cap = troopCapEff(cd, gById(cd.gid) || {});   /* 个体硬顶（爵位/unitCap） */
