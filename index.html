@@ -15174,6 +15174,10 @@ var BOTS = [
       , v205Play: function () { return v205Play(); }
       , v205MUSIC: function () { return Object.keys(V205_MUSIC); }
       , v205Off: function (v) { if (v != null) BATUI._v205CineOff = !!v; return !!BATUI._v205CineOff; }
+      , V206_TAG: function () { return V206_TAG; }
+      , v206Tiers: function () { return V206_XCH_PTS.slice(); }
+      , v206Rate: function (pts) { return v189XchRate(pts); }
+      , v206Amt: function (pts) { return v189XchAmt(pts); }
     };  /* V164_C_INJECTED V165_C_INJECTED V166_C_INJECTED V167_B_INJECTED V167_C_INJECTED V169_D_INJECTED V171_A_INJECTED V173_A_INJECTED V174_A_INJECTED V175_A_INJECTED V176_A_INJECTED V177_A_INJECTED V178_A_INJECTED V179_A_INJECTED V180_A_INJECTED V181_A_INJECTED V182_A_INJECTED V189_A_INJECTED V190_A_INJECTED V191_A_INJECTED V192_A_INJECTED V193_A_INJECTED V194_A_INJECTED V195_A_INJECTED V196_A_INJECTED V197_A_INJECTED V198_A_INJECTED V199_A_INJECTED V200_A_INJECTED V201_A_INJECTED */
   } catch (e) {}
   function wtypeOf(g) { return WTYPES[hashNum(g.id || g.name || "x") % WTYPES.length]; }
@@ -21114,7 +21118,10 @@ var BOTS = [
   var V189_FORT_WALL_LV = 8;
   var V189_CORE_CITIES = ["洛阳", "长安", "许昌"];
   var V189_HAOZHAO_GID = "s8614";
-  var V189_XCH_RATE = { 1000: 200, 10000: 150, 100000: 100 };
+  /* V206：积分兑换增加 100万★ / 500万★ 档位，与 10万★ 同为 100:1（1★=100资源，10万以上封底） */
+  var V206_TAG = "V206_EXCH_TIER_MILLIONS";
+  var V206_XCH_PTS = [1000, 10000, 100000, 1000000, 5000000];
+  var V189_XCH_RATE = { 1000: 200, 10000: 150, 100000: 100, 1000000: 100, 5000000: 100 };
   function v189XchRate(pts) { return V189_XCH_RATE[+pts] || 100; }
   function v189XchAmt(pts) { return Math.round((+pts || 1000) * v189XchRate(pts)); }
 
@@ -31884,15 +31891,15 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
       '<div class="sg-panel-hd" style="margin-top:14px"><h3><i>·</i>' + T("pvp") + "</h3><span class=\"sp\"></span><small style='color:var(--ink-3)'>群雄逐鹿 · S 型巡演</small></div>" +
       sPathHTML(items, 4);
   }
-  /* ================= V158：积分→资源分档（1★ = 100 资源；1千 / 1万 / 10万三档） ================= */
-  var XCH_PTS158 = [1000, 10000, 100000];
+  /* ================= V158：积分→资源分档（1★ = 100 资源）；V206 扩展 100万 / 500万 档 ================= */
+  var XCH_PTS158 = [1000, 10000, 100000];   /* 历史句柄口径不变（xchTiers158 / v190Tiers） */
   function xchTier158Of(el) {
     var v = Math.round(+(el && el.getAttribute && el.getAttribute("data-pts")) || 0);
-    return XCH_PTS158.indexOf(v) >= 0 ? v : 1000;
+    return V206_XCH_PTS.indexOf(v) >= 0 ? v : 1000;
   }
   function xchTier158() {
     var v = Math.round(+BATUI.shopTier158 || 0);
-    return XCH_PTS158.indexOf(v) >= 0 ? v : 1000;
+    return V206_XCH_PTS.indexOf(v) >= 0 ? v : 1000;
   }
   /* 数量文案：中文用 千/万/亿，英日沿用千分位 */
   function fmtAmt158(n) {
@@ -31942,11 +31949,11 @@ var SG_IMG_ASSAULT = "data:image/webp;base64,UklGRgyUAABXRUJQVlA4IACUAACwIAOdASq
     }).join(" ");
     /* V28 积分⇄资源兑换 */
     var RESDEF = [["rice", "gsGrain", "🌾"], ["wood", "gsWood", "🪵"], ["copper", "gsCopper", "⛏"], ["iron", "gsIron", "🔩"], ["coin", "gsCoin", "🪙"]];
-    /* V158：积分→资源可选档位（1★ = 100 资源）：1千 / 1万 / 10万，默认 1千＝10万资源（与旧版一致） */
+    /* V158：积分→资源可选档位（1★ = 100 资源）；V206 扩展 100万 / 500万，与 10万 同为 100:1 */
     var tierPts = xchTier158(), tierAmt = v189XchAmt(tierPts);   /* V189：兑换比例随档位 200:1/150:1/100:1 */
     var tierRow = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px">' +
       '<small style="color:var(--ink-3,#9fb0c8)">' + gt("shopXchTier158") + "</small>" +
-      XCH_PTS158.map(function (p) { return '<button class="sgchip' + (p === tierPts ? " on" : "") + '" data-bat="xch-tier158" data-pts="' + p + '">' + fmtAmt158(p) + " ★</button>"; }).join("") +
+      V206_XCH_PTS.map(function (p) { return '<button class="sgchip' + (p === tierPts ? " on" : "") + '" data-bat="xch-tier158" data-pts="' + p + '">' + fmtAmt158(p) + " ★</button>"; }).join("") +
       '<small style="color:var(--ink-3,#9fb0c8);margin-left:auto">' + fmtAmt158(tierPts) + " ★ → " + fmtAmt158(tierAmt) + " · " + esc(gt("v189RateT", { a: v189XchRate(tierPts) })) + "</small></div>";
     var exOut = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="pts2res" data-r="' + x[0] + '" data-pts="' + tierPts + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>' + fmtAmt158(tierAmt) + ' ' + esc(T(x[1])) + '</b><small>' + gt("shopFromT", { p: fmtAmt158(tierPts) }) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");
     var exIn = RESDEF.map(function (x) { return '<button class="sg-xcard136" data-bat="res2pts" data-r="' + x[0] + '" data-pts="' + tierPts + '"><span class="ico">' + x[2] + '</span><span class="txt"><b>' + fmtAmt158(tierPts) + ' ★</b><small>' + fmtAmt158(tierAmt) + ' ' + x[2] + " " + esc(T(x[1])) + '</small></span><span class="go">' + gt("shopGoT") + "</span></button>"; }).join("");   /* V190：反向兑换跟随档位比例 */
